@@ -1,0 +1,18 @@
+# Update controls. Checks read apt's effective settings from `apt-config`
+# and the state of its timers and services from systemd, not the files in
+# apt.conf.d.
+
+[[control]]
+id = "UPD-001"
+severity = "medium"
+title = "Security updates installed automatically"
+why = "Attackers scan for a flaw soon after its fix is published. Unattended upgrades install security fixes on their own, so a server nobody logs into still gets them."
+check = { kind = "auto_updates" }
+fix = "updates.auto"
+
+[[control]]
+id = "UPD-002"
+severity = "medium"
+title = "No reboot pending"
+why = "A kernel fix does not protect the server until it boots the fixed kernel, so installed security updates can leave a known flaw open until the next reboot."
+check = { kind = "reboot_required" }

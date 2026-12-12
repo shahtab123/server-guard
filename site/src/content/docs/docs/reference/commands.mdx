@@ -1,0 +1,221 @@
+---
+title: Commands
+description: Every vps-ready command with its flags, whether it needs root, and its exit codes.
+sidebar:
+  order: 1
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The command is installed as `vps-ready` and also as `vpsready`. Run `vps-ready --help` or `vps-ready <command> --help` on the server for the same information.
+
+| Command | What it does | Root | `--json` |
+|---|---|---|---|
+| [`vps-ready`](#vps-ready-with-no-command) | The guided setup, on a terminal | yes | no |
+| [`detect`](#vps-ready-detect) | Prints facts about the server | no | yes |
+| [`audit`](#vps-ready-audit) | Checks the server against the controls | for some checks | yes |
+| [`plan`](#vps-ready-plan) | Shows what `apply` would change | for some reads | yes |
+| [`apply`](#vps-ready-apply) | Makes the changes, after asking | yes | no |
+| [`confirm`](#vps-ready-confirm) | Keeps changes that wait for a confirm | yes | no |
+| [`rollback`](#vps-ready-rollback) | Undoes a transaction | yes | no |
+| [`history`](#vps-ready-history) | Lists transactions | yes | yes |
+| [`modules`](#vps-ready-modules) | Lists the modules, or explains one | no | yes |
+| [`export cloud-init`](#vps-ready-export-cloud-init) | Prints user-data that hardens a new server at first boot | no | no |
+| [`wireguard-config`](#vps-ready-wireguard-config) | Prints the client config of each `net.wireguard` peer | yes | no |
+| `version` | Prints version and build information, and warns when another `vps-ready` is on `PATH` | no | yes |
+
+## Global flags
+
+These work with every command.
+
+| Flag | What it does |
+|---|---|
+| `--json` | Print JSON instead of text, where the command supports it |
+| `-v`, `--verbose` | More log output on stderr: `-v` info, `-vv` debug, `-vvv` trace. `RUST_LOG` overrides it |
+| `--no-color` | No colors. The `NO_COLOR` environment variable does the same, and colors are off when stdout is not a terminal |
+
+Exit code 2 always means an error, including a usage error.
+
+## vps-ready with no command
+
+```sh
+sudo vps-ready
+```
+
+The guided setup: it looks at the server, recommends the `web` or `minimal` profile, asks for the admin user, private access for SSH (none, Tailscale or WireGuard) and the open ports, shows the plan, applies it behind the [safety timer](/docs/guides/safety-net/) and prints the command that repeats it. It builds a profile and hands it to the same code as `apply`, so anything it does, `apply --profile` can repeat. The [quick start](/docs/quick-start/) shows the questions.
+
+It starts only when stdin and stdout are both terminals. Otherwise it prints help on stderr and exits 2, so scripts see no change. Before the first question it stops, with the message `apply` would give, when you are not root (`Run it with sudo: sudo vps-ready`), when the binary cannot be trusted to run from the safety timer, or when a transaction is pending or did not finish.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Applied, confirmed, nothing to do, or you answered no at `Apply N changes?` |
+| 1, 3, 4 | As for [`apply`](#vps-ready-apply) |
+| 2 | Error, or no terminal |
+| 130 | Ctrl-C at a question. Nothing was changed |
+
+## vps-ready detect
+
+```sh
+vps-ready detect [--root PATH]
+```
+
+Read-only facts: distro, init system, virtualization or container, the effective SSH server config, listening ports and their processes, and whether Docker is present.
+
+| Flag | What it does |
+|---|---|
+| `--root PATH` | Read files from a tree mounted at `PATH` instead of `/`. Commands such as `sshd -T` still run on this machine |
+
+## vps-ready audit
+
+```sh
+sudo vps-ready audit [--all]
+```
+
+Checks the server against every [security control](/docs/reference/security-controls/) and lists the ones that fail or could not be checked, each with the reason and, when a module fixes it, the `fix:` command. Some checks need root, so run it with `sudo`.
+
+| Flag | What it does |
+|---|---|
+| `--all` | Also list the passing and skipped controls |
+
+`--json` always prints the complete result, passing controls included.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | No control failed or is unknown |
+| 1 | A control failed or could not be checked |
+| 2 | Error |
+
+## vps-ready plan
+
+```sh
+sudo vps-ready plan [--profile NAME|PATH] [--module ID]...
+```
+
+Prints a diff of every file and setting `apply` would change, grouped by module, with the controls each fixes and a reversibility label per change. Writes nothing and takes no lock. It runs without root, but then skips what only root can read.
+
+| Flag | What it does |
+|---|---|
+| `--profile NAME\|PATH` | `minimal`, `web`, `private`, or the path of a [profile file](/docs/guides/profiles-and-modules/#write-your-own-profile) |
+| `--module ID` | Only this module; repeat it for more. With a profile, it must be one of the profile's modules |
+
+Without either flag, it plans `kernel.sysctl` and `updates.auto` only. Module IDs: `user.admin`, `ssh.server`, `net.tailscale`, `net.wireguard`, `net.tunnel`, `deploy.docker`, `firewall.inbound`, `ssh.bruteforce`, `kernel.sysctl`, `updates.auto`, `deploy.proxy`, `deploy.user`. The last two need settings (domains, keys) from a [profile file](/docs/guides/deployment-modules/).
+
+Exits 0, or 2 on error.
+
+## vps-ready apply
+
+```sh
+sudo vps-ready apply [--profile NAME|PATH] [--module ID]... [--deadman DUR|off] [--yes | --dry-run]
+```
+
+Plans, shows the plan, asks `Apply N changes? [y/N]`, then snapshots each original, validates, writes atomically and verifies. Any failure restores everything. When the run includes `user.admin`, `ssh.server` or `firewall.inbound` (the deployment modules do not), it arms the [safety timer](/docs/guides/safety-net/) first and waits for a confirm from a new SSH login. So does a change from `net.tailscale` or `net.wireguard` while the loaded firewall limits SSH to its interface (`ssh_via`).
+
+| Flag | What it does |
+|---|---|
+| `--profile NAME\|PATH` | As for `plan` |
+| `--module ID` | As for `plan`. A named module that does not apply to this server is an error |
+| `--deadman DUR\|off` | How long a confirm has: `90s`, `5m`, `2m30s`, from 1m to 30m. Default `5m`. `off` applies without the safety timer, for a first boot from [`export cloud-init`](#vps-ready-export-cloud-init); when a module needs the timer, it is refused with `ssh_via` and while anyone is logged in (an SSH session, or a console login that `loginctl` lists), since a confirm is possible then. A module that does not apply to the server is an error with `off`, as with `--module`. `history` marks a transaction applied without the timer |
+| `-y`, `--yes` | Do not ask. Required when stdin is not a terminal |
+| `-n`, `--dry-run` | Show the plan and change nothing, like `plan` |
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Applied, nothing to do, or confirmed while waiting |
+| 1 | Failed and every change was rolled back, or not confirmed in time and rolled back |
+| 2 | Error |
+| 3 | A rollback did not complete |
+| 4 | Stopped waiting, and the change still waits for a confirm: you pressed Ctrl-C, or the deadline passed a minute ago and the timer's rollback has not finished yet. The timer keeps running |
+
+## vps-ready confirm
+
+```sh
+sudo vps-ready confirm [--txn ID] [--extend [DUR]]
+```
+
+Run it from a **new** SSH login, as the admin user, to keep changes that wait for a confirm. It stops the safety timer. See [what counts as a new login](/docs/guides/safety-net/#what-counts-as-a-new-login). When the changes limit SSH to an interface (`ssh_via`), the login must also connect to an address of that interface; [Private access](/docs/guides/private-access/#the-confirm-through-the-vpn) shows the refusal.
+
+| Flag | What it does |
+|---|---|
+| `--txn ID` | The transaction to confirm. Default: the only one waiting |
+| `--extend [DUR]` | Do not confirm; move the deadline to `DUR` from now instead (default `5m`, at most `30m`, and at most 2 hours after the changes went live). Works from any session |
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Confirmed, or extended |
+| 2 | Refused (nothing waiting, deadline passed, not a new SSH login, not the admin user, not through the `ssh_via` interface) or error |
+
+## vps-ready rollback
+
+```sh
+sudo vps-ready rollback --last
+sudo vps-ready rollback --txn ID
+```
+
+Undoes the changes of one transaction from the journal. Exactly one of the two flags is required.
+
+| Flag | What it does |
+|---|---|
+| `--last` | An interrupted apply if there is one, then one that waits for a confirm, otherwise the newest applied or confirmed one |
+| `--txn ID` | The transaction with this ID (see `history`) |
+
+If the server rebooted since `apply`, kernel settings keep their running values until the next boot, which reads the restored files.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Rolled back |
+| 2 | Error, including a refusal because something changed since `apply` |
+| 3 | The rollback did not complete |
+
+## vps-ready history
+
+```sh
+sudo vps-ready history
+```
+
+Lists every transaction, newest first, with its state, modules and number of changes. A transaction applied with `--deadman=off` shows `applied (without the timer)`. Exits 0, or 2 on error.
+
+## vps-ready modules
+
+```sh
+vps-ready modules [ID]
+```
+
+Without an ID, lists every module with its title, whether it applies to this server (and why not, when it does not) and whether it arms the safety timer. With an ID, such as `ssh.server`, it adds why the module matters, its params in the profile with their defaults, and the audit controls it fixes. It does not need root, and it uses the same facts as `detect` to decide what applies. `--json` works for both forms.
+
+Exits 0, or 2 on error, including an unknown ID.
+
+## vps-ready export cloud-init
+
+```sh
+vps-ready export cloud-init --profile NAME|PATH --checksums checksums.txt [--base-url URL] > user-data.yaml
+```
+
+Prints `#cloud-config` user-data to paste into the provider's user-data field when you create a server. At first boot, before anyone logs in, it writes the profile to `/etc/vps-ready/profile.toml`, downloads this version's tarball for the server's architecture, checks its SHA-256, installs the binary to `/usr/local/bin` and runs `vps-ready apply --profile /etc/vps-ready/profile.toml --yes --deadman=off`. It needs `curl` or `wget`, `sha256sum` and `tar` on the image. It changes nothing where it runs, needs no root and makes no network call.
+
+| Flag | What it does |
+|---|---|
+| `--profile NAME\|PATH` | The profile. Its `user.admin` must list `authorized_keys`: at first boot there is no SSH session to copy keys from. A profile with `net.tailscale`'s `auth_key_file`, `net.tunnel`'s `token_file` or an explicit `ssh_via` in `firewall.inbound` is refused ([why](/docs/guides/private-access/#harden-at-first-boot)). The `private` profile exports, and stays in its step 1 at first boot |
+| `--checksums PATH` | The `checksums.txt` of the same release as this binary. Download it and verify its signature first, as in [Verify a release](/docs/install/#verify-a-release); the hashes in the user-data come from it |
+| `--base-url URL` | Download the tarballs from `URL` instead of the GitHub release, e.g. a mirror. The SHA-256 is checked either way |
+
+The image's own SSH settings apply for the first minute or so, until `runcmd` runs; keep the provider's firewall closed until first boot finishes. Do not log in while it runs: any login during first boot, including a provisioning tool that waits for SSH, makes the apply refuse `--deadman=off`. If anything fails (a login, a download, the hash, the apply), the server keeps the image's defaults: check `cloud-init status` (it shows `error`) and `/var/log/cloud-init-output.log` before you open the server up.
+
+A step-by-step walkthrough: [Private access](/docs/guides/private-access/#harden-at-first-boot).
+
+Exits 0, or 2 on error.
+
+## vps-ready wireguard-config
+
+```sh
+sudo vps-ready wireguard-config [PEER]
+```
+
+Prints the client config of each peer of [`net.wireguard`](/docs/guides/profiles-and-modules/#netwireguard-wireguard), or only of `PEER`, the name in the profile. Paste it into the device's WireGuard app and replace the `PrivateKey` placeholder with the key the device made: the server never sees it. Reads `/etc/wireguard`, so it needs root. `--json` is an error.
+
+`apply` prints the same configs after it changes `net.wireguard`. With no peers it prints nothing and says so on stderr; an unknown `PEER` is an error that lists the peers. A note on stderr says when the server has no public address and `endpoint` is not set. A walkthrough: [Private access](/docs/guides/private-access/#ssh-over-wireguard).
+
+Exits 0, or 2 on error, including `net.wireguard` not applied yet.
+
+<Aside type="note">
+The state lives in `/var/lib/vps-ready` (root only): one directory per transaction under `txn/`, named after its UTC start time, such as `20261023T114246Z`.
+</Aside>

@@ -1,0 +1,66 @@
+---
+source: crates/vps-ready/src/cli/module_docs.rs
+expression: out
+---
+user.admin
+  Set up an admin account that logs in with an SSH key and uses sudo
+  Does not apply to this host: the admin account is set up only on Debian and
+  Ubuntu so far.
+  Arms the safety timer: confirm from a new SSH session.
+
+ssh.server
+  Turn off root and password logins over SSH
+  Does not apply to this host: sshd is set up only on Debian and Ubuntu so far.
+  Arms the safety timer: confirm from a new SSH session.
+
+net.tailscale
+  Join a tailnet with Tailscale, for a private path to SSH
+  Does not apply to this host: Tailscale is installed only on Debian and Ubuntu
+  so far.
+
+net.wireguard
+  Run a WireGuard interface, for a private path to SSH
+  Does not apply to this host: WireGuard is set up only on Debian and Ubuntu so
+  far.
+
+net.tunnel
+  Run a Cloudflare Tunnel connector, for a website with no public port
+  Does not apply to this host: the tunnel is set up only on Debian and Ubuntu so
+  far.
+
+deploy.docker
+  Install Docker with logs capped and ports on loopback by default
+  Does not apply to this host: Docker is installed only on Debian and Ubuntu so
+  far.
+
+firewall.inbound
+  Drop incoming traffic that no rule allows
+  Does not apply to this host: the firewall is set up only on Debian and Ubuntu
+  so far.
+  Arms the safety timer: confirm from a new SSH session.
+
+ssh.bruteforce
+  Ban addresses that keep failing to log in over SSH
+  Does not apply to this host: fail2ban is set up only on Debian and Ubuntu so
+  far.
+
+kernel.sysctl
+  Harden kernel settings
+  Does not apply to this host: kernel settings belong to the host inside a
+  container.
+
+updates.auto
+  Install security updates automatically
+  Does not apply to this host: apt is supported only on Debian and Ubuntu.
+
+deploy.proxy
+  Serve sites over HTTPS with Caddy, proxied to their upstreams
+  Does not apply to this host: Caddy is installed only on Debian and Ubuntu so
+  far.
+
+deploy.user
+  Set up a deploy account whose SSH keys are restricted
+  Does not apply to this host: the deploy account is set up only on Debian and
+  Ubuntu so far.
+
+Details: vps-ready modules <ID>

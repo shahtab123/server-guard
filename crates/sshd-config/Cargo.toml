@@ -1,0 +1,20 @@
+[package]
+name = "sshd-config"
+description = "Read sshd_config and its Include files, and parse the output of `sshd -T`."
+categories = ["parser-implementations", "config"]
+keywords = ["sshd", "openssh", "ssh", "config", "parser"]
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

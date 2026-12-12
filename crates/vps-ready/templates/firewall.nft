@@ -1,0 +1,62 @@
+# Written by vps-ready (firewall.inbound). `vps-ready rollback --last`
+# restores the previous state; edits here are replaced by the next apply.
+# vps-ready-firewall.service loads it. It replaces only the table
+# inet vps_ready: other tables, such as Docker's or fail2ban's, stay.
+table inet vps_ready {}
+delete table inet vps_ready
+table inet vps_ready {
+  # Mitigates CVE-2026-98432, a kernel use-after-free of the IP options of
+  # a TCP handshake; the fix is a kernel update. Runs before conntrack and
+  # also sees traffic forwarded to containers. TCP only: IGMP and RSVP use
+  # the Router Alert option.
+  chain prerouting {
+    type filter hook prerouting priority raw; policy accept;
+    ip protocol tcp ip hdrlength > 5 counter drop
+  }
+  chain input {
+    type filter hook input priority filter; policy drop;
+    ct state established,related accept
+    ct state invalid drop
+    iif lo accept
+    meta l4proto icmp accept
+    # Neighbor discovery and path MTU: never block ICMPv6.
+    meta l4proto icmpv6 accept
+    # DHCPv4 replies that conntrack does not match (broadcast).
+    udp sport 67 udp dport 68 accept
+    # DHCPv6 client.
+    ip6 saddr fe80::/10 udp dport 546 accept
+{%- if docker %}
+    # Containers reaching services on the host.
+    iifname "docker0" accept
+{%- if !bridges_known %}
+    # br-* left out: the bridges could not be read.
+{%- else if not_docker.is_empty() %}
+    iifname "br-*" accept
+{%- else %}
+    # Except the br-* interfaces that Docker did not name.
+    iifname "br-*"{% for name in not_docker %} iifname != "{{ name }}"{% endfor %} accept
+{%- endif %}
+{%- endif %}
+{%- if let Some(via) = ssh_via %}
+    # SSH only through {{ via }} (`ssh_via`). iifname matches the name at
+    # packet time, so the rule loads before the interface exists and holds
+    # after it is recreated.
+    iifname "{{ via }}" tcp dport { {{ ssh|join(", ") }} } accept
+{%- if !tcp.is_empty() %}
+    # The profile's `allow`.
+    tcp dport { {{ tcp|join(", ") }} } accept
+{%- endif %}
+{%- else %}
+    # The profile's `allow`, plus every current SSH port.
+    tcp dport { {{ tcp|join(", ") }} } accept
+{%- endif %}
+{%- if !udp.is_empty() %}
+    udp dport { {{ udp|join(", ") }} } accept
+{%- endif %}
+{%- if !wireguard.is_empty() %}
+    # WireGuard, which SSH may depend on. It does not answer packets
+    # without a valid handshake.
+    udp dport { {{ wireguard|join(", ") }} } accept
+{%- endif %}
+  }
+}

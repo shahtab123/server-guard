@@ -1,0 +1,77 @@
+# SSH controls. Checks read the effective config from `sshd -T`, so sshd's own
+# rules (drop-ins, first value wins) are already applied, and fail when a
+# `Match` block in `sshd_config` or a file it includes sets another value; a
+# failure that only a `Match` block causes names no module fix, only the file
+# and line to edit by hand. SSH-008 also asks `fail2ban-client` whether the
+# sshd jail runs.
+
+[[control]]
+id = "SSH-001"
+severity = "medium"
+title = "Root login disabled"
+why = "Root is the one account name every scanner tries, and its actions are not tied to a person. Log in as a named user and use sudo."
+check = { kind = "sshd_effective", key = "permitrootlogin", equals = "no" }
+fix = "ssh.server"
+
+[[control]]
+id = "SSH-002"
+severity = "high"
+title = "Password authentication disabled"
+why = "Passwords can be guessed or reused from leaks; SSH keys cannot be brute-forced."
+check = { kind = "sshd_effective", key = "passwordauthentication", equals = "no" }
+fix = "ssh.server"
+
+[[control]]
+id = "SSH-003"
+severity = "high"
+title = "Keyboard-interactive authentication disabled"
+why = "It is a second way to ask for a password, through PAM, so leaving it on undoes SSH-002."
+check = { kind = "sshd_effective", key = "kbdinteractiveauthentication", equals = "no" }
+fix = "ssh.server"
+
+[[control]]
+id = "SSH-004"
+severity = "high"
+title = "Empty passwords rejected"
+why = "An account with an empty password could be logged into by name alone."
+check = { kind = "sshd_effective", key = "permitemptypasswords", equals = "no" }
+fix = "ssh.server"
+
+[[control]]
+id = "SSH-005"
+severity = "low"
+title = "X11 forwarding disabled"
+why = "A server has no use for graphical apps, and a forwarded display lets the server reach into your desktop session."
+check = { kind = "sshd_effective", key = "x11forwarding", equals = "no" }
+fix = "ssh.server"
+
+[[control]]
+id = "SSH-006"
+severity = "low"
+title = "Host-based authentication disabled"
+why = "It lets a client machine vouch for its users, so a compromised machine the server trusts can log in as them without their keys."
+check = { kind = "sshd_effective", key = "hostbasedauthentication", equals = "no" }
+fix = "ssh.server"
+
+[[control]]
+id = "SSH-007"
+severity = "low"
+title = "User environment files ignored"
+why = "With it on, a user's ~/.ssh/environment can set variables such as LD_PRELOAD, which can bypass restrictions like a forced command."
+check = { kind = "sshd_effective", key = "permituserenvironment", equals = "no" }
+fix = "ssh.server"
+
+[[control]]
+id = "SSH-008"
+severity = "low"
+title = "Repeated failed logins are slowed down"
+why = "Bots try common passwords all day. Holding back an address that keeps failing cuts the log noise and slows down a guess at a weak password."
+check = { kind = "ssh_rate_limited" }
+fix = "ssh.bruteforce"
+
+[[control]]
+id = "SSH-009"
+severity = "low"
+title = "SSH reachable only through a private network"
+why = "With SSH accepted only through a VPN (WireGuard, Tailscale or the interface `ssh_via` names), the internet cannot reach sshd at all: no login attempts, and no exposure to the next sshd flaw. firewall.inbound does this with `ssh_via`, applied from a session that already comes through the VPN; `apply --module firewall.inbound` alone does not set it. The `ssh_via` interface counts only with private addresses and no default route; on a cloud that maps a public address 1:1 to a private one on a second NIC, that NIC looks private too. A Docker bridge, which reaches only containers, does not count. Skipped on hosts without a VPN interface or an `ssh_via` rule."
+check = { kind = "ssh_private_only" }

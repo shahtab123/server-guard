@@ -1,0 +1,24 @@
+# Firewall controls. Checks read the live nftables ruleset, which also holds
+# the rules of ufw, firewalld and the iptables command.
+
+[[control]]
+id = "FW-001"
+severity = "medium"
+title = "Incoming traffic denied by default"
+why = "Without it, any service listening on all addresses, such as a database left at its defaults, is reachable from the internet. A firewall at your provider also protects the server, but this check cannot see it."
+check = { kind = "inbound_default_deny" }
+fix = "firewall.inbound"
+
+[[control]]
+id = "FW-002"
+severity = "medium"
+title = "Container ports do not bypass the firewall"
+why = "Traffic to a port Docker publishes is forwarded to the container and skips the input rules of ufw and firewalld: `-p 5432:5432` makes a database reachable from anywhere even when the firewall blocks port 5432. Publish on 127.0.0.1 (`-p 127.0.0.1:5432:5432`) or filter forwarded traffic yourself, e.g. in the DOCKER-USER chain."
+check = { kind = "published_ports" }
+
+[[control]]
+id = "FW-003"
+severity = "low"
+title = "Only expected ports are open to the internet"
+why = "Anyone can reach and attack a service the firewall lets in, such as a database or an admin panel listening on all addresses. SSH, a web server (80 and 443), the DHCP clients and WireGuard are expected; every port open to the internet is listed either way, and ports open only on a VPN or a Docker bridge do not count. A firewall at your provider also protects the server, but this check cannot see it."
+check = { kind = "exposed_listeners" }

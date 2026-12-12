@@ -1,0 +1,13 @@
+---
+source: crates/vps-ready/src/facts/mod.rs
+expression: facts.os
+---
+id: rocky
+id_like:
+  - rhel
+  - centos
+  - fedora
+version_id: "9.6"
+codename: ~
+pretty_name: Rocky Linux 9.6 (Blue Onyx)
+family: rhel

@@ -1,0 +1,62 @@
+[package]
+name = "vps-ready"
+description = "Audit a fresh Linux VPS and harden it with a plan, rollback and a transaction journal."
+categories = ["command-line-utilities"]
+keywords = ["vps", "hardening", "security", "ssh", "linux"]
+readme = "../../README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://vps-ready.bhimraj.com.np/docs/"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "vps-ready"
+path = "src/main.rs"
+
+[features]
+default = []
+# Exposes `sys::fake` (FakeRunner, FakeFs) to downstream tests.
+testing = []
+
+[dependencies]
+anyhow.workspace = true
+askama.workspace = true
+clap.workspace = true
+dialoguer.workspace = true
+owo-colors.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+signal-hook.workspace = true
+sshd-config.workspace = true
+similar.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+assert_cmd.workspace = true
+insta.workspace = true
+predicates.workspace = true
+proptest.workspace = true
+tempfile.workspace = true
+yaml-rust2.workspace = true
+
+# cargo-binstall: only the release tarballs, never third-party prebuilt
+# binaries (quick-install). binstall checks no signature on them.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ version }-{ target }{ archive-suffix }"
+pkg-fmt = "tgz"
+bin-dir = "{ name }-{ version }-{ target }/{ bin }{ binary-ext }"
+disabled-strategies = ["quick-install"]
+
+[lints]
+workspace = true

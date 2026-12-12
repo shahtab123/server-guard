@@ -1,0 +1,69 @@
+[workspace]
+members = ["crates/*", "xtask"]
+# Plain `cargo build` builds the shipped crates only, not xtask.
+default-members = ["crates/*"]
+# cargo-fuzz targets need nightly; see fuzz/.
+exclude = ["fuzz"]
+resolver = "3"
+
+[workspace.package]
+version = "0.8.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/bhimrazy/vps-ready"
+homepage = "https://vps-ready.bhimraj.com.np/"
+
+[workspace.dependencies]
+# The alias crate pins the exact same version.
+vps-ready = { path = "crates/vps-ready", version = "=0.8.0" }
+sshd-config = { path = "crates/sshd-config", version = "=0.8.0" }
+
+anyhow = "1.0.104"
+askama = { version = "0.16.1", default-features = false, features = ["derive", "std"] }
+clap = { version = "4.6.7", features = ["derive", "env", "wrap_help"] }
+# xtask only: man pages and shell completions, never in the shipped binary.
+clap_complete = "4.6.11"
+clap_mangen = "0.3.3"
+dialoguer = { version = "0.12.0", default-features = false, features = ["password"] }
+owo-colors = "4.4.0"
+rustix = { version = "1.1.5", default-features = false, features = ["std", "fs"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.152", features = ["preserve_order"] }
+signal-hook = { version = "0.4.5", default-features = false }
+similar = "3.2.0"
+thiserror = "2.0.21"
+toml = { version = "1.1.8", default-features = false, features = ["std", "parse", "serde", "display"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+# Also in the tree through dialoguer's `password` feature.
+zeroize = "1.9.1"
+
+# dev-dependencies
+assert_cmd = "2.2.2"
+insta = { version = "1.49.0", features = ["yaml"] }
+predicates = "3.1.4"
+proptest = "1.12.0"
+tempfile = "3.27.0"
+# Only to check that `export cloud-init` prints valid YAML.
+yaml-rust2 = { version = "0.13.0", default-features = false }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+# Default clippy lint set, plus: no panicking shortcuts in production code.
+# `#[test]` code is exempt via clippy.toml (allow-*-in-tests).
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

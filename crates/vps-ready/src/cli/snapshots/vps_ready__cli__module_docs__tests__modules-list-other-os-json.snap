@@ -1,0 +1,90 @@
+---
+source: crates/vps-ready/src/cli/module_docs.rs
+expression: out
+---
+[
+  {
+    "id": "user.admin",
+    "title": "Set up an admin account that logs in with an SSH key and uses sudo",
+    "applies": false,
+    "reason": "the admin account is set up only on Debian and Ubuntu so far",
+    "arms_safety_timer": true
+  },
+  {
+    "id": "ssh.server",
+    "title": "Turn off root and password logins over SSH",
+    "applies": false,
+    "reason": "sshd is set up only on Debian and Ubuntu so far",
+    "arms_safety_timer": true
+  },
+  {
+    "id": "net.tailscale",
+    "title": "Join a tailnet with Tailscale, for a private path to SSH",
+    "applies": false,
+    "reason": "Tailscale is installed only on Debian and Ubuntu so far",
+    "arms_safety_timer": false
+  },
+  {
+    "id": "net.wireguard",
+    "title": "Run a WireGuard interface, for a private path to SSH",
+    "applies": false,
+    "reason": "WireGuard is set up only on Debian and Ubuntu so far",
+    "arms_safety_timer": false
+  },
+  {
+    "id": "net.tunnel",
+    "title": "Run a Cloudflare Tunnel connector, for a website with no public port",
+    "applies": false,
+    "reason": "the tunnel is set up only on Debian and Ubuntu so far",
+    "arms_safety_timer": false
+  },
+  {
+    "id": "deploy.docker",
+    "title": "Install Docker with logs capped and ports on loopback by default",
+    "applies": false,
+    "reason": "Docker is installed only on Debian and Ubuntu so far",
+    "arms_safety_timer": false
+  },
+  {
+    "id": "firewall.inbound",
+    "title": "Drop incoming traffic that no rule allows",
+    "applies": false,
+    "reason": "the firewall is set up only on Debian and Ubuntu so far",
+    "arms_safety_timer": true
+  },
+  {
+    "id": "ssh.bruteforce",
+    "title": "Ban addresses that keep failing to log in over SSH",
+    "applies": false,
+    "reason": "fail2ban is set up only on Debian and Ubuntu so far",
+    "arms_safety_timer": false
+  },
+  {
+    "id": "kernel.sysctl",
+    "title": "Harden kernel settings",
+    "applies": false,
+    "reason": "kernel settings belong to the host inside a container",
+    "arms_safety_timer": false
+  },
+  {
+    "id": "updates.auto",
+    "title": "Install security updates automatically",
+    "applies": false,
+    "reason": "apt is supported only on Debian and Ubuntu",
+    "arms_safety_timer": false
+  },
+  {
+    "id": "deploy.proxy",
+    "title": "Serve sites over HTTPS with Caddy, proxied to their upstreams",
+    "applies": false,
+    "reason": "Caddy is installed only on Debian and Ubuntu so far",
+    "arms_safety_timer": false
+  },
+  {
+    "id": "deploy.user",
+    "title": "Set up a deploy account whose SSH keys are restricted",
+    "applies": false,
+    "reason": "the deploy account is set up only on Debian and Ubuntu so far",
+    "arms_safety_timer": false
+  }
+]
