@@ -133,15 +133,18 @@ impl GuardFinding {
             Outcome::Unknown { reason } => (Status::Unknown, Some(reason.as_str())),
             Outcome::Skip { reason } => (Status::Skip, Some(reason.as_str())),
         };
+        // Guard/upstream sentences stay whole; only host-derived snippets are cleaned.
         let mut explanation = finding.control.why.clone();
         if let Some(detail) = finding.detail() {
-            explanation = format!("{explanation} Seen: {detail}.");
+            let listed = crate::sanitize::format_item_list(&[detail]);
+            explanation = format!("{explanation}\nSeen:\n{listed}");
         }
         if let Some(note) = &finding.note {
-            explanation = format!("{explanation} Note: {note}.");
+            let listed = crate::sanitize::format_item_list(&[note.clone()]);
+            explanation = format!("{explanation}\nNote:\n{listed}");
         }
         if let Some(manual) = &finding.manual_fix {
-            explanation = format!("{explanation} Manual fix: {manual}.");
+            explanation = format!("{explanation}\nManual fix: {manual}");
         }
         let next_step = if finding.control.fix.is_some() && status == Status::Fail {
             Actor::Assistant
@@ -156,7 +159,7 @@ impl GuardFinding {
             severity: SeverityJson::from(finding.control.severity),
             label: Label::for_control_id(&finding.control.id),
             title: finding.control.title.clone(),
-            explanation: crate::sanitize::clean(&explanation),
+            explanation,
             fix_id: finding.control.fix.clone(),
             next_step,
             detail: detail_raw.map(UntrustedText::from_raw),

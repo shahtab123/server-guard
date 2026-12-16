@@ -19,8 +19,9 @@ pub mod score;
 pub mod secrets;
 pub mod untrusted;
 
+pub use breakin::{BreakinList, BreakinReview, ListStatus};
 pub use check::{CheckOptions, CheckReport, run_check};
-pub use doctor::{DoctorLevel, DoctorReport, run_doctor};
+pub use doctor::{DoctorLevel, DoctorReport, is_supported_release, run_doctor};
 pub use exit::{EXIT_ERROR, EXIT_FINDINGS, EXIT_OK};
 pub use finding::{Actor, GuardFinding, Status};
 pub use label::Label;

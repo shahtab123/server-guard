@@ -5,7 +5,6 @@ use std::fmt::Write as _;
 
 use crate::check::CheckReport;
 use crate::finding::Status;
-use crate::sanitize;
 
 /// Output format for a report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,9 +115,11 @@ fn render_text(report: &CheckReport, before: Option<&CheckReport>) -> String {
             f.id,
             f.label.as_str(),
             f.severity.as_str(),
-            sanitize::clean(&f.title)
+            f.title
         );
-        let _ = writeln!(out, "  {}", sanitize::clean(&f.explanation));
+        for line in f.explanation.lines() {
+            let _ = writeln!(out, "  {line}");
+        }
         if let Some(fix) = &f.fix_id {
             let _ = writeln!(out, "  fix: {fix}");
         }
@@ -151,12 +152,7 @@ fn render_markdown(report: &CheckReport, before: Option<&CheckReport>) -> String
         if f.status == Status::Pass || f.status == Status::Skip {
             continue;
         }
-        let _ = writeln!(
-            out,
-            "### {} — {}",
-            f.id,
-            md_escape(&f.title)
-        );
+        let _ = writeln!(out, "### {} — {}", f.id, f.title);
         let _ = writeln!(
             out,
             "- status: `{}` · label: {} · severity: {}",
@@ -164,7 +160,11 @@ fn render_markdown(report: &CheckReport, before: Option<&CheckReport>) -> String
             f.label.as_str(),
             f.severity.as_str()
         );
-        let _ = writeln!(out, "- {}", md_escape(&f.explanation));
+        let _ = writeln!(out, "- explanation:");
+        let _ = writeln!(out);
+        let _ = writeln!(out, "```");
+        let _ = writeln!(out, "{}", f.explanation);
+        let _ = writeln!(out, "```");
         if let Some(fix) = &f.fix_id {
             let _ = writeln!(out, "- fix: `{fix}`");
         }
@@ -256,12 +256,6 @@ pub fn html_escape(input: &str) -> String {
         }
     }
     out
-}
-
-fn md_escape(input: &str) -> String {
-    sanitize::clean(input)
-        .replace('|', "\\|")
-        .replace('`', "'")
 }
 
 #[cfg(test)]

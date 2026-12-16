@@ -896,13 +896,124 @@ fn admitted(
 }
 
 /// A port open to the internet, or that may be.
-#[derive(Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct Exposed {
     processes: Vec<String>,
     /// The interfaces it is open on; empty for any.
     interfaces: BTreeSet<String>,
     /// Open on any interface through one of its sockets.
     anywhere: bool,
+}
+
+/// One listening port the internet can (or may) reach, using the same rules
+/// as control FW-003.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExposedPort {
+    /// Transport.
+    pub proto: Proto,
+    /// Port number.
+    pub port: u16,
+    /// Process names from `ss` (untrusted).
+    pub processes: Vec<String>,
+    /// Interfaces where it is open; empty means any / unknown scope.
+    pub interfaces: BTreeSet<String>,
+    /// Open on any interface through one of its sockets.
+    pub anywhere: bool,
+}
+
+/// Ports reachable from the internet, or why that could not be decided.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InternetExposure {
+    /// Ports the firewall admits from the internet.
+    pub open: Vec<ExposedPort>,
+    /// Ports that may be open (unread multiport rules, legacy filter, …).
+    pub maybe: Vec<ExposedPort>,
+    /// Set when listeners or the firewall could not be read.
+    pub unknown: Option<String>,
+}
+
+/// Which listening ports the internet can reach, with the same logic as FW-003.
+#[must_use]
+pub fn internet_exposure(facts: &Facts) -> InternetExposure {
+    let Some(firewall) = &facts.firewall else {
+        return InternetExposure {
+            open: Vec::new(),
+            maybe: Vec::new(),
+            unknown: Some("the firewall ruleset could not be read".to_owned()),
+        };
+    };
+    if facts.listeners.is_empty() {
+        let cause = facts
+            .notices
+            .iter()
+            .find(|n| n.ends_with("listening sockets are unknown"))
+            .and_then(|n| n.split(';').next());
+        let reason = match cause {
+            Some(cause) => format!("the listening sockets could not be read: {cause}"),
+            None => "the listening sockets could not be read".to_owned(),
+        };
+        return InternetExposure {
+            open: Vec::new(),
+            maybe: Vec::new(),
+            unknown: Some(reason),
+        };
+    }
+    let exact = |name: &str| internal(facts, name);
+    let private = |name: &str, except: &[String]| on_private(facts, name, except, exact);
+    let (mut open, mut maybe) = (BTreeMap::new(), BTreeMap::new());
+    for l in &facts.listeners {
+        if l.processes.iter().any(|p| p == "docker-proxy") {
+            continue;
+        }
+        let (v4, v6) = public_families(&l.addr, &facts.interfaces, exact);
+        let reaches: Vec<Reach> = [(v4, false), (v6 && facts.ipv6, true)]
+            .into_iter()
+            .filter(|&(public, _)| public)
+            .map(|(_, v6)| admitted(firewall, &facts.interfaces, l.proto, l.port, v6, private))
+            .collect();
+        let opened: Vec<&BTreeSet<String>> = reaches
+            .iter()
+            .filter_map(|r| match r {
+                Reach::Open(names) => Some(names),
+                _ => None,
+            })
+            .collect();
+        let entry: &mut Exposed = if !opened.is_empty() {
+            let entry: &mut Exposed = open.entry((l.proto, l.port)).or_default();
+            for names in opened {
+                entry.anywhere |= names.is_empty();
+                entry.interfaces.extend(names.iter().cloned());
+            }
+            entry
+        } else if reaches.contains(&Reach::Maybe) {
+            maybe.entry((l.proto, l.port)).or_default()
+        } else {
+            continue;
+        };
+        for p in &l.processes {
+            if !entry.processes.contains(p) {
+                entry.processes.push(p.clone());
+            }
+        }
+    }
+    maybe.retain(|k, _| !open.contains_key(k));
+    let to_vec = |ports: BTreeMap<(Proto, u16), Exposed>| {
+        ports
+            .into_iter()
+            .map(|((proto, port), e)| ExposedPort {
+                proto,
+                port,
+                processes: e.processes,
+                interfaces: e.interfaces,
+                anywhere: e.anywhere,
+            })
+            .collect()
+    };
+    InternetExposure {
+        open: to_vec(open),
+        maybe: to_vec(maybe),
+        unknown: None,
+    }
 }
 
 /// Whether the interface `name` is known not to face the internet, for
@@ -966,76 +1077,23 @@ fn docker_bridge(facts: &Facts, name: &str, except: &[String]) -> bool {
 
 /// FW-003's outcome, and the ports open to the internet.
 fn exposed_listeners(facts: &Facts) -> (Outcome, Option<String>) {
-    let Some(firewall) = &facts.firewall else {
-        let reason = "the firewall ruleset could not be read".to_owned();
-        return (Outcome::Unknown { reason }, None);
-    };
-    // sshd listens on every host vps-ready hardens, so none means `ss`
-    // could not be read.
-    if facts.listeners.is_empty() {
-        let cause = facts
-            .notices
-            .iter()
-            .find(|n| n.ends_with("listening sockets are unknown"))
-            .and_then(|n| n.split(';').next());
-        let reason = match cause {
-            Some(cause) => format!("the listening sockets could not be read: {cause}"),
-            None => "the listening sockets could not be read".to_owned(),
-        };
+    let exposure = internet_exposure(facts);
+    if let Some(reason) = exposure.unknown {
         return (Outcome::Unknown { reason }, None);
     }
-    let exact = |name: &str| internal(facts, name);
-    let private = |name: &str, except: &[String]| on_private(facts, name, except, exact);
     let ssh = crate::modules::firewall_inbound::ssh_ports(facts);
-    let (mut open, mut maybe) = (BTreeMap::new(), BTreeMap::new());
-    for l in &facts.listeners {
-        if l.processes.iter().any(|p| p == "docker-proxy") {
-            continue;
-        }
-        let (v4, v6) = public_families(&l.addr, &facts.interfaces, exact);
-        let reaches: Vec<Reach> = [(v4, false), (v6 && facts.ipv6, true)]
-            .into_iter()
-            .filter(|&(public, _)| public)
-            .map(|(_, v6)| admitted(firewall, &facts.interfaces, l.proto, l.port, v6, private))
-            .collect();
-        let opened: Vec<&BTreeSet<String>> = reaches
-            .iter()
-            .filter_map(|r| match r {
-                Reach::Open(names) => Some(names),
-                _ => None,
-            })
-            .collect();
-        let entry: &mut Exposed = if !opened.is_empty() {
-            let entry: &mut Exposed = open.entry((l.proto, l.port)).or_default();
-            for names in opened {
-                entry.anywhere |= names.is_empty();
-                entry.interfaces.extend(names.iter().cloned());
-            }
-            entry
-        } else if reaches.contains(&Reach::Maybe) {
-            maybe.entry((l.proto, l.port)).or_default()
-        } else {
-            continue;
-        };
-        for p in &l.processes {
-            if !entry.processes.contains(p) {
-                entry.processes.push(p.clone());
-            }
-        }
-    }
-    maybe.retain(|k, _| !open.contains_key(k));
     let wireguard: Vec<u16> = facts.wireguard.listen_ports.values().copied().collect();
-    let expected = |&(proto, port): &(Proto, u16)| {
+    let expected = |proto: Proto, port: u16| {
         EXPECTED_PORTS.contains(&(proto, port))
             || (proto == Proto::Tcp && ssh.contains(&port))
             || (proto == Proto::Udp && wireguard.contains(&port))
     };
-    let list = |ports: &BTreeMap<(Proto, u16), Exposed>, only_unexpected: bool| {
+    let list = |ports: &[ExposedPort], only_unexpected: bool| {
         ports
             .iter()
-            .filter(|(k, _)| !only_unexpected || !expected(k))
-            .map(|((proto, port), e)| {
-                let mut s = format!("{proto}/{port}");
+            .filter(|p| !only_unexpected || !expected(p.proto, p.port))
+            .map(|e| {
+                let mut s = format!("{}/{}", e.proto, e.port);
                 if !e.processes.is_empty() {
                     s.push_str(&format!(" ({})", e.processes.join(", ")));
                 }
@@ -1048,12 +1106,12 @@ fn exposed_listeners(facts: &Facts) -> (Outcome, Option<String>) {
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let note = if open.is_empty() {
+    let note = if exposure.open.is_empty() {
         "no port is open to the internet".to_owned()
     } else {
-        format!("open to the internet: {}", list(&open, false))
+        format!("open to the internet: {}", list(&exposure.open, false))
     };
-    let (unexpected, unsure) = (list(&open, true), list(&maybe, true));
+    let (unexpected, unsure) = (list(&exposure.open, true), list(&exposure.maybe, true));
     let outcome = if !unexpected.is_empty() {
         Outcome::Fail {
             found: format!("ports other than SSH, web, DHCP and WireGuard are open: {unexpected}"),
