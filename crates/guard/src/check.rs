@@ -15,12 +15,21 @@ use crate::score::{Score, score_of};
 use crate::secrets;
 
 /// Options for a check run.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct CheckOptions {
     /// KEV options.
     pub kev: KevOptions,
-    /// Include break-in review findings (default true).
+    /// Include break-in inventory in the report (default true). Not scored.
     pub breakin: bool,
+}
+
+impl Default for CheckOptions {
+    fn default() -> Self {
+        Self {
+            kev: KevOptions::default(),
+            breakin: true,
+        }
+    }
 }
 
 /// Full check report.
@@ -30,15 +39,15 @@ pub struct CheckReport {
     pub tool: String,
     /// Schema version for saved JSON.
     pub schema: u32,
-    /// Findings in stable order.
+    /// Findings in stable order (no BRK-* entries).
     pub findings: Vec<GuardFinding>,
     /// Score out of 100.
     pub score: Score,
     /// How many things need attention (failed + unknown).
     pub things_to_fix: u32,
-    /// Notices from fact collection (cleaned elsewhere when printed).
+    /// Notices from fact collection.
     pub notices: Vec<String>,
-    /// Break-in inventory when requested.
+    /// Break-in inventory when requested (not scored).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub breakin: Option<BreakinReview>,
 }
@@ -92,22 +101,18 @@ pub fn run_check_with_facts(
         }
     }
 
-    // Modules for milestone 1: login, firewall, updates, kernel, exposure.
-    // Upstream catalog already covers login/firewall/updates/kernel; add exposure+.
     findings.push(kev::check(fs, runner, facts, &options.kev));
     findings.push(exposure::check_databases(facts));
     findings.push(exposure::check_admin_panels(facts));
     findings.push(secrets::check(fs));
 
+    // Break-in inventory is separate: never findings, never score.
     let breakin = if options.breakin {
-        let (review, brk) = breakin::check(fs, runner, facts);
-        findings.extend(brk);
-        Some(review)
+        Some(breakin::collect(fs, runner, facts))
     } else {
         None
     };
 
-    // Stable order by id for identical scores across runs.
     findings.sort_by(|a, b| a.id.cmp(&b.id));
 
     let score = score_of(&findings);
@@ -137,11 +142,20 @@ pub fn run_check_on_root(
     run_check(&RealFs::new(root), &RealRunner, &env, options)
 }
 
-/// Path helper for CLI `--kev-file`.
+/// Path helper for CLI flags.
 #[must_use]
-pub fn kev_options(file: Option<PathBuf>, fetch: bool) -> KevOptions {
+pub fn kev_options(
+    kev_file: Option<PathBuf>,
+    security_file: Option<PathBuf>,
+    fetch_kev: bool,
+    fetch_security: bool,
+    security_url: Option<String>,
+) -> KevOptions {
     KevOptions {
-        kev_file: file,
-        fetch_kev: fetch,
+        kev_file,
+        security_file,
+        fetch_kev,
+        fetch_security,
+        security_url,
     }
 }

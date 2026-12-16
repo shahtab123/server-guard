@@ -34,7 +34,7 @@ pub enum DoctorLevel {
 /// Full doctor report.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DoctorReport {
-    /// Whether Guard check is supported on this OS family.
+    /// Whether Guard check is supported on this exact OS release.
     pub supported: bool,
     /// OS pretty name or id.
     pub os: String,
@@ -46,14 +46,26 @@ pub struct DoctorReport {
     pub items: Vec<DoctorItem>,
 }
 
+/// Milestone 1 support matrix.
+#[must_use]
+pub fn is_supported_release(id: &str, version_id: Option<&str>) -> bool {
+    let id = id.to_ascii_lowercase();
+    match (id.as_str(), version_id) {
+        ("debian", Some("12") | Some("13")) => true,
+        ("ubuntu", Some("22.04") | Some("24.04")) => true,
+        _ => false,
+    }
+}
+
 /// Builds a doctor report from facts and whether we are root.
 #[must_use]
 pub fn run_doctor(facts: &Facts, root: bool) -> DoctorReport {
     let mut items = Vec::new();
+    let version = facts.os.version_id.as_deref();
     let os_label = if !facts.os.pretty_name.is_empty() {
         facts.os.pretty_name.clone()
     } else if !facts.os.id.is_empty() {
-        match &facts.os.version_id {
+        match version {
             Some(v) => format!("{} {v}", facts.os.id),
             None => facts.os.id.clone(),
         }
@@ -61,25 +73,37 @@ pub fn run_doctor(facts: &Facts, root: bool) -> DoctorReport {
         "unknown".into()
     };
 
-    let debian_like = facts.os.family == OsFamily::Debian;
-    let supported = debian_like;
+    let supported = facts.os.family == OsFamily::Debian
+        && is_supported_release(&facts.os.id, version);
 
     if supported {
         items.push(DoctorItem {
             id: "DOC-OS-001".into(),
             level: DoctorLevel::Ok,
             message: format!(
-                "This looks like Debian or Ubuntu ({os_label}), which milestone 1 supports."
+                "This release is supported for milestone 1: {os_label} (Debian 12/13 or \
+                 Ubuntu 22.04/24.04)."
             ),
             detail: None,
+        });
+    } else if facts.os.family == OsFamily::Debian {
+        items.push(DoctorItem {
+            id: "DOC-OS-001".into(),
+            level: DoctorLevel::Block,
+            message: format!(
+                "This is a Debian-family system, but not a supported release. Milestone 1 \
+                 supports only Debian 12, Debian 13, Ubuntu 22.04 and Ubuntu 24.04. Detected: \
+                 {os_label}."
+            ),
+            detail: Some(UntrustedText::from_raw(&os_label)),
         });
     } else {
         items.push(DoctorItem {
             id: "DOC-OS-001".into(),
             level: DoctorLevel::Block,
             message: format!(
-                "This OS family is not in the milestone 1 support list (Debian 12/13, \
-                 Ubuntu 22.04/24.04). Detected: {os_label}."
+                "This system is not in the milestone 1 support list (Debian 12/13, Ubuntu \
+                 22.04/24.04). Detected: {os_label}."
             ),
             detail: Some(UntrustedText::from_raw(&os_label)),
         });
@@ -119,7 +143,6 @@ pub fn run_doctor(facts: &Facts, root: bool) -> DoctorReport {
         }),
     }
 
-    // What would stop a firewall fix (from base-review / PLAN).
     match facts.firewall_tools.ufw {
         Some(true) => items.push(DoctorItem {
             id: "DOC-FW-UFW".into(),
@@ -188,5 +211,21 @@ pub fn run_doctor(facts: &Facts, root: bool) -> DoctorReport {
         init: facts.init.to_string(),
         root,
         items,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_pinned_releases() {
+        assert!(is_supported_release("debian", Some("12")));
+        assert!(is_supported_release("debian", Some("13")));
+        assert!(is_supported_release("ubuntu", Some("22.04")));
+        assert!(is_supported_release("ubuntu", Some("24.04")));
+        assert!(!is_supported_release("ubuntu", Some("26.04")));
+        assert!(!is_supported_release("debian", Some("11")));
+        assert!(!is_supported_release("fedora", Some("42")));
     }
 }

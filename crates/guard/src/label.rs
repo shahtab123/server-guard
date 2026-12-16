@@ -53,7 +53,6 @@ impl Label {
     pub fn for_guard_id(id: &str) -> Self {
         match id {
             "EXP-KEV-001" | "EXP-DB-001" | "EXP-ADMIN-001" | "EXP-SECRET-001" => Self::Must,
-            id if id.starts_with("BRK-") => Self::Optional,
             _ => Self::Optional,
         }
     }

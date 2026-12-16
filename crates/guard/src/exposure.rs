@@ -1,9 +1,10 @@
-//! Open databases and admin panels on non-loopback listeners.
+//! Open databases and admin panels — only if the internet can reach them.
+//!
+//! Uses [`vps_ready::audit::internet_exposure`] (same rules as FW-003), so a
+//! port the firewall blocks is not reported as open.
 
-use std::collections::BTreeSet;
-use std::net::IpAddr;
-
-use vps_ready::facts::{Facts, Listener, Proto};
+use vps_ready::audit::{self, ExposedPort};
+use vps_ready::facts::{Facts, Proto};
 
 use crate::finding::{Actor, GuardFinding, SeverityJson, Status};
 use crate::label::Label;
@@ -44,31 +45,29 @@ const ADMIN_PORTS: &[(u16, &str)] = &[
     (9091, "Cockpit / Transmission"),
 ];
 
-/// Checks for databases listening beyond loopback.
+/// Checks for databases reachable from the internet.
 #[must_use]
 pub fn check_databases(facts: &Facts) -> GuardFinding {
     open_ports_finding(
         "EXP-DB-001",
         "Databases are not open to the network",
-        "A database port that listens beyond loopback is easy for scanners to find. \
-         Bind it to 127.0.0.1 or put it behind the firewall.",
+        "A database port the internet can reach is easy for scanners to find. \
+         Bind it to 127.0.0.1 or block it in the firewall.",
         facts,
         DB_PORTS,
-        SeverityJson::High,
     )
 }
 
-/// Checks for admin panels listening beyond loopback.
+/// Checks for admin panels reachable from the internet.
 #[must_use]
 pub fn check_admin_panels(facts: &Facts) -> GuardFinding {
     open_ports_finding(
         "EXP-ADMIN-001",
         "Admin panels are not open to the network",
-        "Admin and control-plane ports on a public address are a common way in. \
+        "Admin and control-plane ports the internet can reach are a common way in. \
          Bind them to localhost or allow only a private network.",
         facts,
         ADMIN_PORTS,
-        SeverityJson::High,
     )
 }
 
@@ -78,102 +77,103 @@ fn open_ports_finding(
     why: &str,
     facts: &Facts,
     table: &[(u16, &str)],
-    severity: SeverityJson,
 ) -> GuardFinding {
-    if facts.listeners.is_empty() {
+    let exposure = audit::internet_exposure(facts);
+    if let Some(reason) = exposure.unknown {
         return GuardFinding {
             id: id.into(),
             status: Status::Unknown,
-            severity,
+            severity: SeverityJson::High,
             label: Label::Must,
             title: title.into(),
             explanation: format!(
-                "{why} Listening sockets could not be listed (is `ss` missing, or was \
-                 the check run without enough rights?)."
+                "{why} Could not decide which ports the internet can reach: {reason}."
             ),
             fix_id: None,
             next_step: Actor::Owner,
-            detail: None,
+            detail: Some(UntrustedText::from_raw(&reason)),
         };
     }
 
-    let mut hits: BTreeSet<String> = BTreeSet::new();
-    for listener in &facts.listeners {
-        if listener.proto != Proto::Tcp {
-            continue;
-        }
-        if is_loopback_addr(&listener.addr) {
-            continue;
-        }
-        if let Some((_, name)) = table.iter().find(|(p, _)| *p == listener.port) {
-            let procs = listener
-                .processes
-                .iter()
-                .map(|p| sanitize::clean(p))
-                .collect::<Vec<_>>()
-                .join("|");
-            let line = if procs.is_empty() {
-                format!("{name} on {}:{}", sanitize::clean(&listener.addr), listener.port)
-            } else {
-                format!(
-                    "{name} on {}:{} ({procs})",
-                    sanitize::clean(&listener.addr),
-                    listener.port
-                )
-            };
-            hits.insert(line);
-        }
-    }
+    let name_of = |port: u16| {
+        table
+            .iter()
+            .find(|(p, _)| *p == port)
+            .map(|(_, n)| *n)
+    };
 
-    if hits.is_empty() {
+    let describe = |p: &ExposedPort| -> Option<String> {
+        if p.proto != Proto::Tcp {
+            return None;
+        }
+        let name = name_of(p.port)?;
+        let procs = p
+            .processes
+            .iter()
+            .map(|s| sanitize::clean(s))
+            .collect::<Vec<_>>()
+            .join("|");
+        let mut line = format!("{name} on tcp/{}", p.port);
+        if !procs.is_empty() {
+            line.push_str(&format!(" ({procs})"));
+        }
+        if !p.anywhere && !p.interfaces.is_empty() {
+            let ifs: Vec<String> = p.interfaces.iter().map(|s| sanitize::clean(s)).collect();
+            line.push_str(&format!(" via {}", ifs.join(",")));
+        }
+        Some(line)
+    };
+
+    let open_hits: Vec<String> = exposure.open.iter().filter_map(describe).collect();
+    let maybe_hits: Vec<String> = exposure.maybe.iter().filter_map(describe).collect();
+
+    if !open_hits.is_empty() {
+        let listed = sanitize::format_item_list(&open_hits);
         return GuardFinding {
             id: id.into(),
-            status: Status::Pass,
-            severity,
+            status: Status::Fail,
+            severity: SeverityJson::High,
+            label: Label::Must,
+            title: title.into(),
+            explanation: format!("{why} Reachable from the internet:\n{listed}"),
+            fix_id: None,
+            next_step: Actor::Owner,
+            detail: Some(UntrustedText::from_raw(&open_hits.join("\n"))),
+        };
+    }
+
+    if !maybe_hits.is_empty() {
+        let listed = sanitize::format_item_list(&maybe_hits);
+        return GuardFinding {
+            id: id.into(),
+            status: Status::Unknown,
+            severity: SeverityJson::High,
             label: Label::Must,
             title: title.into(),
             explanation: format!(
-                "{why} No matching ports were listening beyond loopback in this scan."
+                "{why} These matching ports may be reachable (firewall rules were not fully \
+                 readable):\n{listed}"
             ),
             fix_id: None,
-            next_step: Actor::Assistant,
-            detail: None,
+            next_step: Actor::Owner,
+            detail: Some(UntrustedText::from_raw(&maybe_hits.join("\n"))),
         };
     }
 
-    let joined = hits.iter().cloned().collect::<Vec<_>>().join("; ");
     GuardFinding {
         id: id.into(),
-        status: Status::Fail,
-        severity,
+        status: Status::Pass,
+        severity: SeverityJson::High,
         label: Label::Must,
         title: title.into(),
         explanation: format!(
-            "{why} Review these listeners (names are untrusted): {}.",
-            sanitize::clean(&joined)
+            "{why} No matching ports are reachable from the internet (firewall-blocked \
+             listeners are not reported as open)."
         ),
         fix_id: None,
-        next_step: Actor::Owner,
-        detail: Some(UntrustedText::from_raw(&joined)),
+        next_step: Actor::Assistant,
+        detail: None,
     }
-}
-
-fn is_loopback_addr(addr: &str) -> bool {
-    let host = addr.split('%').next().unwrap_or(addr);
-    if host == "127.0.0.1" || host == "::1" || host == "localhost" {
-        return true;
-    }
-    // ss sometimes shows 127.0.0.53 for stub resolver — still loopback range.
-    if let Ok(ip) = host.parse::<IpAddr>() {
-        return ip.is_loopback();
-    }
-    false
-}
-
-/// Exposed for tests.
-#[must_use]
-pub fn listener_is_public(listener: &Listener) -> bool {
-    listener.proto == Proto::Tcp && !is_loopback_addr(&listener.addr)
 }
 
 #[cfg(test)]
@@ -181,10 +181,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn loopback_not_public() {
-        assert!(is_loopback_addr("127.0.0.1"));
-        assert!(is_loopback_addr("::1"));
-        assert!(!is_loopback_addr("0.0.0.0"));
-        assert!(!is_loopback_addr("192.168.1.5"));
+    fn tables_include_redis_and_postgres() {
+        assert!(DB_PORTS.iter().any(|(p, _)| *p == 6379));
+        assert!(DB_PORTS.iter().any(|(p, _)| *p == 5432));
     }
 }

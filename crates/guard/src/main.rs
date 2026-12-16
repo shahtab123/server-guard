@@ -8,6 +8,7 @@ use std::process::ExitCode;
 
 use anyhow::Context;
 use clap::{Parser, Subcommand, ValueEnum};
+use guard::breakin::ListStatus;
 use guard::check::{CheckOptions, CheckReport, kev_options, run_check_on_root};
 use guard::doctor::run_doctor;
 use guard::exit::{EXIT_ERROR, EXIT_FINDINGS, EXIT_OK};
@@ -27,7 +28,8 @@ Exit codes:
   2  error
 
 Every command accepts --json. check never changes the server.
-Milestone 1 is check-only: no apply, confirm, or undo.";
+Milestone 1 is check-only: no apply, confirm, or undo.
+KEV needs --kev-file/--fetch-kev plus --security-file/--fetch-security for version checks.";
 
 #[derive(Debug, Parser)]
 #[command(
@@ -55,9 +57,18 @@ enum Commands {
         /// Local CISA KEV JSON file (no network).
         #[arg(long, value_name = "PATH")]
         kev_file: Option<PathBuf>,
+        /// Local CVE → fixed package version map (no network).
+        #[arg(long, value_name = "PATH")]
+        security_file: Option<PathBuf>,
         /// Download the CISA KEV feed (network). Off by default.
         #[arg(long, default_value_t = false)]
         fetch_kev: bool,
+        /// Download a security map from --security-url (network). Off by default.
+        #[arg(long, default_value_t = false)]
+        fetch_security: bool,
+        /// HTTPS URL for --fetch-security.
+        #[arg(long, value_name = "URL")]
+        security_url: Option<String>,
         /// Skip the break-in review inventory.
         #[arg(long, default_value_t = false)]
         no_breakin: bool,
@@ -81,8 +92,14 @@ enum Commands {
         from: Option<PathBuf>,
         #[arg(long, value_name = "PATH")]
         kev_file: Option<PathBuf>,
+        #[arg(long, value_name = "PATH")]
+        security_file: Option<PathBuf>,
         #[arg(long, default_value_t = false)]
         fetch_kev: bool,
+        #[arg(long, default_value_t = false)]
+        fetch_security: bool,
+        #[arg(long, value_name = "URL")]
+        security_url: Option<String>,
     },
     /// Is this system supported, what is missing, what would block a fix.
     Doctor {
@@ -126,12 +143,21 @@ fn run() -> anyhow::Result<u8> {
         Commands::Check {
             root,
             kev_file,
+            security_file,
             fetch_kev,
+            fetch_security,
+            security_url,
             no_breakin,
             save,
         } => {
             let options = CheckOptions {
-                kev: kev_options(kev_file, fetch_kev),
+                kev: kev_options(
+                    kev_file,
+                    security_file,
+                    fetch_kev,
+                    fetch_security,
+                    security_url,
+                ),
                 breakin: !no_breakin,
             };
             let report = run_check_on_root(&root, &options)?;
@@ -153,7 +179,10 @@ fn run() -> anyhow::Result<u8> {
             before,
             from,
             kev_file,
+            security_file,
             fetch_kev,
+            fetch_security,
+            security_url,
         } => {
             let before_report = match before {
                 Some(path) => Some(load_report(&path)?),
@@ -163,7 +192,13 @@ fn run() -> anyhow::Result<u8> {
                 load_report(&path)?
             } else {
                 let options = CheckOptions {
-                    kev: kev_options(kev_file, fetch_kev),
+                    kev: kev_options(
+                        kev_file,
+                        security_file,
+                        fetch_kev,
+                        fetch_security,
+                        security_url,
+                    ),
                     breakin: true,
                 };
                 run_check_on_root(&root, &options)?
@@ -209,11 +244,11 @@ fn run() -> anyhow::Result<u8> {
                         guard::doctor::DoctorLevel::Warn => "warn",
                         guard::doctor::DoctorLevel::Block => "block",
                     };
-                    println!(
-                        "[{level}] {}: {}",
-                        item.id,
-                        sanitize::clean(&item.message)
-                    );
+                    // Guard messages stay whole; only host-derived detail is cleaned.
+                    println!("[{level}] {}: {}", item.id, item.message);
+                    if let Some(detail) = &item.detail {
+                        println!("  detail: {}", detail.text);
+                    }
                 }
             }
             Ok(if report.supported {
@@ -232,7 +267,6 @@ fn print_check(report: &CheckReport, json: bool) -> anyhow::Result<()> {
         out.write_all(b"\n")?;
         return Ok(());
     }
-    // PLAN: show "N things to fix" before the score.
     writeln!(out, "{} things to fix", report.things_to_fix)?;
     writeln!(out, "Score: {}/100", report.score.value)?;
     writeln!(out)?;
@@ -250,14 +284,50 @@ fn print_check(report: &CheckReport, json: bool) -> anyhow::Result<()> {
             f.id,
             f.label.as_str(),
             f.severity.as_str(),
-            sanitize::clean(&f.title)
+            f.title
         )?;
-        writeln!(out, "  {}", sanitize::clean(&f.explanation))?;
+        for line in f.explanation.lines() {
+            writeln!(out, "  {line}")?;
+        }
         if let Some(fix) = &f.fix_id {
             writeln!(out, "  fix: {fix}")?;
         }
         writeln!(out, "  next_step: {}", f.next_step.as_str())?;
         writeln!(out)?;
+    }
+    if let Some(brk) = &report.breakin {
+        writeln!(out, "Break-in review (not scored; owner judges):")?;
+        print_breakin_list(&mut out, "users", &brk.users)?;
+        print_breakin_list(&mut out, "ssh_key_fingerprints", &brk.ssh_key_fingerprints)?;
+        print_breakin_list(&mut out, "scheduled_jobs", &brk.scheduled_jobs)?;
+        print_breakin_list(&mut out, "services", &brk.services)?;
+        print_breakin_list(&mut out, "listeners", &brk.listeners)?;
+        writeln!(out)?;
+    }
+    Ok(())
+}
+
+fn print_breakin_list(
+    out: &mut impl Write,
+    name: &str,
+    list: &guard::breakin::BreakinList,
+) -> anyhow::Result<()> {
+    match list.status {
+        ListStatus::CouldNotList => {
+            let reason = list
+                .reason
+                .as_deref()
+                .unwrap_or("could not list");
+            writeln!(out, "  {name}: {reason}")?;
+        }
+        ListStatus::Ok if list.items.is_empty() => {
+            writeln!(out, "  {name}: (none matched)")?;
+        }
+        ListStatus::Ok => {
+            writeln!(out, "  {name}:")?;
+            let texts: Vec<String> = list.items.iter().map(|i| i.text.clone()).collect();
+            writeln!(out, "{}", sanitize::format_item_list(&texts))?;
+        }
     }
     Ok(())
 }
@@ -282,8 +352,6 @@ fn running_as_root() -> bool {
 
 #[cfg(unix)]
 fn rustix_uid() -> u32 {
-    // Avoid a new dependency: read from libc via std if available.
-    // vps-ready already depends on rustix; use the euid from /proc when possible.
     std::fs::read_to_string("/proc/self/status")
         .ok()
         .and_then(|s| {
