@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use vps_ready::sys::{FileKind, Fs, SysError};
+use vps_ready::sys::{FileKind, FileMeta, Fs, SysError};
 
 use crate::finding::{Actor, GuardFinding, SeverityJson, Status};
 use crate::label::Label;
@@ -26,28 +26,42 @@ const MAX_HITS: usize = 30;
 /// Max directory entries walked overall.
 const MAX_WALK: usize = 4000;
 
-/// Finds world- or group-readable secret-like files by name and mode only.
+/// Max directory depth from a scan root.
+const MAX_DEPTH: u32 = 6;
+
+/// Walk outcome flags.
+#[derive(Debug, Default)]
+struct WalkState {
+    hits: BTreeSet<String>,
+    walked: usize,
+    errors: usize,
+    /// Depth, entry, or hit cap was reached before the tree was finished.
+    limited: bool,
+}
+
+/// Finds over-exposed secret-like files. Distro-default ownership (for example
+/// `/etc/shadow` mode 640 root:shadow) passes; world-readable secrets fail.
+/// Public certificate names are not flagged. Hitting a walk limit yields
+/// unknown, never pass.
 #[must_use]
 pub fn check(fs: &dyn Fs) -> GuardFinding {
     let id = "EXP-SECRET-001";
     let title = "Secrets and .env files are not readable by others".to_owned();
 
-    let mut hits: BTreeSet<String> = BTreeSet::new();
-    let mut walked = 0_usize;
-    let mut errors = 0_usize;
-
+    let mut state = WalkState::default();
     for root in SCAN_ROOTS {
         let path = Path::new(root);
         if !fs.exists(path) {
             continue;
         }
-        walk(fs, path, 0, &mut walked, &mut errors, &mut hits);
-        if hits.len() >= MAX_HITS || walked >= MAX_WALK {
+        walk(fs, path, 0, &mut state);
+        if state.hits.len() >= MAX_HITS || state.walked >= MAX_WALK {
+            state.limited = true;
             break;
         }
     }
 
-    if errors > 0 && hits.is_empty() && walked == 0 {
+    if state.errors > 0 && state.walked == 0 {
         return GuardFinding {
             id: id.into(),
             status: Status::Unknown,
@@ -63,7 +77,25 @@ pub fn check(fs: &dyn Fs) -> GuardFinding {
         };
     }
 
-    if hits.is_empty() {
+    if state.limited && state.hits.is_empty() {
+        return GuardFinding {
+            id: id.into(),
+            status: Status::Unknown,
+            severity: SeverityJson::High,
+            label: Label::Must,
+            title,
+            explanation: format!(
+                "The secrets scan stopped early (depth, entry count, or permission limits) \
+                 after {} paths. It cannot say the server is clear.",
+                state.walked
+            ),
+            fix_id: None,
+            next_step: Actor::Owner,
+            detail: None,
+        };
+    }
+
+    if state.hits.is_empty() {
         return GuardFinding {
             id: id.into(),
             status: Status::Pass,
@@ -71,9 +103,11 @@ pub fn check(fs: &dyn Fs) -> GuardFinding {
             label: Label::Must,
             title,
             explanation: format!(
-                "Looked under common folders for .env files and key names that others can \
-                 read. None stood out in this shallow scan ({walked} paths). This does not \
-                 prove no secret is exposed."
+                "Looked under common folders for .env files and private key names that \
+                 others can read. None stood out in this scan ({} paths). Distro-default \
+                 files such as /etc/shadow (640 root:shadow) are allowed. This does not \
+                 prove no secret is exposed.",
+                state.walked
             ),
             fix_id: None,
             next_step: Actor::Assistant,
@@ -81,8 +115,13 @@ pub fn check(fs: &dyn Fs) -> GuardFinding {
         };
     }
 
-    let list: Vec<String> = hits.iter().cloned().collect();
-    let joined = list.join(", ");
+    let list: Vec<String> = state.hits.iter().cloned().collect();
+    let listed = sanitize::format_item_list(&list);
+    let limit_note = if state.limited {
+        " The scan also hit a depth or count limit, so more may exist."
+    } else {
+        ""
+    };
     GuardFinding {
         id: id.into(),
         status: Status::Fail,
@@ -90,43 +129,42 @@ pub fn check(fs: &dyn Fs) -> GuardFinding {
         label: Label::Must,
         title,
         explanation: format!(
-            "These paths look like secrets or .env files and are readable by group or \
-             others (mode only; contents were not printed): {}. Tighten permissions \
-             (for example chmod 600) and rotate anything that may have been read."
-                ,
-            sanitize::clean(&joined)
+            "These paths look like secrets or .env files and are readable beyond a safe \
+             default (contents were not printed):{limit_note}\n{listed}\nTighten \
+             permissions (for example chmod 600) and rotate anything that may have been read."
         ),
         fix_id: None,
         next_step: Actor::Owner,
-        detail: Some(UntrustedText::from_raw(&joined)),
+        detail: Some(UntrustedText::from_raw(&list.join("\n"))),
     }
 }
 
-fn walk(
-    fs: &dyn Fs,
-    dir: &Path,
-    depth: u32,
-    walked: &mut usize,
-    errors: &mut usize,
-    hits: &mut BTreeSet<String>,
-) {
-    if depth > 6 || *walked >= MAX_WALK || hits.len() >= MAX_HITS {
+fn walk(fs: &dyn Fs, dir: &Path, depth: u32, state: &mut WalkState) {
+    if depth > MAX_DEPTH {
+        state.limited = true;
+        return;
+    }
+    if state.walked >= MAX_WALK || state.hits.len() >= MAX_HITS {
+        state.limited = true;
         return;
     }
     let entries = match fs.read_dir(dir) {
         Ok(e) => e,
         Err(SysError::Permission(_)) | Err(SysError::NotFound(_)) => {
-            *errors = errors.saturating_add(1);
+            state.errors = state.errors.saturating_add(1);
+            state.limited = true;
             return;
         }
         Err(_) => {
-            *errors = errors.saturating_add(1);
+            state.errors = state.errors.saturating_add(1);
+            state.limited = true;
             return;
         }
     };
     for path in entries {
-        *walked = walked.saturating_add(1);
-        if *walked >= MAX_WALK || hits.len() >= MAX_HITS {
+        state.walked = state.walked.saturating_add(1);
+        if state.walked >= MAX_WALK || state.hits.len() >= MAX_HITS {
+            state.limited = true;
             return;
         }
         let name = path
@@ -134,24 +172,28 @@ fn walk(
             .and_then(|n| n.to_str())
             .unwrap_or("")
             .to_owned();
-        // Skip obvious noise and hostile-looking deep trees by name length.
         if name.is_empty() || name == "." || name == ".." {
             continue;
         }
         let meta = match fs.metadata(&path) {
             Ok(m) => m,
-            Err(_) => continue,
+            Err(_) => {
+                state.errors = state.errors.saturating_add(1);
+                continue;
+            }
         };
         match meta.kind {
             FileKind::Dir => {
                 if name.starts_with('.') && depth > 0 {
                     continue;
                 }
-                walk(fs, &path, depth + 1, walked, errors, hits);
+                walk(fs, &path, depth + 1, state);
             }
             FileKind::File => {
-                if is_secret_name(&name) && is_overexposed(meta.mode) {
-                    hits.insert(sanitize::clean(&path.display().to_string()));
+                if is_secret_name(&name) && is_overexposed(&path, &meta) {
+                    state
+                        .hits
+                        .insert(sanitize::clean(&path.display().to_string()));
                 }
             }
             FileKind::Symlink | FileKind::Other => {}
@@ -161,6 +203,9 @@ fn walk(
 
 fn is_secret_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
+    if is_public_certificate_name(&lower) {
+        return false;
+    }
     if lower == ".env" || lower.starts_with(".env.") || lower.ends_with(".env") {
         return true;
     }
@@ -173,19 +218,56 @@ fn is_secret_name(name: &str) -> bool {
     {
         return true;
     }
-    if lower.ends_with(".pem")
-        || lower.ends_with(".key")
-        || lower.ends_with(".p12")
-        || lower.ends_with(".pfx")
-    {
+    if lower.ends_with(".key") || lower.ends_with(".p12") || lower.ends_with(".pfx") {
         return true;
     }
-    lower.contains("secret") || lower.contains("credentials") || lower == "shadow"
+    if lower.ends_with(".pem") {
+        // Private-looking PEM names only; public cert PEMs are filtered above.
+        return lower.contains("priv") || lower.contains("key") || lower.contains("secret");
+    }
+    lower.contains("secret") || lower.contains("credentials") || lower == "shadow" || lower == "gshadow"
+        || lower == "shadow-"
+        || lower == "gshadow-"
 }
 
-fn is_overexposed(mode: u32) -> bool {
-    // Group or other can read.
-    (mode & 0o044) != 0
+fn is_public_certificate_name(lower: &str) -> bool {
+    lower.ends_with(".crt")
+        || lower.ends_with(".cer")
+        || lower == "cert.pem"
+        || lower == "fullchain.pem"
+        || lower == "chain.pem"
+        || lower == "cacert.pem"
+        || lower == "ca.pem"
+        || lower.ends_with("-cert.pem")
+        || lower.ends_with("_cert.pem")
+}
+
+/// World-readable secrets always fail. Group-readable root-owned distro
+/// defaults (shadow family under /etc) pass. Other group-readable secrets fail.
+fn is_overexposed(path: &Path, meta: &FileMeta) -> bool {
+    let world = (meta.mode & 0o004) != 0;
+    if world {
+        return true;
+    }
+    let group = (meta.mode & 0o040) != 0;
+    if !group {
+        return false;
+    }
+    if meta.uid == 0 && is_distro_default_secret_path(path) {
+        return false;
+    }
+    true
+}
+
+fn is_distro_default_secret_path(path: &Path) -> bool {
+    matches!(
+        path.to_str(),
+        Some("/etc/shadow")
+            | Some("/etc/gshadow")
+            | Some("/etc/shadow-")
+            | Some("/etc/gshadow-")
+            | Some("/etc/security/opasswd")
+    ) || path.starts_with("/etc/ssl/private")
 }
 
 /// Helper for tests: whether a path would be flagged by name alone.
@@ -194,6 +276,24 @@ pub fn secret_name_for_test(path: &PathBuf) -> bool {
     path.file_name()
         .and_then(|n| n.to_str())
         .is_some_and(is_secret_name)
+}
+
+/// Test helper for ownership rules.
+#[must_use]
+pub fn overexposed_for_test(path: &Path, mode: u32, uid: u32, gid: u32) -> bool {
+    let _ = gid;
+    is_overexposed(
+        path,
+        &FileMeta {
+            kind: FileKind::File,
+            len: 0,
+            mode,
+            uid,
+            gid,
+            nlink: 1,
+            mtime: 0,
+        },
+    )
 }
 
 #[cfg(test)]
@@ -205,15 +305,50 @@ mod tests {
         assert!(is_secret_name(".env"));
         assert!(is_secret_name(".env.production"));
         assert!(is_secret_name("id_ed25519"));
-        assert!(is_secret_name("server.pem"));
+        assert!(is_secret_name("privkey.pem"));
         assert!(!is_secret_name("readme.txt"));
+        assert!(!is_secret_name("fullchain.pem"));
+        assert!(!is_secret_name("cert.pem"));
+        assert!(!is_secret_name("site.crt"));
     }
 
     #[test]
-    fn mode_group_or_other_read() {
-        assert!(is_overexposed(0o644));
-        assert!(is_overexposed(0o640));
-        assert!(!is_overexposed(0o600));
-        assert!(!is_overexposed(0o400));
+    fn stock_shadow_640_root_passes() {
+        assert!(!overexposed_for_test(
+            Path::new("/etc/shadow"),
+            0o640,
+            0,
+            42
+        ));
+    }
+
+    #[test]
+    fn world_readable_shadow_fails() {
+        assert!(overexposed_for_test(
+            Path::new("/etc/shadow"),
+            0o644,
+            0,
+            42
+        ));
+    }
+
+    #[test]
+    fn group_readable_env_not_root_fails() {
+        assert!(overexposed_for_test(
+            Path::new("/var/www/.env"),
+            0o640,
+            33,
+            33
+        ));
+    }
+
+    #[test]
+    fn mode_600_passes() {
+        assert!(!overexposed_for_test(
+            Path::new("/var/www/.env"),
+            0o600,
+            33,
+            33
+        ));
     }
 }
