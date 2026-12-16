@@ -1,0 +1,19 @@
+# Guard fork: keep LF so Linux CI/containers and Rust string/snapshot tests match
+# upstream. Listed in docs/upstream-changes.md.
+* text=auto eol=lf
+*.sh text eol=lf
+*.rs text eol=lf
+*.toml text eol=lf
+*.snap text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+*.conf text eol=lf
+*.nft text eol=lf
+*.service text eol=lf
+*.stdout text eol=lf
+*.stderr text eol=lf
+*.tsv text eol=lf
+templates/** text eol=lf
+testdata/** text eol=lf
