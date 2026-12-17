@@ -1,4 +1,4 @@
-//! OwnInternet Guard CLI (milestone 1: check only).
+//! OwnInternet Guard CLI (milestone 2: check + safe fixes).
 
 #![forbid(unsafe_code)]
 
@@ -8,38 +8,36 @@ use std::process::ExitCode;
 
 use anyhow::Context;
 use clap::{Parser, Subcommand, ValueEnum};
+use guard::agent::{self, AGENT_BYPASS_NOTICE};
 use guard::breakin::ListStatus;
 use guard::check::{CheckOptions, CheckReport, kev_options, run_check_on_root};
-use guard::doctor::run_doctor;
 use guard::exit::{EXIT_ERROR, EXIT_FINDINGS, EXIT_OK};
+use guard::forward;
 use guard::report::{ReportFormat, render_report};
 use guard::sanitize;
 use vps_ready::facts::{self, Env};
 use vps_ready::sys::{RealFs, RealRunner};
 
-/// Exit codes (also printed by `guard --help` via after_help):
-/// 0 = success / no failed or unknown findings
-/// 1 = check finished with failed or unknown findings
-/// 2 = error
 const AFTER_HELP: &str = "\
 Exit codes:
-  0  ok (no failed or unknown findings)
-  1  findings to fix (failed or unknown)
+  0  ok
+  1  findings / apply rolled back / audit-style fail
   2  error
+  3  incomplete rollback
+  4  apply pending confirm
 
-Every command accepts --json. check never changes the server.
-Milestone 1 is check-only: no apply, confirm, or undo.
-KEV needs --kev-file/--fetch-kev plus --security-file/--fetch-security for version checks.";
+check never changes the server. apply shows changes and asks first (--yes to skip).
+confirm is refused for assistants; only the owner from a NEW SSH login.
+The dead-man timer calls this binary as `rollback ...` and `version`.";
 
 #[derive(Debug, Parser)]
 #[command(
     name = "guard",
     version,
-    about = "OwnInternet Guard: check a Linux server (read-only)",
+    about = "OwnInternet Guard: check and safely fix a Linux server",
     after_help = AFTER_HELP
 )]
 struct Cli {
-    /// Machine-readable JSON on stdout.
     #[arg(long, global = true)]
     json: bool,
 
@@ -49,45 +47,31 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
-    /// Read-only audit with score and findings.
     Check {
-        /// Read files from PATH instead of `/`.
         #[arg(long, value_name = "PATH", default_value = "/")]
         root: PathBuf,
-        /// Local CISA KEV JSON file (no network).
         #[arg(long, value_name = "PATH")]
         kev_file: Option<PathBuf>,
-        /// Local CVE → fixed package version map (no network).
         #[arg(long, value_name = "PATH")]
         security_file: Option<PathBuf>,
-        /// Download the CISA KEV feed (network). Off by default.
         #[arg(long, default_value_t = false)]
         fetch_kev: bool,
-        /// Download a security map from --security-url (network). Off by default.
         #[arg(long, default_value_t = false)]
         fetch_security: bool,
-        /// HTTPS URL for --fetch-security.
         #[arg(long, value_name = "URL")]
         security_url: Option<String>,
-        /// Skip the break-in review inventory.
         #[arg(long, default_value_t = false)]
         no_breakin: bool,
-        /// Write the full JSON report to PATH (in addition to stdout format).
         #[arg(long, value_name = "PATH")]
         save: Option<PathBuf>,
     },
-    /// Print a before/after style report from a saved check JSON, or run check first.
     Report {
-        /// Read files from PATH instead of `/` when running a fresh check.
         #[arg(long, value_name = "PATH", default_value = "/")]
         root: PathBuf,
-        /// Output format.
         #[arg(long, value_enum, default_value_t = FormatArg::Text)]
         format: FormatArg,
-        /// Previous check JSON from `guard check --json` / `--save`.
         #[arg(long, value_name = "PATH")]
         before: Option<PathBuf>,
-        /// Use this saved check JSON instead of scanning the host.
         #[arg(long, value_name = "PATH")]
         from: Option<PathBuf>,
         #[arg(long, value_name = "PATH")]
@@ -101,10 +85,52 @@ enum Commands {
         #[arg(long, value_name = "URL")]
         security_url: Option<String>,
     },
-    /// Is this system supported, what is missing, what would block a fix.
     Doctor {
         #[arg(long, value_name = "PATH", default_value = "/")]
         root: PathBuf,
+    },
+    /// Show what apply would change (Personal profile by default).
+    Plan {
+        #[arg(long, value_name = "NAME|PATH")]
+        profile: Option<String>,
+        #[arg(long = "module", value_name = "ID")]
+        modules: Vec<String>,
+    },
+    /// Apply the plan after asking. Arms the lockout timer for SSH/firewall.
+    Apply {
+        #[arg(long, value_name = "NAME|PATH")]
+        profile: Option<String>,
+        #[arg(long = "module", value_name = "ID")]
+        modules: Vec<String>,
+        #[arg(long, value_name = "DUR|off", default_value = "5m")]
+        deadman: String,
+        #[arg(long, short)]
+        yes: bool,
+        #[arg(long, short = 'n')]
+        dry_run: bool,
+    },
+    /// Keep pending SSH/firewall changes — NEW SSH login only.
+    Confirm {
+        #[arg(long, value_name = "ID")]
+        txn: Option<String>,
+        #[arg(long, value_name = "DUR", num_args = 0..=1, default_missing_value = "5m")]
+        extend: Option<String>,
+    },
+    /// Restore a transaction (`rollback` in the engine).
+    Undo {
+        #[arg(long)]
+        last: bool,
+        #[arg(long, value_name = "ID")]
+        txn: Option<String>,
+    },
+    /// List transactions.
+    History,
+    /// Whole plan from guard.toml / Personal; changes nothing.
+    Setup {
+        #[arg(long)]
+        plan: bool,
+        #[arg(long, value_name = "PATH")]
+        config: Option<PathBuf>,
     },
 }
 
@@ -128,6 +154,24 @@ impl From<FormatArg> for ReportFormat {
 }
 
 fn main() -> ExitCode {
+    let raw: Vec<_> = std::env::args_os().collect();
+    // Dead-man / version: answer before clap so hidden flags always work.
+    if forward::is_engine_forward(&raw) {
+        return forward::run_forwarded(raw);
+    }
+
+    if let Some(cmd) = agent::subcommand_from_args(&raw) {
+        if agent::is_agent_context() && !agent::agent_allows(&cmd) {
+            eprintln!(
+                "guard-agent may only run check, plan, report, doctor and setup --plan.\n{AGENT_BYPASS_NOTICE}"
+            );
+            return ExitCode::from(EXIT_ERROR);
+        }
+        if agent::is_agent_context() {
+            eprintln!("{AGENT_BYPASS_NOTICE}");
+        }
+    }
+
     match run() {
         Ok(code) => ExitCode::from(code),
         Err(err) => {
@@ -228,8 +272,7 @@ fn run() -> anyhow::Result<u8> {
             };
             let facts = facts::collect(&RealFs::new(&root), &RealRunner, &env)
                 .context("detecting facts")?;
-            let root_user = running_as_root();
-            let report = run_doctor(&facts, root_user);
+            let report = guard::doctor::run_doctor(&facts, running_as_root());
             if cli.json {
                 serde_json::to_writer_pretty(io::stdout().lock(), &report)?;
                 println!();
@@ -244,7 +287,6 @@ fn run() -> anyhow::Result<u8> {
                         guard::doctor::DoctorLevel::Warn => "warn",
                         guard::doctor::DoctorLevel::Block => "block",
                     };
-                    // Guard messages stay whole; only host-derived detail is cleaned.
                     println!("[{level}] {}: {}", item.id, item.message);
                     if let Some(detail) = &item.detail {
                         println!("  detail: {}", detail.text);
@@ -256,6 +298,36 @@ fn run() -> anyhow::Result<u8> {
             } else {
                 EXIT_FINDINGS
             })
+        }
+        Commands::Plan { profile, modules } => {
+            guard::apply_cmd::plan(profile.as_deref(), &modules, cli.json)
+        }
+        Commands::Apply {
+            profile,
+            modules,
+            deadman,
+            yes,
+            dry_run,
+        } => guard::apply_cmd::apply(
+            profile.as_deref(),
+            &modules,
+            &deadman,
+            yes,
+            dry_run,
+            cli.json,
+        ),
+        Commands::Confirm { txn, extend } => {
+            guard::apply_cmd::confirm(txn.as_deref(), extend.as_deref(), cli.json)
+        }
+        Commands::Undo { last, txn } => {
+            guard::apply_cmd::undo(last, txn.as_deref(), cli.json)
+        }
+        Commands::History => guard::apply_cmd::history(cli.json),
+        Commands::Setup { plan, config } => {
+            if !plan {
+                anyhow::bail!("setup requires --plan (milestone 2); it changes nothing");
+            }
+            guard::apply_cmd::setup_plan(config.as_deref(), cli.json)
         }
     }
 }
@@ -314,10 +386,7 @@ fn print_breakin_list(
 ) -> anyhow::Result<()> {
     match list.status {
         ListStatus::CouldNotList => {
-            let reason = list
-                .reason
-                .as_deref()
-                .unwrap_or("could not list");
+            let reason = list.reason.as_deref().unwrap_or("could not list");
             writeln!(out, "  {name}: {reason}")?;
         }
         ListStatus::Ok if list.items.is_empty() => {
@@ -334,31 +403,26 @@ fn print_breakin_list(
 
 fn load_report(path: &std::path::Path) -> anyhow::Result<CheckReport> {
     let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    let report: CheckReport = serde_json::from_slice(&bytes)
-        .with_context(|| format!("parsing check JSON {}", path.display()))?;
-    Ok(report)
+    serde_json::from_slice(&bytes)
+        .with_context(|| format!("parsing check JSON {}", path.display()))
 }
 
 fn running_as_root() -> bool {
     #[cfg(unix)]
     {
-        rustix_uid() == 0
+        std::fs::read_to_string("/proc/self/status")
+            .ok()
+            .and_then(|s| {
+                s.lines()
+                    .find_map(|l| l.strip_prefix("Uid:"))
+                    .and_then(|rest| rest.split_whitespace().next())
+                    .and_then(|u| u.parse().ok())
+            })
+            .unwrap_or(1)
+            == 0
     }
     #[cfg(not(unix))]
     {
         false
     }
-}
-
-#[cfg(unix)]
-fn rustix_uid() -> u32 {
-    std::fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|s| {
-            s.lines()
-                .find_map(|l| l.strip_prefix("Uid:"))
-                .and_then(|rest| rest.split_whitespace().next())
-                .and_then(|u| u.parse().ok())
-        })
-        .unwrap_or(1)
 }

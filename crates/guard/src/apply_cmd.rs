@@ -1,0 +1,336 @@
+//! `plan` / `apply` / `confirm` / `undo` / `history` / `setup` via vps-ready's CLI.
+
+use std::io::{self, Write};
+use std::path::Path;
+use std::process::ExitCode;
+use std::time::Duration;
+
+use anyhow::{Context, bail};
+use clap::Parser;
+use serde::Serialize;
+use serde_json::json;
+
+use crate::profile::{self, PERSONAL_MODULES, findings_cleared_by};
+use crate::rescue::RescueSheet;
+
+/// Parse a dead-man window like upstream (`5m`, `90s`, `2m30s`).
+pub fn parse_window(text: &str) -> anyhow::Result<Duration> {
+    if text == "off" {
+        bail!("use --deadman off only via apply's dedicated flag handling");
+    }
+    let bad = || anyhow::anyhow!("`{text}` is not a duration such as 90s, 5m or 2m30s");
+    let mut secs = 0u64;
+    let mut rest = text;
+    while !rest.is_empty() {
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        if digits == 0 {
+            return Err(bad());
+        }
+        let n: u64 = rest[..digits].parse().map_err(|_| bad())?;
+        let unit = match rest[digits..].chars().next() {
+            Some('m') => 60,
+            Some('s') => 1,
+            _ => return Err(bad()),
+        };
+        secs = n
+            .checked_mul(unit)
+            .and_then(|s| secs.checked_add(s))
+            .ok_or_else(bad)?;
+        rest = &rest[digits + 1..];
+    }
+    if !(60..=1800).contains(&secs) {
+        bail!("deadman window must be between 1m and 30m");
+    }
+    Ok(Duration::from_secs(secs))
+}
+
+fn run_vps(args: &[&str]) -> anyhow::Result<ExitCode> {
+    let mut full = vec!["vps-ready".to_owned()];
+    full.extend(args.iter().map(|s| (*s).to_owned()));
+    let cli = vps_ready::cli::Cli::parse_from(&full);
+    vps_ready::cli::run(&cli).map_err(Into::into)
+}
+
+fn profile_arg(profile: Option<&str>, tmp: &Path) -> anyhow::Result<String> {
+    profile::resolve_profile(profile, tmp)
+}
+
+/// Print which finding IDs each Personal module can clear.
+pub fn write_finding_map(out: &mut dyn Write) -> io::Result<()> {
+    writeln!(out, "Personal profile — findings each fix clears:")?;
+    for id in PERSONAL_MODULES {
+        let finds = findings_cleared_by(id);
+        if finds.is_empty() {
+            writeln!(out, "  {id}: (see audit controls)")?;
+        } else {
+            writeln!(out, "  {id}: {}", finds.join(", "))?;
+        }
+    }
+    writeln!(out, "next_step: assistant")?;
+    Ok(())
+}
+
+#[derive(Serialize)]
+struct JsonEnvelope<'a, T: Serialize> {
+    command: &'a str,
+    next_step: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rescue: Option<&'a RescueSheet>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    finding_map: Option<&'a serde_json::Value>,
+    result: T,
+}
+
+pub fn plan(profile: Option<&str>, modules: &[String], json: bool) -> anyhow::Result<u8> {
+    let tmp = tempfile_dir()?;
+    let profile_path = profile_arg(profile, &tmp)?;
+    let mut args: Vec<&str> = vec!["plan", "--profile", &profile_path];
+    let owned: Vec<String> = modules.to_vec();
+    for m in &owned {
+        args.push("--module");
+        args.push(m.as_str());
+    }
+    if json {
+        args.push("--json");
+    }
+    if !json {
+        write_finding_map(&mut io::stdout().lock())?;
+        writeln!(io::stdout())?;
+    }
+    let code = run_vps(&args)?;
+    if json {
+        // Upstream plan --json already printed; add a sibling line with map + next_step.
+        let map: serde_json::Value = PERSONAL_MODULES
+            .iter()
+            .map(|id| {
+                (
+                    (*id).to_owned(),
+                    json!(findings_cleared_by(id)),
+                )
+            })
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+        let extra = json!({
+            "next_step": "assistant",
+            "finding_map": map,
+            "note": "plan changes nothing; apply shows the same changes and asks first"
+        });
+        eprintln!("{}", serde_json::to_string_pretty(&extra)?);
+    }
+    Ok(exit_u8(code))
+}
+
+pub fn apply(
+    profile: Option<&str>,
+    modules: &[String],
+    deadman: &str,
+    yes: bool,
+    dry_run: bool,
+    json: bool,
+) -> anyhow::Result<u8> {
+    let tmp = tempfile_dir()?;
+    let profile_path = profile_arg(profile, &tmp)?;
+    let window = if deadman == "off" {
+        None
+    } else {
+        Some(parse_window(deadman)?)
+    };
+
+    let rescue = window.map(RescueSheet::for_window);
+    if let Some(sheet) = &rescue {
+        if json {
+            let env = JsonEnvelope {
+                command: "apply",
+                next_step: "owner",
+                rescue: Some(sheet),
+                finding_map: None,
+                result: json!({"phase": "rescue_sheet"}),
+            };
+            serde_json::to_writer_pretty(io::stdout().lock(), &env)?;
+            println!();
+        } else {
+            sheet.write_text(&mut io::stdout().lock())?;
+            writeln!(io::stdout())?;
+        }
+    }
+
+    if !yes && !dry_run && !io::stdin().is_terminal() {
+        bail!("apply needs --yes when stdin is not a terminal (after showing the plan)");
+    }
+
+    let mut args: Vec<String> = vec![
+        "apply".into(),
+        "--profile".into(),
+        profile_path,
+        "--deadman".into(),
+        deadman.to_owned(),
+    ];
+    for m in modules {
+        args.push("--module".into());
+        args.push(m.clone());
+    }
+    if yes {
+        args.push("--yes".into());
+    }
+    if dry_run {
+        args.push("--dry-run".into());
+    }
+    if json {
+        args.push("--json".into());
+    }
+
+    let str_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let code = run_vps(&str_refs)?;
+    if json {
+        let done = json!({
+            "next_step": if window.is_some() { "owner" } else { "assistant" },
+            "note": "If a confirm is pending, run `guard confirm` from a NEW SSH login."
+        });
+        eprintln!("{}", serde_json::to_string_pretty(&done)?);
+    }
+    Ok(exit_u8(code))
+}
+
+pub fn confirm(txn: Option<&str>, extend: Option<&str>, json: bool) -> anyhow::Result<u8> {
+    if crate::agent::is_assistant_context() {
+        bail!(
+            "confirm is refused for assistants; the owner must run it from a NEW SSH login. \
+             {}",
+            crate::agent::AGENT_BYPASS_NOTICE
+        );
+    }
+    let mut args: Vec<String> = vec!["confirm".into()];
+    if let Some(id) = txn {
+        args.push("--txn".into());
+        args.push(id.to_owned());
+    }
+    if let Some(d) = extend {
+        args.push("--extend".into());
+        args.push(d.to_owned());
+    }
+    if json {
+        args.push("--json".into());
+    }
+    let str_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let code = run_vps(&str_refs)?;
+    if json {
+        eprintln!(
+            "{}",
+            serde_json::to_string_pretty(&json!({"next_step": "assistant"}))?
+        );
+    }
+    Ok(exit_u8(code))
+}
+
+pub fn undo(last: bool, txn: Option<&str>, json: bool) -> anyhow::Result<u8> {
+    let mut args: Vec<String> = vec!["rollback".into()];
+    if last {
+        args.push("--last".into());
+    } else if let Some(id) = txn {
+        args.push("--txn".into());
+        args.push(id.to_owned());
+    } else {
+        bail!("undo needs --last or --txn ID");
+    }
+    if json {
+        args.push("--json".into());
+    }
+    let str_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let code = run_vps(&str_refs)?;
+    if json {
+        eprintln!(
+            "{}",
+            serde_json::to_string_pretty(&json!({"next_step": "assistant"}))?
+        );
+    }
+    Ok(exit_u8(code))
+}
+
+pub fn history(json: bool) -> anyhow::Result<u8> {
+    let args: Vec<&str> = if json {
+        vec!["history", "--json"]
+    } else {
+        vec!["history"]
+    };
+    let code = run_vps(&args)?;
+    if json {
+        eprintln!(
+            "{}",
+            serde_json::to_string_pretty(&json!({"next_step": "assistant"}))?
+        );
+    }
+    Ok(exit_u8(code))
+}
+
+/// `guard setup --plan [--json]` from a guard.toml (or Personal default). Changes nothing.
+pub fn setup_plan(config: Option<&Path>, json: bool) -> anyhow::Result<u8> {
+    let tmp = tempfile_dir()?;
+    let profile_path = if let Some(cfg) = config {
+        // Accept a guard.toml that either is a profile or points at one.
+        let text = std::fs::read_to_string(cfg)
+            .with_context(|| format!("reading {}", cfg.display()))?;
+        if text.contains("[modules.") || text.contains("extends") {
+            cfg.display().to_string()
+        } else {
+            // Minimal stub: treat as Personal
+            profile_arg(Some("personal"), &tmp)?
+        }
+    } else {
+        profile_arg(Some("personal"), &tmp)?
+    };
+
+    if json {
+        let map: serde_json::Value = PERSONAL_MODULES
+            .iter()
+            .map(|id| ((*id).to_owned(), json!(findings_cleared_by(id))))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+        let header = json!({
+            "command": "setup",
+            "mode": "plan",
+            "changes": false,
+            "next_step": "assistant",
+            "finding_map": map,
+            "profile": profile_path,
+        });
+        serde_json::to_writer_pretty(io::stdout().lock(), &header)?;
+        println!();
+    } else {
+        writeln!(
+            io::stdout(),
+            "setup --plan (changes nothing). Profile: {profile_path}"
+        )?;
+        write_finding_map(&mut io::stdout().lock())?;
+    }
+
+    let mut args = vec!["plan", "--profile", profile_path.as_str()];
+    if json {
+        args.push("--json");
+    }
+    let code = run_vps(&args)?;
+    Ok(exit_u8(code))
+}
+
+fn tempfile_dir() -> anyhow::Result<std::path::PathBuf> {
+    let dir = std::env::temp_dir().join(format!("guard-profile-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+fn exit_u8(code: ExitCode) -> u8 {
+    // ExitCode has no public as_u8 on stable in all versions; use to_string trick via Debug? 
+    // Actually we can use: code is SUCCESS -> 0, else try known constants.
+    if code == ExitCode::SUCCESS {
+        0
+    } else if code == ExitCode::from(1) {
+        1
+    } else if code == ExitCode::from(3) {
+        3
+    } else if code == ExitCode::from(4) {
+        4
+    } else {
+        2
+    }
+}
+
+use std::io::IsTerminal;

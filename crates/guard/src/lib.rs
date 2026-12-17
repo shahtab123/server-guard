@@ -1,19 +1,24 @@
-//! OwnInternet Guard library: check, report and doctor for milestone 1.
+//! OwnInternet Guard library: check, report, doctor, and safe fixes (milestone 2).
 //!
-//! `check` never changes the host. Findings wrap the vps-ready audit catalog
-//! plus Guard-only exposure, secrets, KEV and break-in review checks.
+//! `check` never changes the host. `plan` / `apply` / `confirm` / `undo` drive
+//! the vps-ready engine as a library (no second apply engine).
 
 #![forbid(unsafe_code)]
 
+pub mod agent;
+pub mod apply_cmd;
 pub mod breakin;
 pub mod check;
 pub mod doctor;
 pub mod exit;
 pub mod exposure;
 pub mod finding;
+pub mod forward;
 pub mod kev;
 pub mod label;
+pub mod profile;
 pub mod report;
+pub mod rescue;
 pub mod sanitize;
 pub mod score;
 pub mod secrets;
