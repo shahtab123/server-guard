@@ -260,7 +260,7 @@ impl App {
     /// Last few lines of the history, for the Overview.
     fn activity(&self) -> Vec<String> {
         match self.backend.call("history", &[]) {
-            Ok(a) => a.body.lines().map(str::trim).filter(|l| !l.is_empty()).take(5).map(str::to_owned).collect(),
+            Ok(a) => a.body.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("No transactions")).take(5).map(str::to_owned).collect(),
             Err(_) => Vec::new(),
         }
     }

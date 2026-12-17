@@ -249,15 +249,6 @@ fn fix_row(f: &GuardFinding, csrf: &str, with_details: bool) -> String {
     )
 }
 
-fn add_on_state(report: Option<&CheckReport>, finding: &str) -> (&'static str, &'static str) {
-    match report.and_then(|r| r.findings.iter().find(|f| f.id == finding)).map(|f| f.status) {
-        Some(Status::Pass) => ("Working", "ok"),
-        Some(Status::Fail) => ("Not set up", "bad"),
-        Some(_) => ("Could not check", "mute"),
-        None => ("Not checked yet", "mute"),
-    }
-}
-
 /// Overview, or the first-run steps when no check has happened yet.
 #[must_use]
 pub fn overview(report: Option<&CheckReport>, sys: &Sys, activity: &[String], csrf: &str, shell: &Shell) -> String {
@@ -328,10 +319,9 @@ pub fn overview(report: Option<&CheckReport>, sys: &Sys, activity: &[String], cs
     b.push_str("</div>");
 
     b.push_str("<div class=\"card\"><div class=\"chead\"><h2>Add-ons</h2><a class=\"link\" href=\"/addons\">See all</a></div><table class=\"tbl\"><thead><tr><th>Protection</th><th>Status</th></tr></thead><tbody>");
-    let (s, c) = add_on_state(Some(r), "SSH-008");
-    b.push_str(&format!("<tr><td>Block password guessing <span class=\"dim\">fail2ban</span></td><td><span class=\"st {c}\">{s}</span></td></tr>"));
-    for (name, tool) in [("Bad file watch", "LMD"), ("Speed alarm", "Rustinel"), ("Backups", "restic")] {
-        b.push_str(&format!("<tr><td>{name} <span class=\"dim\">{tool}</span></td><td><span class=\"st mute\">Coming later</span></td></tr>"));
+    for (name, module) in [("Safe login", "ssh.server"), ("Firewall", "firewall.inbound"), ("Block password guessing", "ssh.bruteforce"), ("Automatic security updates", "updates.auto")] {
+        let (s, c) = module_state(Some(r), module);
+        b.push_str(&format!("<tr><td>{name}</td><td><span class=\"st {c}\">{s}</span></td></tr>"));
     }
     b.push_str("</tbody></table></div>");
 
