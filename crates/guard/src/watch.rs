@@ -204,8 +204,44 @@ pub fn once() -> (usize, Vec<String>) {
     // Remember the new state only for alerts that went out or were not wanted, so a failed send is tried again.
     let remember = if failed.is_empty() || cfg.channel == "none" { next } else { prev.unwrap_or(next) };
     let _ = write_private(Path::new(STATE_FILE), &remember.render());
+    let (s2, f2) = webshell_round(&cfg, &host);
+    sent += s2;
+    failed.extend(f2);
     let _ = write_private(Path::new(HEARTBEAT_FILE), &format!("{}\n", now_secs()));
     (sent, failed)
+}
+
+/// Processes already reported (pid and start time), so one shell is reported once.
+const WEBSHELL_SEEN: &str = "/var/lib/guard/webshell-seen";
+
+/// Web shell watch: always written to the findings list; sent as an alert when that event is chosen.
+fn webshell_round(cfg: &Settings, host: &str) -> (usize, Vec<String>) {
+    use crate::webshell::{self, Finding};
+    let passwd = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
+    let live = webshell::scan_processes(Path::new("/proc"), &passwd);
+    let seen: BTreeSet<String> = std::fs::read_to_string(WEBSHELL_SEEN).unwrap_or_default().lines().map(str::to_owned).collect();
+    let keys: BTreeSet<String> = live.iter().map(|(p, _)| format!("{}:{}", p.pid, p.start)).collect();
+    let mut found: Vec<Finding> = live
+        .iter()
+        .filter(|(p, _)| !seen.contains(&format!("{}:{}", p.pid, p.start)))
+        .map(|(p, why)| Finding { kind: "process".into(), target: p.cmd.clone(), reason: why.clone(), urgent: true })
+        .collect();
+    let _ = write_private(Path::new(WEBSHELL_SEEN), &keys.iter().map(|k| format!("{k}\n")).collect::<String>());
+    found.extend(webshell::files_look(Path::new(webshell::FILES_STATE), &webshell::existing_roots()));
+    webshell::record(&found, Path::new(webshell::FINDINGS));
+    if found.is_empty() || cfg.channel == "none" || !cfg.events.iter().any(|e| e == "webshell") {
+        return (0, Vec::new());
+    }
+    let urgent = found.iter().any(|f| f.urgent);
+    let mut body: Vec<String> = found.iter().take(5).map(|f| format!("{}: {}", sanitize::clean(&f.target), f.reason)).collect();
+    if found.len() > 5 {
+        body.push(format!("and {} more", found.len() - 5));
+    }
+    let alert = Alert { title: if urgent { "Possible web shell".into() } else { "Web scripts changed".into() }, body: body.join(" | ") };
+    match alerts::send(cfg, host, &alert) {
+        Ok(()) => (1, Vec::new()),
+        Err(e) => (0, vec![e]),
+    }
 }
 
 /// Runs until stopped. Needs root.

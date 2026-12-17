@@ -12,6 +12,7 @@ pub const EVENTS: &[(&str, &str)] = &[
     ("port", "A new open port"),
     ("disk", "Disk almost full"),
     ("cpu", "CPU stuck high"),
+    ("webshell", "A possible web shell, or new scripts in a web folder"),
 ];
 
 /// Channels alerts can go to.
