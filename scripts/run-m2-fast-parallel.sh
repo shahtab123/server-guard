@@ -19,10 +19,29 @@ cp -f /tmp/guard-m2 /var/tmp/guard-bin/guard-m2
 
 export GUARD_IMAGE_DIR=${GUARD_IMAGE_DIR:-$ROOT/.guard-images}
 export GUARD_M2_REPORT=${GUARD_M2_REPORT:-$ROOT/tmp-reports/m2-fast}
-# 2048MB: savevm/loadvm was flaky at 1536 under 4-way docker+firewall load.
-export GUARD_M2_RAM=${GUARD_M2_RAM:-2048}
-mkdir -p "$GUARD_M2_REPORT"
+export GUARD_GOLDEN_DIR=${GUARD_GOLDEN_DIR:-$GUARD_IMAGE_DIR/m2-golden}
+# Prefer 2048 when the host can hold 4 guests; otherwise 1536 so parallel fits ~8Gi WSL.
+if [ -z "${GUARD_M2_RAM:-}" ]; then
+  avail_mib=$(awk '/MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
+  if [ "${avail_mib:-0}" -ge 10000 ]; then
+    GUARD_M2_RAM=2048
+  else
+    GUARD_M2_RAM=1536
+  fi
+fi
+export GUARD_M2_RAM
+mkdir -p "$GUARD_M2_REPORT" "$GUARD_GOLDEN_DIR"
 ln -sfn "$GUARD_IMAGE_DIR" /tmp/guard-images
+
+# Golden first-boot is heavy; build caches sequentially if any distro is missing.
+need_golden=0
+for d in debian-12 debian-13 ubuntu-22.04 ubuntu-24.04; do
+  [ -f "$GUARD_GOLDEN_DIR/$d.qcow2" ] || need_golden=1
+done
+if [ "$need_golden" = 1 ]; then
+  echo "missing golden cache(s) — building sequentially first"
+  bash "$ROOT/scripts/build-m2-golden-cache.sh"
+fi
 
 bash "$ROOT/scripts/kill-qemu-only.sh" || true
 
