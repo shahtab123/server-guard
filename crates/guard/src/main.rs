@@ -130,6 +130,20 @@ enum Commands {
         #[arg(long, default_value_t = 7420)]
         port: u16,
     },
+    /// Watch the server and send alerts (new login, new open port, disk full, CPU high). Needs sudo.
+    Watch {
+        /// Look once and stop.
+        #[arg(long)]
+        once: bool,
+        /// Seconds between looks.
+        #[arg(long, default_value_t = 60)]
+        interval: u64,
+    },
+    /// Alert settings. `--test` sends one test alert to the channel chosen in the UI. Needs sudo.
+    Alerts {
+        #[arg(long)]
+        test: bool,
+    },
     /// Internal: the unprivileged web process started by `guard ui`.
     #[command(hide = true)]
     UiWeb {
@@ -340,6 +354,22 @@ fn run() -> anyhow::Result<u8> {
         Commands::History => guard::apply_cmd::history(cli.json),
         Commands::Ui { port } => guard::ui::run_ui(port),
         Commands::UiWeb { port } => guard::ui::run_web(port),
+        Commands::Watch { once, interval } => {
+            if once {
+                if !guard::root::running_as_root() {
+                    anyhow::bail!("guard watch needs sudo");
+                }
+                let (sent, failed) = guard::watch::once();
+                println!("Looked once. {sent} alert(s) sent.");
+                for f in &failed {
+                    eprintln!("{f}");
+                }
+                Ok(u8::from(!failed.is_empty()))
+            } else {
+                guard::watch::run_loop(interval)
+            }
+        }
+        Commands::Alerts { test } => guard::watch::alerts_cmd(test),
         Commands::Setup { plan, config } => {
             if !plan {
                 anyhow::bail!("setup requires --plan (milestone 2); it changes nothing");

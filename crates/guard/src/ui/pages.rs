@@ -502,7 +502,7 @@ impl Settings {
 
 /// Settings: server purpose and where alerts go.
 #[must_use]
-pub fn settings(version: &str, port: u16, s: &Settings, csrf: &str, saved: bool, shell: &Shell) -> String {
+pub fn settings(version: &str, port: u16, s: &Settings, csrf: &str, saved: bool, watch_age: Option<u64>, shell: &Shell) -> String {
     let mut b = String::from("<div class=\"top\"><h1>Settings</h1></div>");
     if saved {
         b.push_str("<p class=\"banner okb\" role=\"status\">Saved.</p>");
@@ -513,10 +513,10 @@ pub fn settings(version: &str, port: u16, s: &Settings, csrf: &str, saved: bool,
     ));
     b.push_str(&format!(
         "<div class=\"card\"><h2>Alerts</h2>\
-<p class=\"sub\">Choose where Guard should tell you about trouble. Your choice is saved on this server. \
-<b>Sending alerts is not built yet (Milestone 3), so nothing is sent today.</b></p>\
+<p class=\"sub\">Choose where Guard should tell you about trouble. Your choice is saved on this server, and alerts leave the server at once.</p>{}\
 <form method=\"post\" action=\"/settings/alerts\" class=\"stack\">{}\
 <label>Send alerts to<select name=\"channel\">",
+        watcher_line(watch_age),
         csrf_field(csrf)
     ));
     for (k, name) in settings::CHANNELS {
@@ -535,7 +535,13 @@ pub fn settings(version: &str, port: u16, s: &Settings, csrf: &str, saved: bool,
         let on = if s.events.iter().any(|e| e == k) { " checked" } else { "" };
         b.push_str(&format!("<label class=\"check\"><input type=\"checkbox\" name=\"ev_{k}\" value=\"1\"{on}>{}</label>", esc(name)));
     }
-    b.push_str("</fieldset><p class=\"note\">Leave the address empty to keep the one already saved.</p><button class=\"btn primary\" type=\"submit\">Save alert settings</button></form></div>");
+    b.push_str("</fieldset><p class=\"note\">Leave the address empty to keep the one already saved.</p><button class=\"btn primary\" type=\"submit\">Save alert settings</button></form>");
+    if s.channel != "none" {
+        b.push_str("<form method=\"post\" action=\"/settings/test\" class=\"stack\">");
+        b.push_str(&csrf_field(csrf));
+        b.push_str("<button class=\"btn ghost\" type=\"submit\">Send a test alert</button></form>");
+    }
+    b.push_str("</div>");
     b.push_str(&format!(
         "<div class=\"card\"><h2>About</h2><dl><dt>Version</dt><dd>{}</dd>\
 <dt>Address</dt><dd>127.0.0.1:{port} (this server only)</dd>\
@@ -697,4 +703,29 @@ fn purpose_card(csrf: &str) -> String {
 #[must_use]
 pub fn choose_purpose(csrf: &str, shell: &Shell) -> String {
     layout("Server purpose", "/settings", &format!("<div class=\"top\"><h1>Server purpose</h1></div>{}", purpose_card(csrf)), shell)
+}
+
+fn watcher_line(age: Option<u64>) -> String {
+    match age {
+        Some(a) if a < 300 => format!("<p class=\"watch ok\"><b>Watcher is running.</b> Last look {a} seconds ago.</p>"),
+        Some(a) => format!("<p class=\"watch bad\"><b>Watcher stopped.</b> Last look {} minutes ago. Start it with <code>sudo guard watch</code>.</p>", a / 60),
+        None => "<p class=\"watch bad\"><b>Watcher has not run yet.</b> Alerts are only sent while it runs. Start it with <code>sudo guard watch</code>.</p>".to_owned(),
+    }
+}
+
+/// Result of "Send a test alert".
+#[must_use]
+pub fn alert_test_result(ok: bool, text: &str, shell: &Shell) -> String {
+    let (title, cls) = if ok { ("Test alert sent", "ok") } else { ("Test alert not delivered", "bad") };
+    layout(
+        title,
+        "/settings",
+        &format!(
+            "<div class=\"top\"><h1>{title}</h1><span class=\"pill {cls}\">{}</span></div><div class=\"card\"><p>{}</p>{}<p><a class=\"btn primary\" href=\"/settings\">Back to settings</a></p></div>",
+            if ok { "ok" } else { "failed" },
+            esc(&sanitize::clean(text)),
+            if ok { "<p class=\"sub\">Check your phone or channel now.</p>" } else { "" }
+        ),
+        shell,
+    )
 }
