@@ -84,8 +84,12 @@ struct JsonEnvelope<'a, T: Serialize> {
 pub fn plan(profile: Option<&str>, modules: &[String], json: bool) -> anyhow::Result<u8> {
     let tmp = tempfile_dir()?;
     let profile_path = profile_arg(profile, &tmp)?;
-    let mut args: Vec<&str> = vec!["plan", "--profile", &profile_path];
     let owned: Vec<String> = modules.to_vec();
+    let mut args: Vec<&str> = vec!["plan"];
+    if profile.is_some() || modules.is_empty() {
+        args.push("--profile");
+        args.push(&profile_path);
+    }
     for m in &owned {
         args.push("--module");
         args.push(m.as_str());
@@ -159,13 +163,15 @@ pub fn apply(
     }
 
     // Upstream apply has no --json; wrap our own envelope (PLAN: add in guard).
-    let mut args: Vec<String> = vec![
-        "apply".into(),
-        "--profile".into(),
-        profile_path,
-        "--deadman".into(),
-        deadman.to_owned(),
-    ];
+    // With only `--module` and no `--profile`, omit the profile so modules that
+    // Personal does not enable (e.g. test.deadman) still run — same as upstream.
+    let mut args: Vec<String> = vec!["apply".into()];
+    if profile.is_some() || modules.is_empty() {
+        args.push("--profile".into());
+        args.push(profile_path);
+    }
+    args.push("--deadman".into());
+    args.push(deadman.to_owned());
     for m in modules {
         args.push("--module".into());
         args.push(m.clone());
