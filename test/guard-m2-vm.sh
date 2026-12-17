@@ -58,7 +58,7 @@ printf 'instance-id: guard-m2-%s\nlocal-hostname: guard-m2\n' "$distro" >"$tmp/m
 
 cloud-localds "$tmp/seed.img" "$tmp/user-data" "$tmp/meta-data"
 qemu-img create -q -f qcow2 -F qcow2 -b "$(realpath "$image")" "$tmp/disk.qcow2" 16G
-qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 2048 \
+qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 3072 \
   -drive file="$tmp/disk.qcow2",if=virtio,format=qcow2 \
   -drive file="$tmp/seed.img",if=virtio,format=raw \
   -netdev user,id=net0,hostfwd=tcp:127.0.0.1:"$port"-:22 \
@@ -173,14 +173,14 @@ vm sudo install -m 0755 /tmp/guard /usr/local/bin/guard
 install_local_ssh
 
 echo "== $distro: version forward"
-vm sudo guard version --json >"$REPORT/version.json"
-# Avoid SIGPIPE under set -e from `head` closing the pipe early.
+# Dead-man units call this binary as `version` / `rollback ...` (forwarded).
+vm sudo /usr/local/bin/guard version --json >"$REPORT/version.json"
 head -n 5 "$REPORT/version.json" || true
 grep -q '"version"' "$REPORT/version.json" || die "version --json missing version field"
-vm sudo /usr/local/bin/guard rollback --help >/dev/null || true
-# Prove the installed binary answers the dead-man argv the timer uses.
-vm sudo /usr/local/bin/guard version >/dev/null
-vm sudo bash -c '/usr/local/bin/guard rollback --help >/dev/null'
+# rollback --help must be answered by the engine forward (not guard clap).
+out=$(vm sudo /usr/local/bin/guard rollback --help 2>&1) || true
+echo "$out" | grep -qi 'transaction\|Undo\|rollback' \
+  || die "rollback --help was not forwarded to the engine"
 
 echo "== $distro: apply then undo leaves system as before"
 cat >"$tmp/snap.sh" <<'SNAP'
@@ -291,7 +291,8 @@ cat >"$tmp/docker.sh" <<'DK'
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq docker.io || apt-get install -y -qq docker-ce
+apt-get install -y -qq --no-install-recommends docker.io \
+  || apt-get install -y -qq --no-install-recommends docker-ce
 systemctl enable --now docker
 docker rm -f guard-redis 2>/dev/null || true
 docker run -d --name guard-redis -p 16379:6379 redis:7-alpine \
@@ -299,7 +300,16 @@ docker run -d --name guard-redis -p 16379:6379 redis:7-alpine \
 sleep 3
 ss -lntp | grep 16379
 DK
+# Docker install can bounce sshd; tolerate a reconnect.
+set +e
 run_remote "$tmp/docker.sh"
+dk_rc=$?
+set -e
+if [ "$dk_rc" -ne 0 ]; then
+  wait_ssh 120
+  run_remote "$tmp/docker.sh"
+fi
+wait_ssh 60
 vm sudo ss -lntp | tee "$REPORT/docker-listen-before.txt" | grep -q 16379
 bg_apply "--module firewall.inbound --deadman 3m"
 # While pending: docker publish must be blocked.
