@@ -161,6 +161,15 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
                 true,
             )
         }
+        ("settings", []) => Ok(Answer {
+            exit: 0,
+            body: std::fs::read_to_string(super::settings::FILE).unwrap_or_default(),
+        }),
+        ("settings_set", a) => {
+            let s = super::settings::Settings::from_args(a)?;
+            super::settings::save(Path::new(super::settings::FILE), &s)?;
+            Ok(Answer { exit: 0, body: String::new() })
+        }
         // Is the engine free? While an apply waits for confirm it holds the lock,
         // so a history call that does not finish in 3 seconds means "still waiting".
         ("probe", []) => run_timed(exe, &["history"], 3, false).map(|a| Answer { exit: a.exit, body: String::new() }),
