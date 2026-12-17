@@ -178,7 +178,7 @@ impl App {
                     Err(e) => Response::html(200, pages::message("History", "/history", &e, &shell)),
                 }
             }
-            ("GET", "/settings") => Response::html(200, pages::settings(env!("CARGO_PKG_VERSION"), self.port, &saved, &csrf, req.query_value("saved").is_some(), &shell)),
+            ("GET", "/settings") => Response::html(200, pages::settings(env!("CARGO_PKG_VERSION"), self.port, &saved, &csrf, req.query_value("saved").is_some(), self.watch_age(), &shell)),
             ("GET", "/change-purpose") => Response::html(200, pages::choose_purpose(&csrf, &shell)),
             ("GET", "/emergency") => Response::html(200, pages::emergency(&csrf, &shell)),
             ("POST", "/purpose") => {
@@ -209,6 +209,13 @@ impl App {
                     Err(e) => Response::html(200, pages::message("Not saved", "/settings", &e, &shell)),
                 }
             }
+            ("POST", "/settings/test") => match self.backend.call("alert_test", &[]) {
+                Ok(a) => {
+                    let ok = a.exit == 0;
+                    Response::html(200, pages::alert_test_result(ok, a.body.trim(), &shell))
+                }
+                Err(e) => Response::html(200, pages::message("Test failed", "/settings", &e, &shell)),
+            },
             ("POST", "/check") => self.run_check(&shell),
             ("POST", "/fix/plan") => self.fix_plan(req, &csrf, &shell),
             ("POST", "/fix/apply") => self.fix_apply(req, &shell),
@@ -242,6 +249,11 @@ impl App {
             return None;
         }
         Some(d)
+    }
+
+    /// Seconds since the watcher last looked; `None` if it never has.
+    fn watch_age(&self) -> Option<u64> {
+        self.backend.call("watch_status", &[]).ok().and_then(|a| crate::watch::heartbeat_age(&a.body))
     }
 
     fn load_settings(&self) -> Settings {

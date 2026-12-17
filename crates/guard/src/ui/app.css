@@ -102,3 +102,5 @@ fieldset{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margi
 .stack label.check{flex-direction:row;align-items:center;gap:10px;font-weight:400;min-height:34px}
 .check input{width:18px;height:18px}
 .banner.okb{background:var(--okbg);border-color:#bfe3d3;color:var(--ok)}
+.watch{border-radius:10px;padding:9px 14px;margin:12px 0 0;font-size:14px}
+.watch.ok{background:var(--okbg);color:var(--ok)}.watch.bad{background:var(--warnbg);color:#6b4200}

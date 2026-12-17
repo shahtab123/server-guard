@@ -22,8 +22,10 @@ pub mod rescue;
 pub mod sanitize;
 pub mod score;
 pub mod secrets;
+pub mod alerts;
 pub mod root;
 pub mod ui;
+pub mod watch;
 pub mod untrusted;
 
 pub use breakin::{BreakinList, BreakinReview, ListStatus};

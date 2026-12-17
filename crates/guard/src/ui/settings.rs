@@ -44,6 +44,25 @@ fn clean(s: &str, max: usize) -> Result<(), String> {
     Ok(())
 }
 
+/// The part of an address before the first `/`, `?` or `#` must be an ordinary public name:
+/// no user info, no port tricks, no IP numbers, nothing that points at this machine or its network.
+fn public_name(rest: &str) -> Result<(), String> {
+    let bad = || "Use a normal public web address with a name (not an IP number, localhost or a local name).".to_owned();
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.contains('@') || authority.starts_with('[') {
+        return Err(bad());
+    }
+    let host = authority.split(':').next().unwrap_or("").to_ascii_lowercase();
+    let labels: Vec<&str> = host.split('.').collect();
+    let last_has_letter = labels.last().is_some_and(|l| l.chars().any(|c| c.is_ascii_alphabetic()));
+    let internal = host == "localhost"
+        || [".local", ".localhost", ".internal", ".lan", ".home", ".corp", ".intranet"].iter().any(|s| host.ends_with(s));
+    if labels.len() < 2 || labels.iter().any(|l| l.is_empty()) || !last_has_letter || internal {
+        return Err(bad());
+    }
+    Ok(())
+}
+
 fn is_digits(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
 }
@@ -67,10 +86,8 @@ impl Settings {
         }
         match channel.as_str() {
             "ntfy" | "webhook" => {
-                let ok = target.strip_prefix("https://").is_some_and(|rest| rest.len() > 3 && rest.contains('.'));
-                if !ok {
-                    return Err("The address must start with https:// (plain http would send alerts in the open).".into());
-                }
+                let rest = target.strip_prefix("https://").ok_or("The address must start with https:// (plain http would send alerts in the open).")?;
+                public_name(rest)?;
             }
             "telegram" => {
                 let tok = target.split_once(':').is_some_and(|(a, b)| {
@@ -179,6 +196,9 @@ mod tests {
         assert_eq!(ok.events, ["login", "disk"]);
         assert!(Settings::from_args(&["-", "ntfy", "http://ntfy.sh/x", "-", "-"]).is_err(), "http refused");
         assert!(Settings::from_args(&["-", "webhook", "https://a.b/x y", "-", "-"]).is_err(), "space refused");
+        for bad in ["https://127.0.0.1/x", "https://localhost/x", "https://10.0.0.5/x", "https://[::1]/x", "https://u@ntfy.sh/x", "https://printer.local/x", "https://169.254.169.254/x", "https://ntfy/x"] {
+            assert!(Settings::from_args(&["-", "webhook", bad, "-", "-"]).is_err(), "{bad} refused");
+        }
         assert!(Settings::from_args(&["-", "telegram", "123:ABC_d-e", "-5001", "login"]).is_ok());
         assert!(Settings::from_args(&["-", "telegram", "nope", "12", "-"]).is_err());
         assert!(Settings::from_args(&["evil", "none", "-", "-", "-"]).is_err(), "unknown purpose");
