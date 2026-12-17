@@ -1,0 +1,657 @@
+//! Add-ons that are installed on request, never bundled in Guard.
+//!
+//! Each add-on is a small manifest in this file: where it comes from (pinned), the exact steps
+//! to install it, and the exact steps to remove it. The same step list is shown to the owner
+//! before anything runs and then executed, so what is shown is what happens. Only ids from the
+//! list below are accepted; nothing the web page sends is ever run as a command.
+
+use std::io::Write;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+
+use crate::sanitize;
+
+/// Add-ons Guard knows how to install.
+pub const IDS: &[&str] = &["crowdsec"];
+/// Where job files, logs and results live.
+pub const DIR: &str = "/var/lib/guard/addons";
+
+const SAFE_PATH: &str = "/usr/sbin:/usr/bin:/sbin:/bin";
+const STEP_LIMIT: Duration = Duration::from_secs(900);
+const CROWDSEC_KEY_URL: &str = "https://packagecloud.io/crowdsec/crowdsec/gpgkey";
+/// SHA-256 of the CrowdSec repository key (fingerprints 6A89E3C2303A901A889971D3376ED5326E93CD0C
+/// and C358C5638A13ACC3A665A9419EB2753BF09DFB77), checked 2026-12-17.
+const CROWDSEC_KEY_SHA256: &str = "cd5729fe6f95d29efc48f1cfe63e0d4a3088506cf99f3cf74b572c4b70429980";
+const CROWDSEC_KEY_FILE: &str = "/usr/share/keyrings/crowdsec.asc";
+const CROWDSEC_LIST_FILE: &str = "/etc/apt/sources.list.d/crowdsec_crowdsec.list";
+const CROWDSEC_PACKAGES: [&str; 2] = ["crowdsec", "crowdsec-firewall-bouncer-nftables"];
+
+/// What to do with an add-on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    /// Add it.
+    Install,
+    /// Take it away again.
+    Remove,
+}
+
+impl Action {
+    /// Reads the word used on the command line and in forms.
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "install" => Some(Self::Install),
+            "remove" => Some(Self::Remove),
+            _ => None,
+        }
+    }
+
+    /// The word used on the command line and in forms.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Install => "install",
+            Self::Remove => "remove",
+        }
+    }
+}
+
+/// This server's distribution.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Os {
+    /// `debian`, `ubuntu`, ...
+    pub id: String,
+    /// `bookworm`, `noble`, ...
+    pub codename: String,
+    /// Printable name.
+    pub pretty: String,
+}
+
+/// Reads `/etc/os-release` text.
+#[must_use]
+pub fn parse_os_release(text: &str) -> Os {
+    let mut os = Os::default();
+    for line in text.lines() {
+        let Some((k, v)) = line.split_once('=') else { continue };
+        let v = v.trim().trim_matches('"').to_owned();
+        match k {
+            "ID" => os.id = v,
+            "VERSION_CODENAME" => os.codename = v,
+            "PRETTY_NAME" => os.pretty = sanitize::clean(&v),
+            _ => {}
+        }
+    }
+    os
+}
+
+/// One thing the installer does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Step {
+    /// Fetch an https file and refuse it unless its SHA-256 matches.
+    Download { url: String, dest: String, sha256: String },
+    /// Write a small text file.
+    Write { path: String, content: String },
+    /// Run a program with fixed arguments.
+    Run { prog: String, args: Vec<String> },
+    /// Delete a file.
+    Remove { path: String },
+    /// Run a program again and again until it succeeds, for at most `secs` seconds.
+    WaitFor { prog: String, args: Vec<String>, secs: u64 },
+}
+
+impl Step {
+    fn describe(&self) -> String {
+        match self {
+            Self::Download { url, dest, sha256 } => format!("Download {url} to {dest}, and stop unless its SHA-256 is {sha256}"),
+            Self::Write { path, content } => format!("Write {path} containing: {}", content.trim_end()),
+            Self::Run { prog, args } => format!("Run: {prog} {}", args.join(" ")),
+            Self::Remove { path } => format!("Delete {path}"),
+            Self::WaitFor { prog, args, secs } => format!("Wait up to {secs} seconds until this succeeds: {prog} {}", args.join(" ")),
+        }
+    }
+}
+
+fn apt(args: &[&str]) -> Step {
+    let mut v = vec!["-o".to_owned(), "DPkg::Lock::Timeout=120".to_owned(), "-o".to_owned(), "Dpkg::Options::=--force-confold".to_owned()];
+    v.extend(args.iter().map(|s| (*s).to_owned()));
+    Step::Run { prog: "apt-get".into(), args: v }
+}
+
+/// Add-on facts shown to the owner.
+pub struct Info {
+    /// Display name.
+    pub name: &'static str,
+    /// Where it comes from.
+    pub source: &'static str,
+    /// Plain warning about what could go wrong, and how to recover.
+    pub risks: &'static str,
+}
+
+/// Facts about an add-on, if Guard knows it.
+#[must_use]
+pub fn info(id: &str) -> Option<Info> {
+    match id {
+        "crowdsec" => Some(Info {
+            name: "CrowdSec shared attacker blocklist",
+            source: "CrowdSec's own package repository at packagecloud.io (key pinned by Guard), plus its firewall blocker for nftables",
+            risks: "CrowdSec can block an address that attacks this server, including yours if your login fails many times. \
+It downloads about 90 MB and needs about 370 MB of disk. It installs a background service and a firewall blocker. \
+If you get blocked, open your hosting provider's web console and run: sudo cscli decisions delete --all",
+        }),
+        _ => None,
+    }
+}
+
+/// The exact steps for an add-on on this server, or why it cannot be done here.
+pub fn steps(id: &str, action: Action, os: &Os) -> Result<Vec<Step>, String> {
+    match id {
+        "crowdsec" => {
+            let family = match (os.id.as_str(), os.codename.as_str()) {
+                ("debian", "bookworm") => "debian",
+                ("ubuntu", "jammy" | "noble") => "ubuntu",
+                _ => {
+                    return Err(format!(
+                        "Guard installs CrowdSec on Debian 12 and Ubuntu 22.04 or 24.04. This server is {}.",
+                        if os.pretty.is_empty() { "not recognised" } else { &os.pretty }
+                    ))
+                }
+            };
+            Ok(match action {
+                Action::Install => {
+                    vec![
+                        Step::Download { url: CROWDSEC_KEY_URL.into(), dest: CROWDSEC_KEY_FILE.into(), sha256: CROWDSEC_KEY_SHA256.into() },
+                        Step::Write {
+                            path: CROWDSEC_LIST_FILE.into(),
+                            content: format!("deb [signed-by={CROWDSEC_KEY_FILE}] https://packagecloud.io/crowdsec/crowdsec/{family}/ {} main\n", os.codename),
+                        },
+                        apt(&["update"]),
+                        // CrowdSec first: the blocker asks it for a key while it is being set up.
+                        apt(&["install", "-y", CROWDSEC_PACKAGES[0]]),
+                        Step::Run { prog: "systemctl".into(), args: vec!["enable".into(), "--now".into(), "crowdsec".into()] },
+                        Step::WaitFor { prog: "cscli".into(), args: vec!["lapi".into(), "status".into()], secs: 90 },
+                        apt(&["install", "-y", CROWDSEC_PACKAGES[1]]),
+                        Step::Run { prog: "systemctl".into(), args: vec!["restart".into(), "crowdsec-firewall-bouncer".into()] },
+                    ]
+                }
+                Action::Remove => {
+                    let mut rm = vec!["remove", "--purge", "-y"];
+                    rm.extend(CROWDSEC_PACKAGES);
+                    vec![
+                        apt(&rm),
+                        Step::Remove { path: CROWDSEC_LIST_FILE.into() },
+                        Step::Remove { path: CROWDSEC_KEY_FILE.into() },
+                        apt(&["update"]),
+                    ]
+                }
+            })
+        }
+        _ => Err("Guard does not know that add-on.".into()),
+    }
+}
+
+/// The text the owner reviews. The plan hash is taken over exactly this text.
+pub fn plan_text(id: &str, action: Action, os: &Os) -> Result<String, String> {
+    let info = info(id).ok_or("Guard does not know that add-on.")?;
+    let steps = steps(id, action, os)?;
+    let mut t = format!(
+        "{} {}\nSource: {}\nThis server: {}\n\nExactly what will run, in this order:\n",
+        match action {
+            Action::Install => "Install",
+            Action::Remove => "Remove",
+        },
+        info.name,
+        info.source,
+        if os.pretty.is_empty() { "unknown" } else { &os.pretty },
+    );
+    for (n, s) in steps.iter().enumerate() {
+        t.push_str(&format!("{}. {}\n", n + 1, s.describe()));
+    }
+    if action == Action::Install {
+        t.push_str(&format!("\nWhat might break: {}\n", info.risks));
+    }
+    Ok(t)
+}
+
+fn find_tool(name: &str) -> Option<PathBuf> {
+    SAFE_PATH.split(':').map(|d| Path::new(d).join(name)).find(|p| p.exists())
+}
+
+fn log(file: &mut std::fs::File, line: &str) {
+    let _ = writeln!(file, "{line}");
+}
+
+fn run_program(prog: &str, args: &[String], logf: &std::fs::File) -> Result<(), String> {
+    let path = find_tool(prog).ok_or_else(|| format!("{prog} is not installed on this server"))?;
+    let mut child = Command::new(path)
+        .args(args)
+        .env_clear()
+        .env("PATH", SAFE_PATH)
+        .env("DEBIAN_FRONTEND", "noninteractive")
+        .env("LANG", "C")
+        .stdin(Stdio::null())
+        .stdout(logf.try_clone().map_err(|e| e.to_string())?)
+        .stderr(logf.try_clone().map_err(|e| e.to_string())?)
+        .spawn()
+        .map_err(|e| format!("could not run {prog}: {e}"))?;
+    let started = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(s)) if s.success() => return Ok(()),
+            Ok(Some(s)) => return Err(format!("{prog} failed (exit {})", s.code().unwrap_or(-1))),
+            Ok(None) => {}
+            Err(e) => return Err(e.to_string()),
+        }
+        if started.elapsed() > STEP_LIMIT {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("{prog} took too long and was stopped"));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+fn sha256_of(path: &Path) -> Result<String, String> {
+    let tool = find_tool("sha256sum").ok_or("sha256sum is not installed")?;
+    let out = Command::new(tool).arg(path).env_clear().output().map_err(|e| e.to_string())?;
+    String::from_utf8_lossy(&out.stdout).split_whitespace().next().map(str::to_owned).ok_or_else(|| "could not read the file's checksum".into())
+}
+
+fn write_file(path: &Path, text: &str, mode: u32) -> std::io::Result<()> {
+    let tmp = path.with_extension("guard-tmp");
+    let _ = std::fs::remove_file(&tmp);
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&tmp)?;
+    f.write_all(text.as_bytes())?;
+    std::fs::rename(tmp, path)
+}
+
+fn do_step(step: &Step, logf: &std::fs::File) -> Result<(), String> {
+    match step {
+        Step::Download { url, dest, sha256 } => {
+            let curl = find_tool("curl").ok_or("curl is not installed. Install it with: apt install curl")?;
+            let tmp = format!("{dest}.guard-tmp");
+            let _ = std::fs::remove_file(&tmp);
+            let out = Command::new(curl)
+                .args(["--silent", "--show-error", "--fail", "--location", "--max-redirs", "5", "--proto", "=https", "--proto-redir", "=https", "--tlsv1.2", "--max-time", "60", "-o", &tmp, url])
+                .env_clear()
+                .env("PATH", SAFE_PATH)
+                .stdin(Stdio::null())
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !out.status.success() {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(format!("download failed: {}", sanitize::clean(String::from_utf8_lossy(&out.stderr).lines().next().unwrap_or(""))));
+            }
+            let got = sha256_of(Path::new(&tmp))?;
+            if got != *sha256 {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(format!("the downloaded file does not match the checksum Guard expects (got {got}); nothing was installed"));
+            }
+            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644)).map_err(|e| e.to_string())?;
+            std::fs::rename(&tmp, dest).map_err(|e| e.to_string())
+        }
+        Step::Write { path, content } => write_file(Path::new(path), content, 0o644).map_err(|e| e.to_string()),
+        Step::Run { prog, args } => run_program(prog, args, logf),
+        Step::WaitFor { prog, args, secs } => {
+            let started = Instant::now();
+            loop {
+                if run_program(prog, args, logf).is_ok() {
+                    return Ok(());
+                }
+                if started.elapsed() > Duration::from_secs(*secs) {
+                    return Err(format!("{prog} did not succeed within {secs} seconds"));
+                }
+                std::thread::sleep(Duration::from_secs(3));
+            }
+        }
+        Step::Remove { path } => match std::fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e.to_string()),
+        },
+    }
+}
+
+fn job_path(id: &str) -> PathBuf {
+    Path::new(DIR).join(format!("{id}.job"))
+}
+fn log_path(id: &str) -> PathBuf {
+    Path::new(DIR).join(format!("{id}.log"))
+}
+fn result_path(id: &str) -> PathBuf {
+    Path::new(DIR).join(format!("{id}.result"))
+}
+
+fn pid_alive(pid: u32) -> bool {
+    Path::new(&format!("/proc/{pid}")).exists()
+}
+
+/// Where each add-on leaves a file once it is installed.
+fn installed_marker(id: &str) -> &'static str {
+    match id {
+        "crowdsec" => "/usr/bin/cscli",
+        _ => "/nonexistent",
+    }
+}
+
+/// What the UI needs to draw an add-on row.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct View {
+    /// `absent`, `installed`, `working` or `unsupported`.
+    pub state: String,
+    /// `install` or `remove` while working.
+    pub action: String,
+    /// Failure or explanation, if any.
+    pub msg: String,
+    /// Last lines of the job log.
+    pub log: String,
+}
+
+fn tail(path: &Path, lines: usize) -> String {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let all: Vec<&str> = text.lines().collect();
+    all[all.len().saturating_sub(lines)..].iter().map(|l| sanitize::clean(l)).collect::<Vec<_>>().join("\n")
+}
+
+/// Current state of an add-on, from files in `dir`.
+#[must_use]
+pub fn status_in(dir: &Path, id: &str, installed: bool, systemd: bool, os: &Os) -> View {
+    let mut v = View { log: tail(&dir.join(format!("{id}.log")), 14), ..View::default() };
+    if let Some((pid, action)) = std::fs::read_to_string(dir.join(format!("{id}.job"))).ok().and_then(|t| {
+        let mut it = t.split_whitespace();
+        Some((it.next()?.parse::<u32>().ok()?, it.next()?.to_owned()))
+    }) {
+        if pid_alive(pid) {
+            v.state = "working".into();
+            v.action = action;
+            return v;
+        }
+    }
+    v.msg = std::fs::read_to_string(dir.join(format!("{id}.result"))).ok().filter(|t| t.starts_with("failed")).map(|t| sanitize::clean(t.trim())).unwrap_or_default();
+    if v.msg.starts_with("failed") {
+        v.state = "failed".into();
+        v.action = if installed { "remove".into() } else { String::new() };
+    } else if installed {
+        v.state = "installed".into();
+    } else if !systemd {
+        v.state = "unsupported".into();
+        v.msg = "This server does not run systemd (a container, for example). The add-on's services need it.".into();
+    } else if let Err(e) = steps(id, Action::Install, os) {
+        v.state = "unsupported".into();
+        v.msg = e;
+    } else {
+        v.state = "absent".into();
+    }
+    v
+}
+
+/// Current state on this server.
+#[must_use]
+pub fn status(id: &str) -> View {
+    let os = parse_os_release(&std::fs::read_to_string("/etc/os-release").unwrap_or_default());
+    status_in(Path::new(DIR), id, Path::new(installed_marker(id)).exists(), Path::new("/run/systemd/system").exists(), &os)
+}
+
+/// Runs the add-on job to the end. Writes a log and a result file. Needs root.
+pub fn run(id: &str, action: Action) -> anyhow::Result<u8> {
+    if !crate::root::running_as_root() {
+        anyhow::bail!("this needs sudo");
+    }
+    let os = parse_os_release(&std::fs::read_to_string("/etc/os-release").unwrap_or_default());
+    let plan = steps(id, action, &os).map_err(anyhow::Error::msg)?;
+    if action == Action::Install && !Path::new("/run/systemd/system").exists() {
+        anyhow::bail!("this server does not run systemd (a container, for example), so the add-on's services cannot start");
+    }
+    std::fs::create_dir_all(DIR)?;
+    std::fs::set_permissions(DIR, std::fs::Permissions::from_mode(0o700))?;
+    // One job per add-on at a time.
+    if let Some(pid) = std::fs::read_to_string(job_path(id)).ok().and_then(|t| t.split_whitespace().next()?.parse::<u32>().ok()) {
+        if pid_alive(pid) && pid != std::process::id() {
+            anyhow::bail!("that add-on is already being changed");
+        }
+    }
+    write_file(&job_path(id), &format!("{} {}\n", std::process::id(), action.word()), 0o600)?;
+    let _ = std::fs::remove_file(result_path(id));
+    let mut logf = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(log_path(id))?;
+    log(&mut logf, &format!("{} {id}", action.word()));
+    let mut outcome = Ok(());
+    for (n, step) in plan.iter().enumerate() {
+        log(&mut logf, &format!("step {}: {}", n + 1, step.describe()));
+        let rw = std::fs::OpenOptions::new().append(true).open(log_path(id))?;
+        if let Err(e) = do_step(step, &rw) {
+            log(&mut logf, &format!("FAILED: {e}"));
+            if let Step::Run { prog, args } = step {
+                if prog == "systemctl" {
+                    if let Some(svc) = args.last() {
+                        log(&mut logf, &format!("--- journal of {svc}"));
+                        let _ = run_program("journalctl", &["-u".into(), svc.clone(), "--no-pager".into(), "-n".into(), "25".into()], &rw);
+                    }
+                }
+            }
+            outcome = Err(e);
+            break;
+        }
+    }
+    let _ = std::fs::remove_file(job_path(id));
+    match outcome {
+        Ok(()) => {
+            write_file(&result_path(id), "ok\n", 0o600)?;
+            log(&mut logf, "done");
+            Ok(0)
+        }
+        Err(e) => {
+            write_file(&result_path(id), &format!("failed: {e}\n"), 0o600)?;
+            Ok(1)
+        }
+    }
+}
+
+/// One blocked address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Block {
+    /// The blocked address.
+    pub ip: String,
+    /// Why, in CrowdSec's words (cleaned).
+    pub reason: String,
+    /// How long the block lasts.
+    pub duration: String,
+}
+
+/// Reads `cscli decisions list -o json` text. Anything unexpected is skipped; text is cleaned.
+#[must_use]
+pub fn parse_decisions(json: &str) -> Vec<Block> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else { return Vec::new() };
+    let mut out = Vec::new();
+    let mut take = |d: &serde_json::Value| {
+        let get = |k: &str| d.get(k).and_then(|x| x.as_str()).unwrap_or("");
+        let ip = get("value");
+        if ip.parse::<std::net::IpAddr>().is_ok() && out.len() < 200 {
+            out.push(Block {
+                ip: ip.to_owned(),
+                reason: sanitize::clean(get("scenario")).chars().take(80).collect(),
+                duration: sanitize::clean(get("duration")).chars().take(20).collect(),
+            });
+        }
+    };
+    for entry in v.as_array().map(Vec::as_slice).unwrap_or_default() {
+        if let Some(ds) = entry.get("decisions").and_then(|d| d.as_array()) {
+            ds.iter().for_each(&mut take);
+        } else {
+            take(entry);
+        }
+    }
+    out
+}
+
+/// `guard addon data crowdsec`: the block list as CrowdSec reports it.
+pub fn data(id: &str) -> anyhow::Result<u8> {
+    anyhow::ensure!(id == "crowdsec", "no data for that add-on");
+    anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
+    let cscli = find_tool("cscli").ok_or_else(|| anyhow::anyhow!("CrowdSec is not installed"))?;
+    let mut child = Command::new(cscli)
+        .args(["decisions", "list", "-o", "json", "--limit", "200"])
+        .env_clear()
+        .env("PATH", SAFE_PATH)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let started = Instant::now();
+    loop {
+        if child.try_wait()?.is_some() {
+            break;
+        }
+        if started.elapsed() > Duration::from_secs(15) {
+            let _ = child.kill();
+            let _ = child.wait();
+            anyhow::bail!("CrowdSec did not answer in time (is its service running?)");
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut child.stdout.take().ok_or_else(|| anyhow::anyhow!("no output"))?, &mut text)?;
+    print!("{text}");
+    Ok(0)
+}
+
+/// `guard addon unblock crowdsec <ip>`: lifts a block. Only a real IP address is accepted.
+pub fn unblock(id: &str, ip: &str) -> anyhow::Result<u8> {
+    anyhow::ensure!(id == "crowdsec", "no such add-on");
+    anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
+    let ip: std::net::IpAddr = ip.parse().map_err(|_| anyhow::anyhow!("that is not an IP address"))?;
+    let cscli = find_tool("cscli").ok_or_else(|| anyhow::anyhow!("CrowdSec is not installed"))?;
+    let out = Command::new(cscli)
+        .args(["decisions", "delete", "--ip", &ip.to_string()])
+        .env_clear()
+        .env("PATH", SAFE_PATH)
+        .stdin(Stdio::null())
+        .output()?;
+    anyhow::ensure!(out.status.success(), "CrowdSec could not lift that block");
+    println!("Lifted the block on {ip}.");
+    Ok(0)
+}
+
+/// `guard addon ...`.
+pub fn cli(args: &[String]) -> anyhow::Result<u8> {
+    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    let os = || parse_os_release(&std::fs::read_to_string("/etc/os-release").unwrap_or_default());
+    let act = |w: &str| Action::parse(w).ok_or_else(|| anyhow::anyhow!("action must be install or remove"));
+    match a.as_slice() {
+        ["plan", w, id] => {
+            println!("{}", plan_text(id, act(w)?, &os()).map_err(anyhow::Error::msg)?);
+            Ok(0)
+        }
+        ["run", w, id] => run(id, act(w)?),
+        ["status", id] => {
+            anyhow::ensure!(IDS.contains(id), "no such add-on");
+            println!("{}", serde_json::to_string(&status(id))?);
+            Ok(0)
+        }
+        ["data", id] => data(id),
+        ["unblock", id, ip] => unblock(id, ip),
+        _ => anyhow::bail!("usage: guard addon plan|run <install|remove> <id> | status <id> | data <id> | unblock <id> <ip>"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn os(id: &str, codename: &str) -> Os {
+        Os { id: id.into(), codename: codename.into(), pretty: format!("{id} {codename}") }
+    }
+
+    #[test]
+    fn reads_os_release() {
+        let o = parse_os_release("PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nID=debian\nVERSION_CODENAME=bookworm\n");
+        assert_eq!((o.id.as_str(), o.codename.as_str()), ("debian", "bookworm"));
+        assert!(o.pretty.contains("Debian"));
+    }
+
+    #[test]
+    fn crowdsec_steps_are_pinned_and_family_specific() {
+        let s = steps("crowdsec", Action::Install, &os("ubuntu", "noble")).unwrap();
+        assert!(matches!(&s[0], Step::Download { sha256, url, .. } if sha256.len() == 64 && url.starts_with("https://packagecloud.io/")));
+        assert!(matches!(&s[1], Step::Write { content, .. } if content.contains("/ubuntu/ noble main") && content.contains("signed-by=")));
+        assert!(matches!(&s[3], Step::Run { prog, args } if prog == "apt-get" && args.contains(&"crowdsec".to_owned())));
+        assert!(matches!(&s[6], Step::Run { prog, args } if prog == "apt-get" && args.contains(&"crowdsec-firewall-bouncer-nftables".to_owned())), "blocker is installed after CrowdSec");
+        let d = steps("crowdsec", Action::Install, &os("debian", "bookworm")).unwrap();
+        assert!(matches!(&d[1], Step::Write { content, .. } if content.contains("/debian/ bookworm main")));
+        let r = steps("crowdsec", Action::Remove, &os("debian", "bookworm")).unwrap();
+        assert!(r.iter().any(|s| matches!(s, Step::Remove { path } if path.ends_with("crowdsec_crowdsec.list"))));
+    }
+
+    #[test]
+    fn unsupported_and_unknown_are_refused() {
+        assert!(steps("crowdsec", Action::Install, &os("fedora", "x")).unwrap_err().contains("Debian 12"));
+        assert!(steps("crowdsec", Action::Install, &os("debian", "trixie")).is_err());
+        assert!(steps("rm -rf /", Action::Install, &os("debian", "bookworm")).is_err());
+        assert!(info("nope").is_none());
+        assert_eq!(Action::parse("install"), Some(Action::Install));
+        assert_eq!(Action::parse("sh"), None);
+    }
+
+    #[test]
+    fn plan_text_lists_every_step_and_the_rescue() {
+        let t = plan_text("crowdsec", Action::Install, &os("debian", "bookworm")).unwrap();
+        assert!(t.contains("1. Download https://packagecloud.io/crowdsec/crowdsec/gpgkey"));
+        assert!(t.contains("4. Run: apt-get"));
+        assert!(t.contains("8. Run: systemctl restart crowdsec-firewall-bouncer"));
+        assert!(t.contains("cscli decisions delete --all"));
+        assert!(!plan_text("crowdsec", Action::Remove, &os("debian", "bookworm")).unwrap().contains("What might break"));
+    }
+
+    #[test]
+    fn status_reads_job_result_and_install_marker() {
+        let dir = std::env::temp_dir().join(format!("guard-addon-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let o = os("debian", "bookworm");
+        assert_eq!(status_in(&dir, "crowdsec", false, true, &o).state, "absent");
+        assert_eq!(status_in(&dir, "crowdsec", true, true, &o).state, "installed");
+        std::fs::write(dir.join("crowdsec.job"), format!("{} install\n", std::process::id())).unwrap();
+        let v = status_in(&dir, "crowdsec", false, true, &o);
+        assert_eq!((v.state.as_str(), v.action.as_str()), ("working", "install"));
+        std::fs::write(dir.join("crowdsec.job"), "999999999 install\n").unwrap();
+        std::fs::write(dir.join("crowdsec.result"), "failed: apt-get failed (exit 100)\n").unwrap();
+        std::fs::write(dir.join("crowdsec.log"), "step 1\nFAILED: x\n").unwrap();
+        let v = status_in(&dir, "crowdsec", false, true, &o);
+        assert_eq!(v.state, "failed");
+        assert!(v.msg.starts_with("failed: apt-get"));
+        assert_eq!(status_in(&dir, "crowdsec", true, true, &o).action, "remove", "half-installed is offered for removal");
+        std::fs::remove_file(dir.join("crowdsec.result")).unwrap();
+        assert_eq!(status_in(&dir, "crowdsec", false, false, &o).state, "unsupported", "no systemd");
+        assert!(v.log.contains("FAILED"));
+        assert_eq!(status_in(&dir, "crowdsec", false, true, &os("fedora", "x")).state, "unsupported");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn decisions_parse_both_shapes_and_skip_junk() {
+        let nested = r#"[{"id":1,"decisions":[{"value":"203.0.113.9","scenario":"crowdsecurity/ssh-bf","duration":"3h59m","type":"ban"},{"value":"not an ip","scenario":"x"}]}]"#;
+        let b = parse_decisions(nested);
+        assert_eq!(b.len(), 1);
+        assert_eq!(b[0].ip, "203.0.113.9");
+        assert_eq!(parse_decisions(r#"[{"value":"2001:db8::1","scenario":"s\u001b[31m","duration":"1h"}]"#)[0].reason, "s [31m");
+        assert!(parse_decisions("null").is_empty());
+        assert!(parse_decisions("garbage").is_empty());
+    }
+
+    #[test]
+    fn a_job_runs_steps_logs_and_stops_at_a_bad_download() {
+        let dir = std::env::temp_dir().join(format!("guard-step-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let logf = std::fs::File::create(dir.join("log")).unwrap();
+        let f = dir.join("hello.txt");
+        do_step(&Step::Write { path: f.display().to_string(), content: "hi\n".into() }, &logf).unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "hi\n");
+        assert!(do_step(&Step::Run { prog: "false".into(), args: vec![] }, &logf).is_err());
+        do_step(&Step::Run { prog: "true".into(), args: vec![] }, &logf).unwrap();
+        do_step(&Step::Remove { path: f.display().to_string() }, &logf).unwrap();
+        do_step(&Step::Remove { path: f.display().to_string() }, &logf).unwrap();
+        assert!(do_step(&Step::Download { url: "http://insecure.example/x".into(), dest: dir.join("d").display().to_string(), sha256: "0".repeat(64) }, &logf).is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

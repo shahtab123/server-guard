@@ -2,6 +2,7 @@
 
 use super::settings::{self, Settings};
 use super::sysinfo::Sys;
+use crate::addons::{Block, View};
 use crate::breakin::{BreakinList, ListStatus};
 use crate::check::CheckReport;
 use crate::finding::{GuardFinding, Status};
@@ -19,6 +20,8 @@ pub struct Shell {
     pub fixes: Option<u32>,
     pub pending: Option<u64>,
     pub purpose: Option<&'static str>,
+    /// Reload the page every few seconds (an add-on is being installed).
+    pub refresh: bool,
 }
 
 /// What the owner says the server is for. Picks which add-ons are recommended.
@@ -88,7 +91,7 @@ pub fn layout(title: &str, active: &str, body: &str, shell: &Shell) -> String {
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
 <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-<title>{} · OwnInternet Guard</title><link rel=\"stylesheet\" href=\"/app.css\"></head><body>\
+<title>{} · OwnInternet Guard</title>{}<link rel=\"stylesheet\" href=\"/app.css\"></head><body>\
 <a class=\"skip\" href=\"#main\">Skip to content</a>\
 <input type=\"checkbox\" id=\"navtoggle\" class=\"navtoggle\" aria-label=\"Show menu\">\
 <div class=\"app\"><aside class=\"side\"><div class=\"brand\">{}<span>Guard</span></div>\
@@ -99,6 +102,7 @@ pub fn layout(title: &str, active: &str, body: &str, shell: &Shell) -> String {
 <footer>Runs on this server only. Nothing here is sent anywhere.</footer></div></div>\
 <script src=\"/app.js\" defer></script></body></html>",
         esc(title),
+        if shell.refresh { "<meta http-equiv=\"refresh\" content=\"4\">" } else { "" },
         icon("shield"),
         icon("alert"),
     )
@@ -251,7 +255,7 @@ fn fix_row(f: &GuardFinding, csrf: &str, with_details: bool) -> String {
 
 /// Overview, or the first-run steps when no check has happened yet.
 #[must_use]
-pub fn overview(report: Option<&CheckReport>, sys: &Sys, activity: &[String], csrf: &str, shell: &Shell) -> String {
+pub fn overview(report: Option<&CheckReport>, sys: &Sys, activity: &[String], blocked: Option<usize>, csrf: &str, shell: &Shell) -> String {
     let (pill, pill_cls) = match report {
         None => ("Not checked yet", "mute"),
         Some(r) if r.things_to_fix == 0 => ("Looking good", "ok"),
@@ -267,8 +271,13 @@ pub fn overview(report: Option<&CheckReport>, sys: &Sys, activity: &[String], cs
     b.push_str(&tile("Memory", sys.mem_pct, "in use"));
     b.push_str(&tile("Disk", sys.disk_pct, "of / used"));
     b.push_str(&format!(
-        "<div class=\"t\"><span class=\"k\">Up for</span><span class=\"v sm\">{}</span><span class=\"c\">blocked attempts: alerts come later</span></div></div>",
-        esc(sys.uptime.as_deref().unwrap_or("–"))
+        "<div class=\"t\"><span class=\"k\">Up for</span><span class=\"v sm\">{}</span><span class=\"c\">{}</span></div></div>",
+        esc(sys.uptime.as_deref().unwrap_or("–")),
+        match blocked {
+            Some(1) => "1 address blocked by CrowdSec".to_owned(),
+            Some(n) => format!("{n} addresses blocked by CrowdSec"),
+            None => "blocked attackers: add CrowdSec in Add-ons".to_owned(),
+        }
     ));
 
     let Some(r) = report else {
@@ -449,12 +458,28 @@ fn list_html(name: &str, list: &BreakinList) -> String {
 
 /// Monitor: break-in inventory from the last check.
 #[must_use]
-pub fn monitor(report: Option<&CheckReport>, shell: &Shell) -> String {
+pub fn monitor(report: Option<&CheckReport>, blocks: Option<&[Block]>, csrf: &str, shell: &Shell) -> String {
     let mut b = String::from(
         "<div class=\"top\"><h1>Monitor <small>what the last check saw</small></h1></div>\
 <p class=\"sub wide\">Graphs, live alerts and the web-shell watcher come in a later release. \
 Read these lists and judge them yourself: the text comes from the server and is not trusted.</p>",
     );
+    if let Some(list) = blocks {
+        b.push_str("<div class=\"card\"><h2>Blocked by CrowdSec</h2>");
+        if list.is_empty() {
+            b.push_str("<p class=\"sub\">No address is blocked right now.</p>");
+        }
+        for x in list {
+            b.push_str(&format!(
+                "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\"><code>{}</code></div><p class=\"sub\">{} · {} left</p></div><div class=\"fact\">{}</div></div>",
+                esc(&x.ip),
+                esc(&x.reason),
+                esc(&x.duration),
+                button_form("/addon/unblock", csrf, &[("id", "crowdsec"), ("ip", &x.ip)], "Unblock", "ghost small")
+            ));
+        }
+        b.push_str("</div>");
+    }
     match report.and_then(|r| r.breakin.as_ref()) {
         None => b.push_str("<div class=\"card\"><p>No check has run yet. Start one from the Overview.</p></div>"),
         Some(x) => {
@@ -571,14 +596,20 @@ struct Item {
     /// Module that can be turned on today; otherwise `when` says when it arrives.
     module: Option<&'static str>,
     when: &'static str,
+    /// Add-on that Guard installs on request.
+    addon: Option<&'static str>,
 }
 
 const fn now(name: &'static str, label: Label, what: &'static str, module: &'static str) -> Item {
-    Item { name, tool: "built into Guard", label, what, module: Some(module), when: "" }
+    Item { name, tool: "built into Guard", label, what, module: Some(module), when: "", addon: None }
 }
 
 const fn later(name: &'static str, tool: &'static str, label: Label, what: &'static str, when: &'static str) -> Item {
-    Item { name, tool, label, what, module: None, when }
+    Item { name, tool, label, what, module: None, when, addon: None }
+}
+
+const fn addon(name: &'static str, tool: &'static str, label: Label, what: &'static str, id: &'static str) -> Item {
+    Item { name, tool, label, what, module: None, when: "", addon: Some(id) }
 }
 
 const CATALOG: &[Item] = &[
@@ -591,7 +622,7 @@ const CATALOG: &[Item] = &[
     later("Fix flaws being attacked right now", "CISA KEV list", Label::Must, "Flags installed software with a flaw attackers are using this week.", "Milestone 3"),
     later("Protect secrets and .env files", "built into Guard", Label::Must, "Finds readable passwords and keys lying around and locks them down.", "Milestone 3"),
     now("Hardened network settings", Label::Optional, "Safer kernel network settings against spoofing and redirects.", "kernel.sysctl"),
-    later("Alerts to your phone", "ntfy, Telegram, webhook", Label::Optional, "Tells you about a new login, a new open port, a full disk or high CPU.", "Milestone 3"),
+    later("Alerts to your phone", "ntfy, Telegram, webhook", Label::Optional, "Tells you about a new login, a new open port, a full disk or high CPU. Choose where in Settings, then run sudo guard watch.", "settings"),
     later("Backups with a test restore", "restic", Label::Optional, "Encrypted backups to a place you choose, and a scheduled check that they really restore.", "Later"),
     later("Fake-secret decoys", "built into Guard", Label::Optional, "Fake keys and files that raise an alarm the moment someone touches them.", "Milestone 3"),
     later("File change check", "AIDE", Label::Optional, "Tells you when a system file changes that should not.", "Later"),
@@ -606,7 +637,7 @@ const CATALOG: &[Item] = &[
     later("Lock outgoing traffic", "built into Guard", Label::Advanced, "Only allowed programs can talk out, which stops many hacks from phoning home.", "Later"),
     later("Machine-speed alarm", "Rustinel", Label::Advanced, "Catches a web server starting a shell, and attacks that move faster than a person.", "Milestone 3"),
     later("Trap services", "built into Guard", Label::Advanced, "Fake open services that only attackers touch, so any visit is an alert.", "Milestone 3"),
-    later("Shared attacker blocklist", "CrowdSec", Label::Advanced, "Blocks addresses other servers already caught attacking.", "Later"),
+    addon("Shared attacker blocklist", "CrowdSec", Label::Advanced, "Blocks addresses other servers already caught attacking. Installed when you press Add; removable.", "crowdsec"),
     later("AI-service attacker blocklist", "trapline-ioc", Label::Advanced, "For servers that expose AI services. Shows what it would block first. Off by default.", "Later"),
     later("Container watch", "Falco", Label::Advanced, "Alerts when something odd runs inside a container.", "Later"),
     later("Temporary access keys", "built into Guard", Label::Advanced, "Keys that expire by themselves, and a list of who can log in.", "Later"),
@@ -631,7 +662,7 @@ fn module_state(report: Option<&CheckReport>, module: &str) -> (&'static str, &'
 
 /// Add-ons grouped Must / Optional / Advanced, with what can be turned on today.
 #[must_use]
-pub fn addons(report: Option<&CheckReport>, csrf: &str, shell: &Shell) -> String {
+pub fn addons(report: Option<&CheckReport>, views: &[(&str, View)], csrf: &str, shell: &Shell) -> String {
     let mut b = String::from(
         "<div class=\"top\"><h1>Add-ons <small>choose what protects this server</small></h1></div>\
 <p class=\"sub wide\">Nothing is turned on for you. <b>Must</b> means leaving it out puts the server at clear risk. \
@@ -653,15 +684,20 @@ An add-on that is off installs nothing and uses no memory.</p>",
         (Label::Advanced, "For people who know what they are changing."),
     ] {
         let items: Vec<&Item> = CATALOG.iter().filter(|i| i.label == label).collect();
-        let ready = items.iter().filter(|i| i.module.is_some()).count();
+        let ready = items.iter().filter(|i| i.module.is_some() || i.addon.is_some() || i.when == "settings").count();
         b.push_str(&format!(
             "<div class=\"card\"><div class=\"chead\"><h2>{} <span class=\"count\">{}</span></h2><span class=\"sub\">{blurb} {ready} can be turned on today.</span></div>",
             label.as_str(),
             items.len()
         ));
         for i in items {
-            let (right, state) = match i.module {
-                Some(m) => {
+            let mut extra = String::new();
+            let (right, state) = match (i.module, i.addon) {
+                (None, Some(id)) => match views.iter().find(|(k, _)| *k == id).map(|(_, v)| v) {
+                    None => ("<span class=\"you\">Not available right now</span>".to_owned(), String::new()),
+                    Some(v) => addon_cell(id, v, csrf, &mut extra),
+                },
+                (Some(m), _) => {
                     let (s, cls) = module_state(report, m);
                     let btn = if s == "Off" {
                         button_form("/fix/plan", csrf, &[("module", m)], "Turn on", "primary small")
@@ -670,7 +706,8 @@ An add-on that is off installs nothing and uses no memory.</p>",
                     };
                     (btn, format!(" <span class=\"st {cls}\">{s}</span>"))
                 }
-                None => (format!("<span class=\"you\">Not available yet · {}</span>", esc(i.when)), String::new()),
+                (None, None) if i.when == "settings" => ("<a class=\"btn ghost small\" href=\"/settings\">Set up in Settings</a>".to_owned(), String::new()),
+                (None, None) => (format!("<span class=\"you\">Not available yet · {}</span>", esc(i.when)), String::new()),
             };
             let rec = if me.is_some_and(|p| p.extra.contains(&i.name)) { " <span class=\"badge rec\">Recommended</span>" } else { "" };
             b.push_str(&format!(
@@ -680,6 +717,7 @@ An add-on that is off installs nothing and uses no memory.</p>",
                 esc(i.tool),
                 esc(i.what)
             ));
+            b.push_str(&extra);
         }
         b.push_str("</div>");
     }
@@ -728,4 +766,58 @@ pub fn alert_test_result(ok: bool, text: &str, shell: &Shell) -> String {
         ),
         shell,
     )
+}
+
+/// Right-hand cell, state chip and any extra lines for an installable add-on.
+fn addon_cell(id: &str, v: &View, csrf: &str, extra: &mut String) -> (String, String) {
+    match v.state.as_str() {
+        "working" => {
+            let word = if v.action == "remove" { "Removing…" } else { "Installing…" };
+            if !v.log.is_empty() {
+                extra.push_str(&format!("<pre class=\"plan joblog\">{}</pre>", esc(&v.log)));
+            }
+            (String::from("<span class=\"you\">Please wait. This page updates by itself.</span>"), format!(" <span class=\"st mute\">{word}</span>"))
+        }
+        "installed" => (
+            button_form("/addon/plan", csrf, &[("id", id), ("action", "remove")], "Remove", "ghost small"),
+            " <span class=\"st ok\">On</span>".to_owned(),
+        ),
+        "failed" => {
+            extra.push_str(&format!("<p class=\"note bad\">The last try did not work: {}</p>", esc(&v.msg)));
+            if !v.log.is_empty() {
+                extra.push_str(&format!("<pre class=\"plan joblog\">{}</pre>", esc(&v.log)));
+            }
+            let mut btns = button_form("/addon/plan", csrf, &[("id", id), ("action", "install")], "Try again", "primary small");
+            if v.action == "remove" {
+                btns.push_str(&button_form("/addon/plan", csrf, &[("id", id), ("action", "remove")], "Remove", "ghost small"));
+            }
+            (btns, " <span class=\"st bad\">Failed</span>".to_owned())
+        }
+        "unsupported" => (format!("<span class=\"you\">{}</span>", esc(&v.msg)), String::new()),
+        _ => {
+            if v.msg.starts_with("failed") {
+                extra.push_str(&format!("<p class=\"note bad\">The last try did not work: {}</p>", esc(&v.msg)));
+                if !v.log.is_empty() {
+                    extra.push_str(&format!("<pre class=\"plan joblog\">{}</pre>", esc(&v.log)));
+                }
+            }
+            (button_form("/addon/plan", csrf, &[("id", id), ("action", "install")], "Add", "primary small"), " <span class=\"st mute\">Not installed</span>".to_owned())
+        }
+    }
+}
+
+/// Review of an add-on install or removal: exact steps, then the button.
+#[must_use]
+pub fn addon_review(id: &str, action: &str, plan: &str, hash: &str, csrf: &str, shell: &Shell) -> String {
+    let go = if action == "remove" { "Remove it now" } else { "Install it now" };
+    let mut b = format!(
+        "<div class=\"top\"><h1>Review <small>{}</small></h1></div>\
+<div class=\"card\"><h2>Exactly what will run</h2><p class=\"sub\">Nothing has happened yet. Guard runs these steps one after another and stops at the first problem.</p><pre class=\"plan\">{}</pre></div>",
+        esc(id),
+        esc(plan)
+    );
+    b.push_str("<div class=\"row\">");
+    b.push_str(&button_form("/addon/run", csrf, &[("id", id), ("action", action), ("hash", hash)], go, "primary"));
+    b.push_str("<a class=\"btn ghost\" href=\"/addons\">Cancel</a></div>");
+    layout("Review add-on", "/addons", &b, shell)
 }
