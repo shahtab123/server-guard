@@ -163,7 +163,7 @@ impl App {
             }
             ("GET", "/fixes") => Response::html(200, pages::fixes(report.as_ref(), &csrf, &shell)),
             ("GET", "/monitor") => Response::html(200, pages::monitor(report.as_ref(), &shell)),
-            ("GET", "/addons") => Response::html(200, pages::coming_later("Add-ons", "/addons", "Every protection tool Guard manages will be listed here with its state, memory use, settings, restart and remove.", &shell)),
+            ("GET", "/addons") => Response::html(200, pages::addons(report.as_ref(), &csrf, &shell)),
             ("GET", "/traps") => Response::html(200, pages::coming_later("Traps", "/traps", "Decoy files and keys, and what touched them, will show here.", &shell)),
             ("GET", "/updates") => Response::html(200, pages::coming_later("Updates", "/updates", "New Guard versions, security fixes first, with a way to go back, will show here.", &shell)),
             ("GET", "/history") => {

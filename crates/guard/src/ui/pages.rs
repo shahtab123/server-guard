@@ -503,3 +503,83 @@ pub fn emergency(csrf: &str, shell: &Shell) -> String {
     b.push_str("</div>");
     layout("Emergency", "/emergency", &b, shell)
 }
+
+struct Planned {
+    name: &'static str,
+    tool: &'static str,
+    label: Label,
+    what: &'static str,
+    when: &'static str,
+}
+
+const PLANNED: &[Planned] = &[
+    Planned { name: "Web shell watch", tool: "Linux Malware Detect", label: Label::Optional, what: "Warns when a bad file appears in your website folders and can quarantine it.", when: "Milestone 3" },
+    Planned { name: "Machine-speed alarm", tool: "Rustinel", label: Label::Advanced, what: "Catches a web server starting a shell, and attacks that move faster than a person.", when: "Milestone 3" },
+    Planned { name: "Secret and AI-setup scan", tool: "safe-anything", label: Label::Optional, what: "Finds leaked keys and risky AI assistant setups. Reports only, edits nothing.", when: "Milestone 3" },
+    Planned { name: "Decoy traps", tool: "built in", label: Label::Advanced, what: "Fake keys and files that raise an alarm the moment someone touches them.", when: "Milestone 3" },
+    Planned { name: "Code watch", tool: "OSV", label: Label::Optional, what: "Warns when a package your apps use gets a known vulnerability.", when: "Later" },
+    Planned { name: "Backups", tool: "restic", label: Label::Optional, what: "Encrypted backups to a place you choose.", when: "Later" },
+];
+
+/// The protections Guard can switch on today: name, plain description, module, the check ids that tell if it is on.
+const NOW: &[(&str, &str, &str)] = &[
+    ("Safe login", "Turns off passwords and root for SSH, so only keys get in.", "ssh.server"),
+    ("Firewall", "Blocks every incoming port you did not allow. Your SSH port stays open.", "firewall.inbound"),
+    ("Block password guessing", "Bans addresses that fail to log in again and again.", "ssh.bruteforce"),
+    ("Automatic security updates", "Installs Linux security updates by itself.", "updates.auto"),
+    ("Hardened network settings", "Safer kernel network settings against spoofing and redirects.", "kernel.sysctl"),
+    ("Admin account", "Sets up a normal admin user so you do not log in as root.", "user.admin"),
+];
+
+fn module_state(report: Option<&CheckReport>, module: &str) -> (&'static str, &'static str) {
+    let Some(r) = report else { return ("Not checked yet", "mute") };
+    let mine: Vec<&GuardFinding> = r.findings.iter().filter(|f| f.fix_id.as_deref() == Some(module)).collect();
+    if mine.is_empty() {
+        ("Not checked", "mute")
+    } else if mine.iter().any(|f| f.status == Status::Fail) {
+        ("Off", "bad")
+    } else if mine.iter().any(|f| f.status == Status::Unknown) {
+        ("Could not check", "mute")
+    } else {
+        ("On", "ok")
+    }
+}
+
+/// Add-ons: what you can turn on today, and what is planned.
+#[must_use]
+pub fn addons(report: Option<&CheckReport>, csrf: &str, shell: &Shell) -> String {
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Add-ons <small>choose what protects this server</small></h1></div>\
+<p class=\"sub wide\">Nothing is turned on for you. Pick a protection, read the exact changes, then apply. An add-on that is off installs nothing and uses no memory.</p>\
+<div class=\"card\"><div class=\"chead\"><h2>Available now</h2><span class=\"sub\">Built into Guard, no extra program to install</span></div>",
+    );
+    if report.is_none() {
+        b.push_str("<p class=\"sub\">Run the check from the Overview first so Guard can tell which are already on.</p>");
+    }
+    for (name, what, module) in NOW {
+        let (state, cls) = module_state(report, module);
+        let action = if state == "Off" {
+            button_form("/fix/plan", csrf, &[("module", module)], "Turn on", "primary small")
+        } else {
+            String::new()
+        };
+        b.push_str(&format!(
+            "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{} <span class=\"st {cls}\">{state}</span></div><p class=\"sub\">{}</p></div><div class=\"fact\">{action}</div></div>",
+            esc(name),
+            esc(what)
+        ));
+    }
+    b.push_str("</div><div class=\"card\"><div class=\"chead\"><h2>Planned</h2><span class=\"sub\">Separate tools Guard will install and manage when you turn them on</span></div>");
+    for p in PLANNED {
+        b.push_str(&format!(
+            "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{} {} <span class=\"dim\">{}</span></div><p class=\"sub\">{}</p></div><div class=\"fact\"><span class=\"you\">Not available yet · {}</span></div></div>",
+            esc(p.name),
+            badge(p.label),
+            esc(p.tool),
+            esc(p.what),
+            esc(p.when)
+        ));
+    }
+    b.push_str("</div>");
+    layout("Add-ons", "/addons", &b, shell)
+}
