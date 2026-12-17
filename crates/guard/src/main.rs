@@ -149,6 +149,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Web shell watch: `list`, `quarantine <path>`, `restore <name>`. Needs sudo.
+    Webshell {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Internal: the unprivileged web process started by `guard ui`.
     #[command(hide = true)]
     UiWeb {
@@ -375,6 +380,7 @@ fn run() -> anyhow::Result<u8> {
             }
         }
         Commands::Addon { args } => guard::addons::cli(&args),
+        Commands::Webshell { args } => guard::webshell::cli(&args),
         Commands::Alerts { test } => guard::watch::alerts_cmd(test),
         Commands::Setup { plan, config } => {
             if !plan {

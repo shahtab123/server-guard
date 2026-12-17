@@ -458,12 +458,50 @@ fn list_html(name: &str, list: &BreakinList) -> String {
 
 /// Monitor: break-in inventory from the last check.
 #[must_use]
-pub fn monitor(report: Option<&CheckReport>, blocks: Option<&[Block]>, csrf: &str, shell: &Shell) -> String {
+pub fn monitor(report: Option<&CheckReport>, blocks: Option<&[Block]>, web: Option<&crate::webshell::Overview>, csrf: &str, shell: &Shell) -> String {
     let mut b = String::from(
         "<div class=\"top\"><h1>Monitor <small>what the last check saw</small></h1></div>\
-<p class=\"sub wide\">Graphs, live alerts and the web-shell watcher come in a later release. \
+<p class=\"sub wide\">Graphs come in a later release. \
 Read these lists and judge them yourself: the text comes from the server and is not trusted.</p>",
     );
+    if let Some(w) = web {
+        b.push_str("<div class=\"card\"><h2>Web shell watch</h2>");
+        if w.roots.is_empty() {
+            b.push_str("<p class=\"sub\">No web folder found (looked in /var/www, /srv/www, /srv/http and the nginx default). Shells started by a web server are still watched.</p>");
+        } else {
+            let roots: Vec<String> = w.roots.iter().map(|r| format!("<code>{}</code>", esc(r))).collect();
+            b.push_str(&format!("<p class=\"sub\">Watching {} for new or changed scripts, and every look checks whether a web server started a shell. The watcher must be running (see Settings). Some programs run shell commands on purpose, so read each line before acting.</p>", roots.join(", ")));
+        }
+        if w.findings.is_empty() {
+            b.push_str("<p class=\"sub\">Nothing found so far.</p>");
+        }
+        for f in w.findings.iter().take(20) {
+            let act = if f.kind == "file" && f.target.starts_with('/') {
+                button_form("/webshell/quarantine", csrf, &[("path", &f.target)], "Quarantine", "ghost small")
+            } else {
+                String::new()
+            };
+            b.push_str(&format!(
+                "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\"><span class=\"pill {}\">{}</span> <code>{}</code></div><p class=\"sub\">{}</p></div><div class=\"fact\">{}</div></div>",
+                if f.urgent { "bad" } else { "mute" },
+                if f.urgent { "Look now" } else { "Changed" },
+                esc(&f.target),
+                esc(&f.reason),
+                act
+            ));
+        }
+        if !w.quarantined.is_empty() {
+            b.push_str("<h3>In quarantine</h3><p class=\"sub\">Moved out of the web folder and locked. Restore puts the file back exactly as it was.</p>");
+            for q in &w.quarantined {
+                b.push_str(&format!(
+                    "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\"><code>{}</code></div></div><div class=\"fact\">{}</div></div>",
+                    esc(&q.original),
+                    button_form("/webshell/restore", csrf, &[("name", &q.name)], "Restore", "ghost small")
+                ));
+            }
+        }
+        b.push_str("</div>");
+    }
     if let Some(list) = blocks {
         b.push_str("<div class=\"card\"><h2>Blocked by CrowdSec</h2>");
         if list.is_empty() {
@@ -626,7 +664,7 @@ const CATALOG: &[Item] = &[
     later("Backups with a test restore", "restic", Label::Optional, "Encrypted backups to a place you choose, and a scheduled check that they really restore.", "Later"),
     later("Fake-secret decoys", "built into Guard", Label::Optional, "Fake keys and files that raise an alarm the moment someone touches them.", "Milestone 3"),
     later("File change check", "AIDE", Label::Optional, "Tells you when a system file changes that should not.", "Later"),
-    later("Web shell watch", "Linux Malware Detect", Label::Optional, "Warns when a bad file appears in your website folders and can quarantine it.", "Milestone 3"),
+    later("Web shell watch", "built into Guard", Label::Optional, "Warns when a web server starts a shell, or a script appears in an upload folder or changes. Results show on Monitor, where you can quarantine a file and restore it. Turn on its phone alert in Settings; the watcher must be running.", "settings"),
     later("Secret and AI-setup scan", "safe-anything", Label::Optional, "Finds leaked keys and risky AI assistant setups. Reports only, edits nothing.", "Milestone 3"),
     later("Code watch", "OSV", Label::Optional, "Warns when a package your apps use gets a known vulnerability.", "Later"),
     later("Web app protection", "BunkerWeb, SafeLine, Anubis", Label::Optional, "Filters attacks and scraper bots in front of your website.", "Later"),
