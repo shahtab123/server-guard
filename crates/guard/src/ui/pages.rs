@@ -504,31 +504,56 @@ pub fn emergency(csrf: &str, shell: &Shell) -> String {
     layout("Emergency", "/emergency", &b, shell)
 }
 
-struct Planned {
+struct Item {
     name: &'static str,
     tool: &'static str,
     label: Label,
     what: &'static str,
+    /// Module that can be turned on today; otherwise `when` says when it arrives.
+    module: Option<&'static str>,
     when: &'static str,
 }
 
-const PLANNED: &[Planned] = &[
-    Planned { name: "Web shell watch", tool: "Linux Malware Detect", label: Label::Optional, what: "Warns when a bad file appears in your website folders and can quarantine it.", when: "Milestone 3" },
-    Planned { name: "Machine-speed alarm", tool: "Rustinel", label: Label::Advanced, what: "Catches a web server starting a shell, and attacks that move faster than a person.", when: "Milestone 3" },
-    Planned { name: "Secret and AI-setup scan", tool: "safe-anything", label: Label::Optional, what: "Finds leaked keys and risky AI assistant setups. Reports only, edits nothing.", when: "Milestone 3" },
-    Planned { name: "Decoy traps", tool: "built in", label: Label::Advanced, what: "Fake keys and files that raise an alarm the moment someone touches them.", when: "Milestone 3" },
-    Planned { name: "Code watch", tool: "OSV", label: Label::Optional, what: "Warns when a package your apps use gets a known vulnerability.", when: "Later" },
-    Planned { name: "Backups", tool: "restic", label: Label::Optional, what: "Encrypted backups to a place you choose.", when: "Later" },
-];
+const fn now(name: &'static str, label: Label, what: &'static str, module: &'static str) -> Item {
+    Item { name, tool: "built into Guard", label, what, module: Some(module), when: "" }
+}
 
-/// The protections Guard can switch on today: name, plain description, module, the check ids that tell if it is on.
-const NOW: &[(&str, &str, &str)] = &[
-    ("Safe login", "Turns off passwords and root for SSH, so only keys get in.", "ssh.server"),
-    ("Firewall", "Blocks every incoming port you did not allow. Your SSH port stays open.", "firewall.inbound"),
-    ("Block password guessing", "Bans addresses that fail to log in again and again.", "ssh.bruteforce"),
-    ("Automatic security updates", "Installs Linux security updates by itself.", "updates.auto"),
-    ("Hardened network settings", "Safer kernel network settings against spoofing and redirects.", "kernel.sysctl"),
-    ("Admin account", "Sets up a normal admin user so you do not log in as root.", "user.admin"),
+const fn later(name: &'static str, tool: &'static str, label: Label, what: &'static str, when: &'static str) -> Item {
+    Item { name, tool, label, what, module: None, when }
+}
+
+const CATALOG: &[Item] = &[
+    now("Safe login", Label::Must, "Turns off passwords and root for SSH, so only keys get in.", "ssh.server"),
+    now("Firewall", Label::Must, "Blocks every incoming port you did not allow. Your SSH port stays open.", "firewall.inbound"),
+    now("Automatic security updates", Label::Must, "Installs Linux security updates by itself.", "updates.auto"),
+    now("Admin account", Label::Must, "Sets up a normal admin user so you do not log in as root.", "user.admin"),
+    now("Block password guessing", Label::Must, "Bans addresses that fail to log in again and again.", "ssh.bruteforce"),
+    later("Close open databases and admin panels", "built into Guard", Label::Must, "Finds a database or admin page the whole internet can reach and closes it. Today Guard only tells you.", "Milestone 3"),
+    later("Fix flaws being attacked right now", "CISA KEV list", Label::Must, "Flags installed software with a flaw attackers are using this week.", "Milestone 3"),
+    later("Protect secrets and .env files", "built into Guard", Label::Must, "Finds readable passwords and keys lying around and locks them down.", "Milestone 3"),
+    now("Hardened network settings", Label::Optional, "Safer kernel network settings against spoofing and redirects.", "kernel.sysctl"),
+    later("Alerts to your phone", "ntfy, Telegram, webhook", Label::Optional, "Tells you about a new login, a new open port, a full disk or high CPU.", "Milestone 3"),
+    later("Backups with a test restore", "restic", Label::Optional, "Encrypted backups to a place you choose, and a scheduled check that they really restore.", "Later"),
+    later("Fake-secret decoys", "built into Guard", Label::Optional, "Fake keys and files that raise an alarm the moment someone touches them.", "Milestone 3"),
+    later("File change check", "AIDE", Label::Optional, "Tells you when a system file changes that should not.", "Later"),
+    later("Web shell watch", "Linux Malware Detect", Label::Optional, "Warns when a bad file appears in your website folders and can quarantine it.", "Milestone 3"),
+    later("Secret and AI-setup scan", "safe-anything", Label::Optional, "Finds leaked keys and risky AI assistant setups. Reports only, edits nothing.", "Milestone 3"),
+    later("Code watch", "OSV", Label::Optional, "Warns when a package your apps use gets a known vulnerability.", "Later"),
+    later("Web app protection", "BunkerWeb, SafeLine, Anubis", Label::Optional, "Filters attacks and scraper bots in front of your website.", "Later"),
+    later("Easy HTTPS and app hosting", "Docker, Caddy", Label::Optional, "Runs your apps with automatic HTTPS and a deploy user.", "Later"),
+    later("Practice attacks (guard drill)", "Atomic Red Team", Label::Optional, "Harmless tests that prove your alerts, bans and decoys really work.", "Milestone 3"),
+    later("Hide SSH behind a private network", "WireGuard, Tailscale", Label::Advanced, "Closes SSH to the internet so only your private network can reach it.", "Later"),
+    later("Hardware or passkey SSH keys", "FIDO2", Label::Advanced, "Your login key lives on a physical device and cannot be copied.", "Later"),
+    later("Lock outgoing traffic", "built into Guard", Label::Advanced, "Only allowed programs can talk out, which stops many hacks from phoning home.", "Later"),
+    later("Machine-speed alarm", "Rustinel", Label::Advanced, "Catches a web server starting a shell, and attacks that move faster than a person.", "Milestone 3"),
+    later("Trap services", "built into Guard", Label::Advanced, "Fake open services that only attackers touch, so any visit is an alert.", "Milestone 3"),
+    later("Shared attacker blocklist", "CrowdSec", Label::Advanced, "Blocks addresses other servers already caught attacking.", "Later"),
+    later("AI-service attacker blocklist", "trapline-ioc", Label::Advanced, "For servers that expose AI services. Shows what it would block first. Off by default.", "Later"),
+    later("Container watch", "Falco", Label::Advanced, "Alerts when something odd runs inside a container.", "Later"),
+    later("Temporary access keys", "built into Guard", Label::Advanced, "Keys that expire by themselves, and a list of who can log in.", "Later"),
+    later("Rebuild file (guard.toml)", "built into Guard", Label::Advanced, "Sets a new server up exactly like this one. Recovery after a hack is a rebuild.", "Later"),
+    later("Compliance reports", "CIS, PCI DSS, SOC 2, ISO 27001", Label::Advanced, "Maps your server to the standard a client or auditor asks for.", "Later"),
+    later("Many servers from one file", "fleet", Label::Advanced, "Manage several servers together and connect to Wazuh.", "Later"),
 ];
 
 fn module_state(report: Option<&CheckReport>, module: &str) -> (&'static str, &'static str) {
@@ -545,41 +570,51 @@ fn module_state(report: Option<&CheckReport>, module: &str) -> (&'static str, &'
     }
 }
 
-/// Add-ons: what you can turn on today, and what is planned.
+/// Add-ons grouped Must / Optional / Advanced, with what can be turned on today.
 #[must_use]
 pub fn addons(report: Option<&CheckReport>, csrf: &str, shell: &Shell) -> String {
     let mut b = String::from(
         "<div class=\"top\"><h1>Add-ons <small>choose what protects this server</small></h1></div>\
-<p class=\"sub wide\">Nothing is turned on for you. Pick a protection, read the exact changes, then apply. An add-on that is off installs nothing and uses no memory.</p>\
-<div class=\"card\"><div class=\"chead\"><h2>Available now</h2><span class=\"sub\">Built into Guard, no extra program to install</span></div>",
+<p class=\"sub wide\">Nothing is turned on for you. <b>Must</b> means leaving it out puts the server at clear risk. \
+<b>Optional</b> is worth it on most servers. <b>Advanced</b> is extra protection that needs care. \
+An add-on that is off installs nothing and uses no memory.</p>",
     );
     if report.is_none() {
-        b.push_str("<p class=\"sub\">Run the check from the Overview first so Guard can tell which are already on.</p>");
+        b.push_str("<p class=\"note\">Run the check from the Overview first so Guard can tell which are already on.</p>");
     }
-    for (name, what, module) in NOW {
-        let (state, cls) = module_state(report, module);
-        let action = if state == "Off" {
-            button_form("/fix/plan", csrf, &[("module", module)], "Turn on", "primary small")
-        } else {
-            String::new()
-        };
+    for (label, blurb) in [
+        (Label::Must, "Every server needs these."),
+        (Label::Optional, "Pick the ones that fit your server."),
+        (Label::Advanced, "For people who know what they are changing."),
+    ] {
+        let items: Vec<&Item> = CATALOG.iter().filter(|i| i.label == label).collect();
+        let ready = items.iter().filter(|i| i.module.is_some()).count();
         b.push_str(&format!(
-            "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{} <span class=\"st {cls}\">{state}</span></div><p class=\"sub\">{}</p></div><div class=\"fact\">{action}</div></div>",
-            esc(name),
-            esc(what)
+            "<div class=\"card\"><div class=\"chead\"><h2>{} <span class=\"count\">{}</span></h2><span class=\"sub\">{blurb} {ready} can be turned on today.</span></div>",
+            label.as_str(),
+            items.len()
         ));
+        for i in items {
+            let (right, state) = match i.module {
+                Some(m) => {
+                    let (s, cls) = module_state(report, m);
+                    let btn = if s == "Off" {
+                        button_form("/fix/plan", csrf, &[("module", m)], "Turn on", "primary small")
+                    } else {
+                        String::new()
+                    };
+                    (btn, format!(" <span class=\"st {cls}\">{s}</span>"))
+                }
+                None => (format!("<span class=\"you\">Not available yet · {}</span>", esc(i.when)), String::new()),
+            };
+            b.push_str(&format!(
+                "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{}{state} <span class=\"dim\">{}</span></div><p class=\"sub\">{}</p></div><div class=\"fact\">{right}</div></div>",
+                esc(i.name),
+                esc(i.tool),
+                esc(i.what)
+            ));
+        }
+        b.push_str("</div>");
     }
-    b.push_str("</div><div class=\"card\"><div class=\"chead\"><h2>Planned</h2><span class=\"sub\">Separate tools Guard will install and manage when you turn them on</span></div>");
-    for p in PLANNED {
-        b.push_str(&format!(
-            "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{} {} <span class=\"dim\">{}</span></div><p class=\"sub\">{}</p></div><div class=\"fact\"><span class=\"you\">Not available yet · {}</span></div></div>",
-            esc(p.name),
-            badge(p.label),
-            esc(p.tool),
-            esc(p.what),
-            esc(p.when)
-        ));
-    }
-    b.push_str("</div>");
     layout("Add-ons", "/addons", &b, shell)
 }
