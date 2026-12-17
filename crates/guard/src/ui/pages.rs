@@ -608,8 +608,9 @@ An add-on that is off installs nothing and uses no memory.</p>",
                 None => (format!("<span class=\"you\">Not available yet · {}</span>", esc(i.when)), String::new()),
             };
             b.push_str(&format!(
-                "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{}{state} <span class=\"dim\">{}</span></div><p class=\"sub\">{}</p></div><div class=\"fact\">{right}</div></div>",
+                "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{} {}{state} <span class=\"dim\">{}</span></div><p class=\"sub\">{}</p></div><div class=\"fact\">{right}</div></div>",
                 esc(i.name),
+                badge(i.label),
                 esc(i.tool),
                 esc(i.what)
             ));
