@@ -8,6 +8,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
 
 use crate::profile::PERSONAL_MODULES;
 
@@ -79,23 +81,61 @@ pub fn deadman_for(module: &str) -> &'static str {
     }
 }
 
+static RUN_COUNTER: AtomicU32 = AtomicU32::new(0);
+
+/// Words `guard apply` prints once a change is live and waiting for confirm.
+const PENDING_MARKERS: [&str; 2] = ["waiting for a confirm", "Changes are live"];
+
 fn run_guard(exe: &Path, args: &[&str]) -> Result<Answer, String> {
-    let out = Command::new(exe)
+    run_timed(exe, args, 120, false)
+}
+
+/// Runs guard with output in a file. Gives up after `secs` (child killed),
+/// except for apply (`pending_ok`): once the change is live and waiting for
+/// confirm, returns exit 4 and leaves the child running.
+fn run_timed(exe: &Path, args: &[&str], secs: u64, pending_ok: bool) -> Result<Answer, String> {
+    let n = RUN_COUNTER.fetch_add(1, Ordering::SeqCst);
+    let path = PathBuf::from(format!("/run/guard-ui-{}-{n}.out", std::process::id()));
+    let file = std::fs::File::create(&path).map_err(|e| format!("no scratch file: {e}"))?;
+    let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    let mut child = Command::new(exe)
         .args(args)
         .env("PATH", SAFE_PATH)
         .stdin(Stdio::null())
-        .output()
+        .stdout(file.try_clone().map_err(|e| e.to_string())?)
+        .stderr(file)
+        .spawn()
         .map_err(|e| format!("could not run guard: {e}"))?;
-    let mut body = String::from_utf8_lossy(&out.stdout).into_owned();
-    let err = String::from_utf8_lossy(&out.stderr);
-    if !err.trim().is_empty() && (body.trim().is_empty() || !out.status.success()) {
-        body.push_str("\n");
-        body.push_str(err.trim());
+    let started = Instant::now();
+    let read = |p: &Path| std::fs::read_to_string(p).unwrap_or_default();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let body = read(&path);
+                let _ = std::fs::remove_file(&path);
+                return Ok(Answer { exit: status.code().unwrap_or(-1), body });
+            }
+            Ok(None) => {}
+            Err(e) => return Err(e.to_string()),
+        }
+        if pending_ok {
+            let body = read(&path);
+            if PENDING_MARKERS.iter().any(|m| body.contains(m)) {
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                    let _ = std::fs::remove_file(&path);
+                });
+                return Ok(Answer { exit: 4, body });
+            }
+        }
+        if started.elapsed() > Duration::from_secs(secs) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = std::fs::remove_file(&path);
+            return Err("That took too long and was stopped.".into());
+        }
+        std::thread::sleep(Duration::from_millis(100));
     }
-    Ok(Answer {
-        exit: out.status.code().unwrap_or(-1),
-        body,
-    })
 }
 
 fn known_module(m: &str) -> bool {
@@ -114,11 +154,16 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
             if plan_hash(&plan.body) != *hash {
                 return Err("The plan changed since you looked at it. Open the fix again.".into());
             }
-            run_guard(
+            run_timed(
                 exe,
                 &["apply", "--module", m, "--deadman", deadman_for(m), "--yes"],
+                180,
+                true,
             )
         }
+        // Is the engine free? While an apply waits for confirm it holds the lock,
+        // so a history call that does not finish in 3 seconds means "still waiting".
+        ("probe", []) => run_timed(exe, &["history"], 3, false).map(|a| Answer { exit: a.exit, body: String::new() }),
         _ => Err("refused: unknown operation".into()),
     }
 }
