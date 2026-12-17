@@ -291,12 +291,31 @@ cat >"$tmp/docker.sh" <<'DK'
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends docker.io \
-  || apt-get install -y -qq --no-install-recommends docker-ce
+# Debian 13's docker.io package may ship engine pieces without /usr/bin/docker;
+# pull recommends and the CLI package when needed.
+apt-get install -y -qq docker.io \
+  || apt-get install -y -qq docker-ce
+apt-get install -y -qq docker-cli 2>/dev/null || true
 systemctl enable --now docker
-docker rm -f guard-redis 2>/dev/null || true
-docker run -d --name guard-redis -p 16379:6379 redis:7-alpine \
-  || docker run -d --name guard-redis -p 16379:6379 redis
+DOCKER_BIN=$(command -v docker || true)
+if [ -z "$DOCKER_BIN" ]; then
+  for p in /usr/bin/docker /usr/local/bin/docker; do
+    [ -x "$p" ] && DOCKER_BIN=$p && break
+  done
+fi
+if [ -z "$DOCKER_BIN" ]; then
+  # Last resort: static CLI (engine already from docker.io/containerd).
+  curl -fsSL -o /tmp/docker.tgz \
+    https://download.docker.com/linux/static/stable/x86_64/docker-27.3.1.tgz
+  tar -xzf /tmp/docker.tgz -C /tmp
+  install -m 0755 /tmp/docker/docker /usr/local/bin/docker
+  DOCKER_BIN=/usr/local/bin/docker
+fi
+[ -n "$DOCKER_BIN" ] && [ -x "$DOCKER_BIN" ] \
+  || { ls -la /usr/bin/docker* /usr/bin/containerd* 2>/dev/null || true; dpkg -L docker.io 2>/dev/null | head; exit 1; }
+"$DOCKER_BIN" rm -f guard-redis 2>/dev/null || true
+"$DOCKER_BIN" run -d --name guard-redis -p 16379:6379 redis:7-alpine \
+  || "$DOCKER_BIN" run -d --name guard-redis -p 16379:6379 redis
 sleep 3
 ss -lntp | grep 16379
 DK
