@@ -1,0 +1,84 @@
+//! Optional `guard-agent` account: check/plan/report/doctor only.
+
+use std::ffi::OsString;
+
+/// Commands a `guard-agent` user (or `GUARD_AGENT=1`) may run.
+pub fn agent_allows(cmd: &str) -> bool {
+    matches!(
+        cmd,
+        "check" | "plan" | "report" | "doctor" | "setup" | "version" | "help"
+    )
+}
+
+/// Whether this process should enforce agent limits.
+pub fn is_agent_context() -> bool {
+    if std::env::var_os("GUARD_AGENT").is_some_and(|v| v != "0") {
+        return true;
+    }
+    current_username().as_deref() == Some("guard-agent")
+}
+
+/// Assistant mode: confirm is refused (PLAN: never offered to assistants).
+pub fn is_assistant_context() -> bool {
+    std::env::var_os("GUARD_ASSISTANT").is_some_and(|v| v != "0")
+        || std::env::var_os("CURSOR_AGENT").is_some()
+        || is_agent_context()
+}
+
+fn current_username() -> Option<String> {
+    if let Ok(u) = std::env::var("USER") {
+        if !u.is_empty() {
+            return Some(u);
+        }
+    }
+    if let Ok(u) = std::env::var("LOGNAME") {
+        if !u.is_empty() {
+            return Some(u);
+        }
+    }
+    None
+}
+
+/// Warning printed whenever an agent-limited command runs.
+pub const AGENT_BYPASS_NOTICE: &str =
+    "Note: an assistant with root or full sudo bypasses every approval. \
+     Confirm is never available to assistants; only the owner on a new SSH login.";
+
+/// Subcommand name from argv (after flags), if any.
+pub fn subcommand_from_args(args: &[OsString]) -> Option<String> {
+    let mut iter = args.iter().skip(1);
+    while let Some(a) = iter.next() {
+        let s = a.to_str()?;
+        if s == "--" {
+            return iter.next().and_then(|x| x.to_str().map(str::to_owned));
+        }
+        if s.starts_with('-') {
+            // skip value for known long opts that take one
+            if matches!(
+                s,
+                "--root" | "--profile" | "--module" | "--txn" | "--only" | "--deadman"
+                    | "--kev-file" | "--security-file" | "--security-url" | "--save"
+                    | "--before" | "--from" | "--format" | "--config"
+            ) {
+                let _ = iter.next();
+            }
+            continue;
+        }
+        return Some(s.to_owned());
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agent_cannot_apply_or_confirm() {
+        assert!(!agent_allows("apply"));
+        assert!(!agent_allows("confirm"));
+        assert!(!agent_allows("undo"));
+        assert!(agent_allows("plan"));
+        assert!(agent_allows("check"));
+    }
+}

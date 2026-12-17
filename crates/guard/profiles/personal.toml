@@ -1,0 +1,7 @@
+# OwnInternet Guard "Personal" profile (milestone 2): login, firewall, updates,
+# kernel, ban. No alerts. Extends vps-ready's minimal set and adds fail2ban.
+schema = 1
+
+extends = "minimal"
+
+[modules."ssh.bruteforce"]
