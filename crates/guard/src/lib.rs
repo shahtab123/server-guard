@@ -22,6 +22,7 @@ pub mod rescue;
 pub mod sanitize;
 pub mod score;
 pub mod secrets;
+pub mod addons;
 pub mod alerts;
 pub mod root;
 pub mod ui;

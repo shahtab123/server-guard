@@ -138,6 +138,28 @@ fn run_timed(exe: &Path, args: &[&str], secs: u64, pending_ok: bool) -> Result<A
     }
 }
 
+fn known_addon(id: &str, action: &str) -> bool {
+    crate::addons::IDS.contains(&id) && crate::addons::Action::parse(action).is_some()
+}
+
+/// Starts a job that keeps running if the UI stops (own process group).
+fn spawn_detached(exe: &Path, args: &[&str]) -> Result<(), String> {
+    use std::os::unix::process::CommandExt;
+    let mut child = Command::new(exe)
+        .args(args)
+        .env("PATH", SAFE_PATH)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .map_err(|e| format!("could not start the job: {e}"))?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
 fn known_module(m: &str) -> bool {
     PERSONAL_MODULES.contains(&m)
 }
@@ -170,6 +192,24 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
             super::settings::save(Path::new(super::settings::FILE), &s)?;
             Ok(Answer { exit: 0, body: String::new() })
         }
+        ("addon_plan", [id, action]) if known_addon(id, action) => {
+            let a = run_guard(exe, &["addon", "plan", action, id])?;
+            if a.exit == 0 { Ok(a) } else { Err(a.body.trim().to_owned()) }
+        }
+        ("addon_run", [id, action, hash]) if known_addon(id, action) => {
+            let plan = run_guard(exe, &["addon", "plan", action, id])?;
+            if plan.exit != 0 {
+                return Err(plan.body.trim().to_owned());
+            }
+            if plan_hash(&plan.body) != *hash {
+                return Err("The plan changed since you looked at it. Open it again.".into());
+            }
+            spawn_detached(exe, &["addon", "run", action, id])?;
+            Ok(Answer { exit: 0, body: String::new() })
+        }
+        ("addon_status", [id]) if crate::addons::IDS.contains(id) => run_guard(exe, &["addon", "status", id]),
+        ("addon_data", [id]) if crate::addons::IDS.contains(id) => run_timed(exe, &["addon", "data", id], 25, false),
+        ("addon_unblock", [id, ip]) if *id == "crowdsec" && ip.parse::<std::net::IpAddr>().is_ok() => run_timed(exe, &["addon", "unblock", id, ip], 25, false),
         ("alert_test", []) => run_timed(exe, &["alerts", "--test"], 30, false),
         ("watch_status", []) => Ok(Answer {
             exit: 0,
