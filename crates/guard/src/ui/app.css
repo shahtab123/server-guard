@@ -94,3 +94,11 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:10px 28px;margin:0}dt{
 .choice b{font-size:15px}.choice span{color:var(--mute);font-size:14px}
 .badge.rec{background:#e6f6ef;color:var(--ok)}
 @media (max-width:760px){.choices{grid-template-columns:1fr}}
+.stack{display:flex;flex-direction:column;gap:14px;margin-top:12px;max-width:560px}
+.stack label{display:flex;flex-direction:column;gap:5px;font-weight:550;font-size:14px}
+input[type=text],select{font:inherit;border:1px solid #cfd4dc;border-radius:9px;padding:9px 12px;min-height:42px;background:#fff;color:var(--text);width:100%}
+input[type=text]:focus,select:focus{outline:3px solid #7aa2ff;outline-offset:1px;border-color:var(--accent)}
+fieldset{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:0}legend{font-weight:550;font-size:14px;padding:0 6px}
+.stack label.check{flex-direction:row;align-items:center;gap:10px;font-weight:400;min-height:34px}
+.check input{width:18px;height:18px}
+.banner.okb{background:var(--okbg);border-color:#bfe3d3;color:var(--ok)}
