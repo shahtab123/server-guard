@@ -17,6 +17,27 @@ fn esc(s: &str) -> String {
 pub struct Shell {
     pub fixes: Option<u32>,
     pub pending: Option<u64>,
+    pub purpose: Option<&'static str>,
+}
+
+/// What the owner says the server is for. Picks which add-ons are recommended.
+pub struct Purpose {
+    pub key: &'static str,
+    pub title: &'static str,
+    pub blurb: &'static str,
+    /// Add-ons recommended on top of the Must items.
+    pub extra: &'static [&'static str],
+}
+
+pub const PURPOSES: &[Purpose] = &[
+    Purpose { key: "personal", title: "Personal or hobby", blurb: "Your own projects, a VPN, a bot, tests.", extra: &["Hardened network settings", "Alerts to your phone", "Backups with a test restore"] },
+    Purpose { key: "website", title: "A website or web app", blurb: "Public pages, a shop, an API, a blog.", extra: &["Hardened network settings", "Alerts to your phone", "Backups with a test restore", "Web shell watch", "Web app protection", "Easy HTTPS and app hosting", "Code watch", "Fake-secret decoys", "Secret and AI-setup scan"] },
+    Purpose { key: "business", title: "Company or client work", blurb: "Other people depend on it and may ask for proof.", extra: &["Hardened network settings", "Alerts to your phone", "Backups with a test restore", "File change check", "Fake-secret decoys", "Secret and AI-setup scan", "Practice attacks (guard drill)"] },
+    Purpose { key: "ai", title: "AI tools or agents", blurb: "Runs AI services, MCP servers or coding agents.", extra: &["Hardened network settings", "Alerts to your phone", "Secret and AI-setup scan", "Fake-secret decoys", "Machine-speed alarm", "Trap services", "AI-service attacker blocklist"] },
+];
+
+fn purpose_of(key: Option<&str>) -> Option<&'static Purpose> {
+    PURPOSES.iter().find(|p| Some(p.key) == key)
 }
 
 fn icon(name: &str) -> String {
@@ -259,13 +280,18 @@ pub fn overview(report: Option<&CheckReport>, sys: &Sys, activity: &[String], cs
     ));
 
     let Some(r) = report else {
-        b.push_str(
-            "<div class=\"card\"><h2>Let's look at this server</h2>\
+        let Some(p) = purpose_of(shell.purpose) else {
+            b.push_str(&purpose_card(csrf));
+            return layout("Overview", "/", &b, shell);
+        };
+        b.push_str(&format!(
+            "<div class=\"card\"><div class=\"chead\"><h2>Let's look at this server</h2><span class=\"sub\">For: {} · <a class=\"link\" href=\"/change-purpose\">change</a></span></div>\
 <p class=\"sub\">Guard tells you in plain words what to fix. It changes nothing until you press a Fix button.</p>\
 <ol class=\"steps\"><li><b>Check</b><span>The server is read, nothing is changed. About 10 seconds.</span></li>\
 <li><b>Read</b><span>The Must items come first.</span></li>\
 <li><b>Fix</b><span>One at a time. Each shows its exact changes and can be undone.</span></li></ol>",
-        );
+            esc(p.title)
+        ));
         b.push_str(&button_form("/check", csrf, &[], "Run the first check", "primary"));
         b.push_str("</div>");
         return layout("Overview", "/", &b, shell);
@@ -483,11 +509,12 @@ pub fn settings(version: &str, port: u16, shell: &Shell) -> String {
         "/settings",
         &format!(
             "<div class=\"top\"><h1>Settings</h1></div><div class=\"card\"><dl>\
-<dt>Version</dt><dd>{}</dd><dt>Profile</dt><dd>Personal</dd>\
+<dt>Version</dt><dd>{}</dd><dt>Server purpose</dt><dd>{} · <a class=\"link\" href=\"/change-purpose\">change</a></dd>\
 <dt>Address</dt><dd>127.0.0.1:{port} (this server only)</dd>\
 <dt>Web process</dt><dd>unprivileged user, no root</dd>\
 <dt>Alerts, levels, assistant access</dt><dd>Coming later</dd></dl></div>",
-            esc(version)
+            esc(version),
+            esc(purpose_of(shell.purpose).map_or("not chosen yet", |p| p.title))
         ),
         shell,
     )
@@ -582,6 +609,12 @@ An add-on that is off installs nothing and uses no memory.</p>",
     if report.is_none() {
         b.push_str("<p class=\"note\">Run the check from the Overview first so Guard can tell which are already on.</p>");
     }
+    let me = purpose_of(shell.purpose);
+    if let Some(p) = me {
+        b.push_str(&format!("<p class=\"note\">Recommendations are for: <b>{}</b> · <a class=\"link\" href=\"/change-purpose\">change</a></p>", esc(p.title)));
+    } else {
+        b.push_str("<p class=\"note\">Tell Guard what this server is for and it will mark the add-ons that fit. <a class=\"link\" href=\"/change-purpose\">Choose</a></p>");
+    }
     for (label, blurb) in [
         (Label::Must, "Every server needs these."),
         (Label::Optional, "Pick the ones that fit your server."),
@@ -607,8 +640,9 @@ An add-on that is off installs nothing and uses no memory.</p>",
                 }
                 None => (format!("<span class=\"you\">Not available yet · {}</span>", esc(i.when)), String::new()),
             };
+            let rec = if me.is_some_and(|p| p.extra.contains(&i.name)) { " <span class=\"badge rec\">Recommended</span>" } else { "" };
             b.push_str(&format!(
-                "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{} {}{state} <span class=\"dim\">{}</span></div><p class=\"sub\">{}</p></div><div class=\"fact\">{right}</div></div>",
+                "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{} {}{rec}{state} <span class=\"dim\">{}</span></div><p class=\"sub\">{}</p></div><div class=\"fact\">{right}</div></div>",
                 esc(i.name),
                 badge(i.label),
                 esc(i.tool),
@@ -618,4 +652,23 @@ An add-on that is off installs nothing and uses no memory.</p>",
         b.push_str("</div>");
     }
     layout("Add-ons", "/addons", &b, shell)
+}
+
+fn purpose_card(csrf: &str) -> String {
+    let mut s = String::from("<div class=\"card\"><h2>What is this server for?</h2>\
+<p class=\"sub\">Guard uses your answer to suggest the right protections. It changes nothing, and you can change your answer later.</p><div class=\"choices\">");
+    for p in PURPOSES {
+        s.push_str(&format!(
+            "<form method=\"post\" action=\"/purpose\">{}<input type=\"hidden\" name=\"purpose\" value=\"{}\"><button class=\"choice\" type=\"submit\"><b>{}</b><span>{}</span></button></form>",
+            csrf_field(csrf), p.key, esc(p.title), esc(p.blurb)
+        ));
+    }
+    s.push_str("</div></div>");
+    s
+}
+
+/// Screen to pick or change the server's purpose.
+#[must_use]
+pub fn choose_purpose(csrf: &str, shell: &Shell) -> String {
+    layout("Server purpose", "/settings", &format!("<div class=\"top\"><h1>Server purpose</h1></div>{}", purpose_card(csrf)), shell)
 }

@@ -34,6 +34,7 @@ pub struct App {
     session: Mutex<Option<Session>>,
     report: Mutex<Option<CheckReport>>,
     pending: Mutex<Option<u64>>,
+    purpose: Mutex<Option<&'static str>>,
 }
 
 fn now() -> u64 {
@@ -65,6 +66,7 @@ impl App {
             session: Mutex::new(None),
             report: Mutex::new(None),
             pending: Mutex::new(None),
+            purpose: Mutex::new(None),
         }
     }
 
@@ -154,6 +156,7 @@ impl App {
         let shell = Shell {
             fixes: report.as_ref().map(|r| r.things_to_fix),
             pending: self.pending_deadline(),
+            purpose: self.purpose.lock().ok().and_then(|p| *p),
         };
         match (req.method.as_str(), req.path.as_str()) {
             ("GET", "/") => {
@@ -176,7 +179,17 @@ impl App {
                 }
             }
             ("GET", "/settings") => Response::html(200, pages::settings(env!("CARGO_PKG_VERSION"), self.port, &shell)),
+            ("GET", "/change-purpose") => Response::html(200, pages::choose_purpose(&csrf, &shell)),
             ("GET", "/emergency") => Response::html(200, pages::emergency(&csrf, &shell)),
+            ("POST", "/purpose") => {
+                let key = req.form_value("purpose").unwrap_or_default();
+                if let Some(p) = pages::PURPOSES.iter().find(|p| p.key == key) {
+                    if let Ok(mut g) = self.purpose.lock() {
+                        *g = Some(p.key);
+                    }
+                }
+                Response::redirect("/")
+            }
             ("POST", "/check") => self.run_check(&shell),
             ("POST", "/fix/plan") => self.fix_plan(req, &csrf, &shell),
             ("POST", "/fix/apply") => self.fix_apply(req, &shell),
