@@ -12,6 +12,7 @@ use super::http::{Request, Response, read_request, write_response};
 use super::pages::{self, Shell};
 use super::settings::{self, Settings};
 use super::sysinfo;
+use crate::addons::{Block, View, parse_decisions};
 use crate::check::CheckReport;
 
 const APP_CSS: &str = include_str!("app.css");
@@ -157,16 +158,48 @@ impl App {
             fixes: report.as_ref().map(|r| r.things_to_fix),
             pending: self.pending_deadline(),
             purpose: saved.purpose_key(),
+            refresh: false,
         };
         match (req.method.as_str(), req.path.as_str()) {
             ("GET", "/") => {
                 let activity = if shell.pending.is_some() { Vec::new() } else { self.activity() };
                 let sys = sysinfo::read();
-                Response::html(200, pages::overview(report.as_ref(), &sys, &activity, &csrf, &shell))
+                let blocked = self.blocks().map(|b| b.len());
+                Response::html(200, pages::overview(report.as_ref(), &sys, &activity, blocked, &csrf, &shell))
             }
             ("GET", "/fixes") => Response::html(200, pages::fixes(report.as_ref(), &csrf, &shell)),
-            ("GET", "/monitor") => Response::html(200, pages::monitor(report.as_ref(), &shell)),
-            ("GET", "/addons") => Response::html(200, pages::addons(report.as_ref(), &csrf, &shell)),
+            ("GET", "/monitor") => {
+                let blocks = self.blocks();
+                Response::html(200, pages::monitor(report.as_ref(), blocks.as_deref(), &csrf, &shell))
+            }
+            ("GET", "/addons") => {
+                let views: Vec<(&str, View)> = crate::addons::IDS.iter().filter_map(|id| self.addon_view(id).map(|v| (*id, v))).collect();
+                let mut busy = shell;
+                busy.refresh = views.iter().any(|(_, v)| v.state == "working");
+                Response::html(200, pages::addons(report.as_ref(), &views, &csrf, &busy))
+            }
+            ("POST", "/addon/plan") => {
+                let (id, action) = (req.form_value("id").unwrap_or_default(), req.form_value("action").unwrap_or_default());
+                match self.backend.call("addon_plan", &[&id, &action]) {
+                    Ok(a) => Response::html(200, pages::addon_review(&id, &action, &a.body, &plan_hash(&a.body), &csrf, &shell)),
+                    Err(e) => Response::html(200, pages::message("Cannot show the plan", "/addons", &e, &shell)),
+                }
+            }
+            ("POST", "/addon/run") => {
+                let (id, action, hash) = (req.form_value("id").unwrap_or_default(), req.form_value("action").unwrap_or_default(), req.form_value("hash").unwrap_or_default());
+                match self.backend.call("addon_run", &[&id, &action, &hash]) {
+                    Ok(_) => Response::redirect("/addons"),
+                    Err(e) => Response::html(200, pages::message("Not started", "/addons", &e, &shell)),
+                }
+            }
+            ("POST", "/addon/unblock") => {
+                let (id, ip) = (req.form_value("id").unwrap_or_default(), req.form_value("ip").unwrap_or_default());
+                match self.backend.call("addon_unblock", &[&id, &ip]) {
+                    Ok(a) if a.exit == 0 => Response::redirect("/monitor"),
+                    Ok(a) => Response::html(200, pages::message("Not unblocked", "/monitor", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not unblocked", "/monitor", &e, &shell)),
+                }
+            }
             ("GET", "/traps") => Response::html(200, pages::coming_later("Traps", "/traps", "Decoy files and keys, and what touched them, will show here.", &shell)),
             ("GET", "/updates") => Response::html(200, pages::coming_later("Updates", "/updates", "New Guard versions, security fixes first, with a way to go back, will show here.", &shell)),
             ("GET", "/history") => {
@@ -249,6 +282,21 @@ impl App {
             return None;
         }
         Some(d)
+    }
+
+    /// State of an installable add-on, if the helper can tell.
+    fn addon_view(&self, id: &str) -> Option<View> {
+        let a = self.backend.call("addon_status", &[id]).ok()?;
+        serde_json::from_str(&a.body).ok()
+    }
+
+    /// Addresses CrowdSec blocks, only if it is installed and answering.
+    fn blocks(&self) -> Option<Vec<Block>> {
+        if self.addon_view("crowdsec")?.state != "installed" {
+            return None;
+        }
+        let a = self.backend.call("addon_data", &["crowdsec"]).ok()?;
+        (a.exit == 0).then(|| parse_decisions(&a.body))
     }
 
     /// Seconds since the watcher last looked; `None` if it never has.

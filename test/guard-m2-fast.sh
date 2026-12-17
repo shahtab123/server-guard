@@ -790,6 +790,69 @@ UI
   done
 }
 
+case_addon() {
+  # Add-on installer through the real UI over HTTP: plan, install CrowdSec, see a block, unblock, remove.
+  cat >"$tmp/addon-test.sh" <<'AD'
+#!/bin/bash
+set -u
+fail() { echo "ADDONFAIL: $*"; grep -A40 -- "--- journal" /var/lib/guard/addons/crowdsec.log 2>/dev/null | cut -c1-220 | head -45; tail -6 /var/lib/guard/addons/crowdsec.log 2>/dev/null | cut -c1-200; exit 1; }
+code_of() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+pkill -f 'guard ui' 2>/dev/null || true
+rm -f /run/guard-ui.sock
+setsid nohup guard ui --port 7420 >/tmp/ui.out 2>&1 </dev/null &
+for i in $(seq 1 30); do grep -q 'enter?code=' /tmp/ui.out && break; sleep 1; done
+CODE=$(sed -n 's/.*enter?code=\([0-9a-f]*\).*/\1/p' /tmp/ui.out | head -1)
+B=http://127.0.0.1:7420; J=/tmp/ad-jar; rm -f $J
+[ "$(code_of -c $J "$B/enter?code=$CODE")" = 303 ] || fail "login"
+CSRF=$(curl -s -b $J $B/addons | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+[ -n "$CSRF" ] || fail "no csrf"
+post() { curl -s -b $J -H "Origin: $B" -d "csrf=$CSRF&$1" "$B$2"; }
+curl -s -b $J $B/addons | grep -q 'Shared attacker blocklist' || fail "no CrowdSec row"
+which cscli >/dev/null 2>&1 && fail "cscli already present before install"
+plan=$(post "id=crowdsec&action=install" /addon/plan)
+echo "$plan" | grep -q 'Install it now' || { echo "$plan" | sed 's/<[^>]*>/ /g' | head -30; fail "no plan page"; }
+echo "$plan" | grep -q 'cd5729fe6f95d29efc48f1cfe63e0d4a3088506cf99f3cf74b572c4b70429980' || fail "plan does not show the pinned key hash"
+HASH=$(echo "$plan" | sed -n 's/.*name="hash" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+[ -n "$HASH" ] || fail "no hash"
+post "id=crowdsec&action=install&hash=0000" /addon/run | grep -q 'plan changed' || fail "stale plan accepted"
+post "id=rm-rf&action=install&hash=$HASH" /addon/run | grep -q 'Not started' || fail "unknown add-on accepted"
+[ "$(code_of -b $J -H "Origin: $B" -d "csrf=$CSRF&id=crowdsec&action=install&hash=$HASH" $B/addon/run)" = 303 ] || fail "install did not start"
+curl -s -b $J $B/addons | grep -q 'Installing' || fail "page does not show Installing"
+for i in $(seq 1 120); do
+  curl -s -b $J $B/addons > /tmp/ad-addons.html
+  grep -q 'Installing' /tmp/ad-addons.html || break
+  sleep 5
+done
+grep -q 'class="st ok"> *On' /tmp/ad-addons.html || { sed 's/<[^>]*>/ /g' /tmp/ad-addons.html | grep -i -A3 crowdsec | head -20; fail "CrowdSec not shown as On"; }
+systemctl is-active crowdsec >/dev/null || fail "crowdsec service not active"
+for i in $(seq 1 20); do systemctl is-active crowdsec-firewall-bouncer >/dev/null && break; sleep 3; done
+systemctl is-active crowdsec-firewall-bouncer >/dev/null || { systemctl status crowdsec-firewall-bouncer --no-pager 2>&1 | tail -12; journalctl -u crowdsec-firewall-bouncer --no-pager -n 25 2>&1 | tail -25; ls /etc/crowdsec/bouncers/ 2>&1; fail "bouncer not active"; }
+cscli decisions add --ip 203.0.113.50 --duration 10m --reason guard-test >/dev/null || fail "cannot add test decision"
+curl -s -b $J $B/monitor | grep -q '203.0.113.50' || fail "block not shown on Monitor"
+curl -s -b $J $B/ | grep -q '1 address blocked' || fail "Overview tile does not show the block"
+post "id=crowdsec&ip=203.0.113.50" /addon/unblock >/dev/null
+curl -s -b $J $B/monitor | grep -q '203.0.113.50' && fail "block still listed after Unblock"
+post "id=crowdsec&ip=not-an-ip" /addon/unblock | grep -q 'Not unblocked' || fail "bad ip accepted"
+# Removal through the UI.
+plan=$(post "id=crowdsec&action=remove" /addon/plan)
+HASH=$(echo "$plan" | sed -n 's/.*name="hash" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+[ "$(code_of -b $J -H "Origin: $B" -d "csrf=$CSRF&id=crowdsec&action=remove&hash=$HASH" $B/addon/run)" = 303 ] || fail "remove did not start"
+for i in $(seq 1 60); do
+  curl -s -b $J $B/addons > /tmp/ad-addons.html
+  grep -q 'Removing' /tmp/ad-addons.html || break
+  sleep 5
+done
+which cscli >/dev/null 2>&1 && fail "cscli still present after remove"
+[ -e /etc/apt/sources.list.d/crowdsec_crowdsec.list ] && fail "repo file left behind"
+[ -e /usr/share/keyrings/crowdsec.asc ] && fail "key left behind"
+grep -q 'Not installed' /tmp/ad-addons.html || fail "row not back to Not installed"
+kill $(pgrep -f 'guard ui') 2>/dev/null || true
+echo "ADDON OK"
+AD
+  run_remote "$tmp/addon-test.sh" | tee "$REPORT/addon.txt"
+  grep -q '^ADDON OK' "$REPORT/addon.txt" || die "addon case failed"
+}
+
 run_case() {
   local name=$1 fn=$2
   if [ -n "${GUARD_ONLY:-}" ] && [ "$GUARD_ONLY" != "$name" ]; then return 0; fi
@@ -798,6 +861,7 @@ run_case() {
 }
 
 run_case ui case_ui
+run_case addon case_addon
 run_case personal_apply_undo case_personal_apply_undo
 run_case personal_not_confirmed case_personal_not_confirmed
 run_case personal_same_session_confirm case_personal_same_session_confirm

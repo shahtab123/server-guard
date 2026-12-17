@@ -144,6 +144,11 @@ enum Commands {
         #[arg(long)]
         test: bool,
     },
+    /// Add-ons installed on request: `plan|run <install|remove> <id>`, `status <id>`, `data <id>`, `unblock <id> <ip>`. Needs sudo.
+    Addon {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Internal: the unprivileged web process started by `guard ui`.
     #[command(hide = true)]
     UiWeb {
@@ -369,6 +374,7 @@ fn run() -> anyhow::Result<u8> {
                 guard::watch::run_loop(interval)
             }
         }
+        Commands::Addon { args } => guard::addons::cli(&args),
         Commands::Alerts { test } => guard::watch::alerts_cmd(test),
         Commands::Setup { plan, config } => {
             if !plan {
