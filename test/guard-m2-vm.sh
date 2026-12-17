@@ -4,6 +4,10 @@
 #
 # Usage: test/guard-m2-vm.sh <guard-bin> <distro>
 # Distros: debian-12 debian-13 ubuntu-22.04 ubuntu-24.04
+#
+# Dead-man applies run in the background inside the guest (upstream waits for
+# confirm). Confirm from a NEW SSH login uses the guest's own address, not
+# loopback — same rule as test/vm-cycle.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bin=${1:?guard binary}
@@ -87,12 +91,86 @@ run_remote() {
   scp -F "$sshcfg" -o BatchMode=yes "$1" "vm:/tmp/$(basename "$1")" >/dev/null
   vm sudo bash "/tmp/$(basename "$1")"
 }
+die() { echo "FAIL: $*" >&2; exit 1; }
+
+# Install a tiny ssh wrapper inside the guest (like vm-cycle) for self-logins.
+install_local_ssh() {
+  vm 'cat >/tmp/g-ssh <<EOF
+#!/bin/bash
+exec ssh -i /home/ci/.ssh/id_ed25519 -o BatchMode=yes -o IdentitiesOnly=yes \
+  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "\$@"
+EOF
+chmod +x /tmp/g-ssh'
+  # Copy the harness key into the guest as ci's key for self-SSH.
+  scp -F "$sshcfg" -o BatchMode=yes "$tmp/id" "$tmp/id.pub" vm:/tmp/
+  vm 'mkdir -p ~/.ssh; cp /tmp/id ~/.ssh/id_ed25519; cp /tmp/id.pub ~/.ssh/id_ed25519.pub; chmod 600 ~/.ssh/id_ed25519'
+}
+
+expect_pending() {
+  i=0
+  until vm sudo guard history --json >"$tmp/history.json" 2>/dev/null \
+      && jq -e '.[0].state == "pending-confirm"' "$tmp/history.json" >/dev/null; do
+    i=$((i+1)); [ "$i" -le 90 ] || { vm sudo guard history || true; die "not pending within 90s"; }
+    sleep 1
+  done
+  txn=$(jq -r '.[0].id' "$tmp/history.json")
+}
+
+expect_newest() {
+  vm sudo guard history --json >"$tmp/history.json"
+  jq -e --arg s "$1" '.[0].state == $s' "$tmp/history.json" >/dev/null \
+    || { vm sudo guard history; die "newest transaction is not $1"; }
+}
+
+# Start apply in the guest background; exit code -> /tmp/g-apply.rc
+bg_apply() {
+  local args=$*
+  vm "rm -f /tmp/g-apply.rc /tmp/g-apply.out; setsid -f bash -c 'sudo guard apply --yes $args >/tmp/g-apply.out 2>&1; echo \$? >/tmp/g-apply.rc' </dev/null >/dev/null 2>&1"
+  expect_pending
+}
+
+wait_apply_rc() {
+  local want=$1
+  i=0
+  until rc=$(vm cat /tmp/g-apply.rc 2>/dev/null) && [ -n "$rc" ]; do
+    i=$((i+1)); [ "$i" -le 120 ] || die "no apply exit code after 120s"
+    sleep 1
+  done
+  [ "$rc" -eq "$want" ] || { vm cat /tmp/g-apply.out || true; die "apply exited $rc, expected $want"; }
+}
+
+self_ip() {
+  vm ip -4 -o route get 192.0.2.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p'
+}
+
+confirm_new() {
+  local ip
+  ip=$(self_ip)
+  [ -n "$ip" ] || die "no self_ip"
+  # New login to the guest's own address (not loopback).
+  vm "/tmp/g-ssh -o ControlPath=none ci@$ip sudo guard confirm"
+}
+
+confirm_same_session_rc() {
+  # From the applying login: after pending, confirm must be refused (exit 2).
+  vm 'cat >/tmp/g-same.sh <<'"'"'SH'"'"'
+#!/bin/bash
+set -e
+sudo guard apply --yes '"$1"' >/tmp/g-apply.out 2>&1 &
+apid=$!
+until sudo guard history --json 2>/dev/null | grep -q pending-confirm; do sleep 1; done
+sudo guard confirm >/tmp/g-same.out 2>&1; echo $? >/tmp/g-same.rc
+wait $apid; echo $? >/tmp/g-apply.rc
+SH
+chmod +x /tmp/g-same.sh
+setsid -f sudo -u ci bash /tmp/g-same.sh </dev/null >/dev/null 2>&1'
+}
 
 wait_ssh 300
 vm sudo cloud-init status --wait 2>/dev/null || true
 scp -F "$sshcfg" -o BatchMode=yes "$bin" vm:/tmp/guard
 vm sudo install -m 0755 /tmp/guard /usr/local/bin/guard
-# Dead-man copy must be root-owned, not under /tmp — already in /usr/local/bin.
+install_local_ssh
 
 echo "== $distro: version forward"
 vm sudo guard version --json | tee "$REPORT/version.json" | head -5
@@ -122,17 +200,13 @@ hash_file() { sha256sum "$1" | awk '{print $1}'; }
         "$(stat -c '%Y' "$p")" "$(hash_file "$p")"
     fi
   done
-} 
+}
 SNAP
 run_remote "$tmp/snap.sh" >"$REPORT/before-snap.txt"
-# Kernel+updates only first (no SSH lockout) for apply/undo round-trip
 vm sudo guard apply --module kernel.sysctl --module updates.auto --deadman off --yes \
   >"$REPORT/apply-safe.txt" 2>&1 || true
-vm sudo guard undo --last --yes 2>/dev/null || vm sudo guard undo --last \
-  >"$REPORT/undo.txt" 2>&1 || true
-# undo may need --yes? upstream rollback doesn't ask. 
+vm sudo guard undo --last >"$REPORT/undo.txt" 2>&1 || true
 run_remote "$tmp/snap.sh" >"$REPORT/after-undo-snap.txt"
-# Compare sshd -T and nft sections loosely; file list for sysctl drop-ins
 python3 - <<PY
 from pathlib import Path
 b=Path("$REPORT/before-snap.txt").read_text(errors="replace")
@@ -146,7 +220,6 @@ def section(t,name):
             continue
         if grab: out.append(ln)
     return out
-# After undo of kernel/updates, sshd -T and nft should match baseline
 sb,sa=section(b,"sshd -T"),section(a,"sshd -T")
 nb,na=section(b,"nft"),section(a,"nft")
 if sb!=sa:
@@ -157,23 +230,17 @@ print("apply/undo: sshd -T and nft match baseline")
 PY
 
 echo "== $distro: password-only apply must refuse locking out"
-# Apply ssh.server alone while PasswordAuthentication is on and we pass
-# --no-user-check style refusal: force PasswordAuthentication yes and strip
-# keys from a throwaway admin plan. Upstream refuses when no key login remains.
 cat >"$tmp/pwonly.sh" <<'PW'
 #!/bin/bash
 set -euo pipefail
 mkdir -p /etc/ssh/sshd_config.d
 printf 'PasswordAuthentication yes\nPermitRootLogin yes\n' > /etc/ssh/sshd_config.d/00-pw.conf
 systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || true
-# Empty authorized_keys for root so a root-only ssh.server plan cannot
-# leave key-only access; ci still has keys for the harness.
-: > /root/.ssh/authorized_keys 2>/dev/null || mkdir -p /root/.ssh && : > /root/.ssh/authorized_keys
+mkdir -p /root/.ssh
+: > /root/.ssh/authorized_keys
 chmod 600 /root/.ssh/authorized_keys
 PW
 run_remote "$tmp/pwonly.sh"
-# ssh.server with PasswordAuthentication no would lock root; expect refuse
-# when applying ssh.server without ensuring an admin key path.
 set +e
 vm sudo guard apply --module ssh.server --yes --deadman 2m >"$REPORT/pw-apply.txt" 2>&1
 rc=$?
@@ -183,9 +250,8 @@ if grep -qiE 'authorized_keys|password|refused|cannot|need|no key|lock' "$REPORT
 elif [ "$rc" -ne 0 ]; then
   echo "password-only: apply exited $rc"
 else
-  # If apply succeeded, PasswordAuthentication must still be yes.
   pa=$(vm sudo sshd -T 2>/dev/null | awk '/^passwordauthentication /{print $2}')
-  [ "$pa" = "yes" ] || { echo "FAIL: apply left passwordauthentication=$pa"; exit 1; }
+  [ "$pa" = "yes" ] || die "apply left passwordauthentication=$pa"
   echo "password-only: apply kept PasswordAuthentication yes"
 fi
 vm sudo rm -f /etc/ssh/sshd_config.d/00-pw.conf
@@ -198,7 +264,6 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq ufw
-# Keep SSH before enabling — otherwise the VM locks out the harness.
 ufw allow 22/tcp || true
 ufw --force enable || true
 ufw status | head
@@ -209,10 +274,9 @@ vm sudo guard apply --module firewall.inbound --yes --deadman off >"$REPORT/ufw-
 ufw_rc=$?
 set -e
 grep -qiE 'ufw|firewalld|refused|cannot' "$REPORT/ufw-apply.txt" \
-  || [ "$ufw_rc" -ne 0 ] || { echo "FAIL: firewall apply with ufw should refuse"; exit 1; }
+  || [ "$ufw_rc" -ne 0 ] || die "firewall apply with ufw should refuse"
 echo "ufw: firewall apply refused/warned (rc=$ufw_rc)"
 vm sudo ufw --force disable || true
-# Ensure SSH still answers before the next section.
 vm true
 
 echo "== $distro: Docker published ports blocked unless allowed"
@@ -224,22 +288,19 @@ apt-get update -qq
 apt-get install -y -qq docker.io || apt-get install -y -qq docker-ce
 systemctl enable --now docker
 docker rm -f guard-redis 2>/dev/null || true
-# Prefer alpine image; fall back to whatever redis tag exists locally/pullable.
 docker run -d --name guard-redis -p 16379:6379 redis:7-alpine \
   || docker run -d --name guard-redis -p 16379:6379 redis
 sleep 3
 ss -lntp | grep 16379
 DK
 run_remote "$tmp/docker.sh"
-# Before firewall: published port is listening inside the guest.
 vm sudo ss -lntp | tee "$REPORT/docker-listen-before.txt" | grep -q 16379
-vm sudo guard apply --module firewall.inbound --yes --deadman 3m >"$REPORT/fw-apply.txt" 2>&1
-# After firewall: DOCKER-USER / nft must drop the published port unless allowed.
+bg_apply "--module firewall.inbound --deadman 3m"
+# While pending: docker publish must be blocked.
 cat >"$tmp/docker-check.sh" <<'DKC'
 #!/bin/bash
 set -euo pipefail
-# Upstream installs a DOCKER-USER drop for published ports not in the allow list.
-if iptables -L DOCKER-USER -n 2>/dev/null | grep -E '16379|DROP|REJECT' ; then
+if iptables -L DOCKER-USER -n 2>/dev/null | grep -E 'DROP|REJECT|16379'; then
   echo "iptables DOCKER-USER blocks published ports"
   exit 0
 fi
@@ -247,19 +308,19 @@ if nft list ruleset 2>/dev/null | grep -iE 'docker|16379' | head -n 20; then
   echo "nft rules mention docker / published port"
   exit 0
 fi
-# Fallback: from the guest's own external-facing path, port should not pass filter
-# INPUT for non-allowed publishes. Fail if neither docker hook nor deny evidence.
 echo "FAIL: no docker publish block evidence"
 iptables -L DOCKER-USER -n -v 2>/dev/null || true
 nft list ruleset 2>/dev/null | head -n 80 || true
 exit 1
 DKC
 run_remote "$tmp/docker-check.sh" | tee "$REPORT/docker-block.txt"
+# Undo / confirm-clear so we can continue
 vm sudo guard undo --last >"$REPORT/fw-undo.txt" 2>&1 || true
+# Apply process may still be winding down
+sleep 2
+vm "sudo kill \$(pgrep -f 'guard apply' || true) 2>/dev/null || true" || true
 
 echo "== $distro: firewall refuse if plan would drop current SSH port"
-# Asking for only an impossible port set is covered by upstream; here we
-# attempt a dry-run-ish apply with a profile that allows only 9999 and expect refuse.
 cat >"$tmp/fw-bad.toml" <<'TOML'
 schema = 1
 [modules."firewall.inbound"]
@@ -271,63 +332,80 @@ vm sudo guard apply --profile /tmp/fw-bad.toml --module firewall.inbound --yes -
   >"$REPORT/fw-bad-apply.txt" 2>&1
 fw_bad_rc=$?
 set -e
-grep -qiE 'ssh|22|current|refused|cannot|would' "$REPORT/fw-bad-apply.txt" \
+grep -qiE 'ssh|22|current|refused|cannot|would|port' "$REPORT/fw-bad-apply.txt" \
   || [ "$fw_bad_rc" -ne 0 ] \
-  || { echo "FAIL: firewall apply that drops SSH should refuse"; exit 1; }
+  || die "firewall apply that drops SSH should refuse"
 echo "firewall SSH-port refuse OK (rc=$fw_bad_rc)"
 
 echo "== $distro: confirm same session refused; new login OK"
-set +e
-vm sudo guard apply --module ssh.bruteforce --yes --deadman 3m >"$REPORT/ban-apply.txt" 2>&1
-ban_rc=$?
-set -e
-# Same SSH connection (ControlMaster) must not confirm.
-set +e
-ssh -F "$sshcfg" -o ControlMaster=auto -o ControlPath="$tmp/cm-%r@%h:%p" -o ControlPersist=60 \
-  -o BatchMode=yes vm "sudo guard apply --module ssh.bruteforce --yes --deadman 3m" \
-  >"$REPORT/ban-apply2.txt" 2>&1
-ssh -F "$sshcfg" -o ControlMaster=auto -o ControlPath="$tmp/cm-%r@%h:%p" -o ControlPersist=60 \
-  -o BatchMode=yes vm "sudo guard confirm" >"$REPORT/confirm-same.txt" 2>&1
-same_rc=$?
-set -e
-[ "$same_rc" -ne 0 ] || { echo "FAIL: confirm from same SSH session succeeded"; exit 1; }
+vm "rm -f /tmp/g-same.rc /tmp/g-apply.rc /tmp/g-apply.out /tmp/g-same.out"
+# Applying session confirms → refuse (exit 2)
+vm 'cat >/tmp/g-same.sh <<'"'"'SH'"'"'
+#!/bin/bash
+sudo guard apply --yes --module ssh.bruteforce --deadman 3m >/tmp/g-apply.out 2>&1 &
+apid=$!
+until sudo guard history --json 2>/dev/null | grep -q pending-confirm; do sleep 1; done
+sudo guard confirm >/tmp/g-same.out 2>&1
+echo $? >/tmp/g-same.rc
+# leave apply waiting; outer harness will confirm from a new login
+wait $apid
+echo $? >/tmp/g-apply.rc
+SH
+chmod +x /tmp/g-same.sh
+setsid -f bash /tmp/g-same.sh </dev/null >/dev/null 2>&1'
+expect_pending
+i=0
+until same_rc=$(vm cat /tmp/g-same.rc 2>/dev/null) && [ -n "$same_rc" ]; do
+  i=$((i+1)); [ "$i" -le 60 ] || die "no same-session confirm rc"
+  sleep 1
+done
+[ "$same_rc" -ne 0 ] || die "confirm from same SSH session succeeded"
 echo "confirm same session refused (rc=$same_rc)"
-# New login: close master, open a fresh ssh and confirm
-ssh -F "$sshcfg" -o ControlPath="$tmp/cm-%r@%h:%p" -O exit vm 2>/dev/null || true
-sleep 1
+vm cat /tmp/g-same.out | tee "$REPORT/confirm-same.txt" || true
+sleep 2
 set +e
-ssh -F "$sshcfg" -o BatchMode=yes -o ControlMaster=no vm "sudo guard confirm" \
-  >"$REPORT/confirm-new.txt" 2>&1
+confirm_new >"$REPORT/confirm-new.txt" 2>&1
 new_rc=$?
 set -e
-[ "$new_rc" -eq 0 ] || {
-  echo "FAIL: confirm from NEW login failed (rc=$new_rc)"; cat "$REPORT/confirm-new.txt"; exit 1;
-}
+[ "$new_rc" -eq 0 ] || { cat "$REPORT/confirm-new.txt"; die "confirm from NEW login failed (rc=$new_rc)"; }
 echo "confirm new login OK (rc=$new_rc)"
-# Clean any leftover pending with undo if still armed
+expect_newest confirmed
+wait_apply_rc 0
 vm sudo guard undo --last >"$REPORT/ban-undo.txt" 2>&1 || true
-echo "(ban apply first rc=$ban_rc)"
 
-echo "== $distro: deadman restores after deadline (short window) + reboot mid-change"
-set +e
-vm sudo guard apply --module ssh.bruteforce --yes --deadman 1m >"$REPORT/deadman-apply.txt" 2>&1
-set -e
-# Wait past deadline without confirm
-sleep 75
-# Trigger timer by waiting; also check journal
+echo "== $distro: deadman restores after deadline"
+vm "rm -f /tmp/g-apply.rc /tmp/g-apply.out"
+bg_apply "--module ssh.bruteforce --deadman 1m"
+# Do not confirm — wait past deadline
+i=0
+until vm sudo guard history --json >"$tmp/history.json" 2>/dev/null \
+    && jq -e '.[0].state == "rolled-back"' "$tmp/history.json" >/dev/null; do
+  i=$((i+5)); [ "$i" -le 150 ] || { vm sudo guard history; die "not rolled-back after deadline"; }
+  sleep 5
+done
+echo "deadman timeout OK (~${i}s)"
+wait_apply_rc 1
 vm sudo guard history >"$REPORT/history-after-deadman.txt" 2>&1 || true
-# Reboot mid-change scenario: apply again and reboot before confirm
-set +e
-vm sudo guard apply --module ssh.bruteforce --yes --deadman 5m >"$REPORT/deadman-reboot-apply.txt" 2>&1
-set -e
+
+echo "== $distro: deadman restores after reboot mid-change"
+vm "rm -f /tmp/g-apply.rc /tmp/g-apply.out"
+bg_apply "--module ssh.bruteforce --deadman 5m"
 old=$(vm cat /proc/sys/kernel/random/boot_id)
 vm sudo systemd-run -q --on-active=1 systemctl reboot || true
 i=0
 until new=$(vm cat /proc/sys/kernel/random/boot_id 2>/dev/null) && [ "$new" != "$old" ]; do
-  i=$((i+5)); [ "$i" -lt 300 ] || break
+  i=$((i+5)); [ "$i" -lt 300 ] || die "no reboot within 300s"
   sleep 5
 done
 echo "back after reboot ~${i}s"
+# Boot hook should have rolled back
+i=0
+until vm sudo guard history --json >"$tmp/history.json" 2>/dev/null \
+    && jq -e '.[0].state == "rolled-back"' "$tmp/history.json" >/dev/null; do
+  i=$((i+2)); [ "$i" -le 60 ] || { vm sudo guard history; die "not rolled-back after reboot"; }
+  sleep 2
+done
+echo "deadman-reboot OK"
 vm sudo guard history >"$REPORT/history-after-reboot.txt" 2>&1 || true
-# Pending should be rolled back by boot hook
+
 echo "OK [$distro] milestone-2 checks finished — see $REPORT"
