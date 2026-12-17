@@ -725,12 +725,79 @@ case_module_deadman_refuse() {
   echo "module deadman refuse ok rc=$rc"
 }
 
+case_ui() {
+  # Milestone 3a: `guard ui` over loopback, every screen, one fix, one undo.
+  cat >"$tmp/ui-test.sh" <<'UI'
+#!/bin/bash
+set -u
+fail() { echo "UIFAIL: $*"; exit 1; }
+code_of() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+pkill -f 'guard ui' 2>/dev/null || true
+rm -f /run/guard-ui.sock
+setsid nohup guard ui --port 7420 >/tmp/ui.out 2>&1 </dev/null &
+for i in $(seq 1 30); do grep -q 'enter?code=' /tmp/ui.out && break; sleep 1; done
+CODE=$(sed -n 's/.*enter?code=\([0-9a-f]*\).*/\1/p' /tmp/ui.out | head -1)
+[ -n "$CODE" ] || { cat /tmp/ui.out; fail "no code printed"; }
+B=http://127.0.0.1:7420
+J=/tmp/ui-jar
+rm -f $J
+ps -eo user:20,args | grep 'guard ui-web' | grep -v grep | grep -q '^nobody' || fail "web process is not nobody"
+[ "$(code_of -H 'Host: evil.example' $B/)" = 421 ] || fail "bad Host not refused"
+[ "$(code_of $B/fixes)" = 401 ] || fail "page open without a session"
+[ "$(code_of -c $J "$B/enter?code=$CODE")" = 303 ] || fail "login failed"
+[ "$(code_of "$B/enter?code=$CODE")" = 401 ] || fail "code reusable"
+for p in / /fixes /monitor /history /settings /emergency; do
+  [ "$(code_of -b $J $B$p)" = 200 ] || fail "page $p not 200 (before check)"
+done
+page=$(curl -s -b $J $B/)
+echo "$page" | grep -q 'Run the first check' || fail "first-run screen missing"
+CSRF=$(echo "$page" | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+[ -n "$CSRF" ] || fail "no csrf"
+[ "$(code_of -b $J -d "csrf=$CSRF" $B/check)" = 403 ] || fail "POST without Origin accepted"
+[ "$(code_of -b $J -H "Origin: $B" -d "csrf=bad" $B/check)" = 403 ] || fail "POST with bad csrf accepted"
+[ "$(code_of -b $J -H "Origin: $B" -d "csrf=$CSRF" $B/confirm)" = 404 ] || fail "UI offers confirm"
+[ "$(code_of -b $J -H "Origin: $B" -d "csrf=$CSRF" $B/check)" = 303 ] || fail "check did not finish"
+for p in / /fixes /monitor /history /settings /emergency; do
+  curl -s -b $J $B$p -o /tmp/ui-page$(echo $p | tr / _).html
+  grep -q 'Guard' /tmp/ui-page$(echo $p | tr / _).html || fail "page $p empty"
+done
+grep -q 'to fix' /tmp/ui-page_.html || fail "overview has no 'to fix'"
+grep -q '<h2>Must' /tmp/ui-page_fixes.html || fail "fixes has no Must group"
+sys_before=$(find /etc/sysctl.d -type f 2>/dev/null | sort | xargs -r sha256sum | sha256sum)
+plan=$(curl -s -b $J -H "Origin: $B" -d "csrf=$CSRF&module=kernel.sysctl" $B/fix/plan)
+echo "$plan" | grep -q 'Apply these changes' || { echo "$plan" | head -30; fail "no plan page"; }
+HASH=$(echo "$plan" | sed -n 's/.*name="hash" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+[ -n "$HASH" ] || fail "no plan hash"
+[ "$(curl -s -b $J -H "Origin: $B" -d "csrf=$CSRF&module=kernel.sysctl&hash=0000" $B/fix/apply | grep -c 'plan changed')" -ge 1 ] || fail "stale plan accepted"
+res=$(curl -s -b $J -H "Origin: $B" -d "csrf=$CSRF&module=kernel.sysctl&hash=$HASH" $B/fix/apply)
+echo "$res" > /tmp/ui-apply.html
+echo "$res" | grep -q '<h1>Done</h1>' || { echo "$res" | sed 's/<[^>]*>/ /g' | head -40; fail "apply not done"; }
+sys_mid=$(find /etc/sysctl.d -type f 2>/dev/null | sort | xargs -r sha256sum | sha256sum)
+[ "$sys_mid" != "$sys_before" ] || fail "apply changed nothing"
+und=$(curl -s -b $J -H "Origin: $B" -d "csrf=$CSRF" $B/undo)
+echo "$und" | grep -q '<h1>Done</h1>' || { echo "$und" | sed 's/<[^>]*>/ /g' | head -30; fail "undo not done"; }
+sys_after=$(find /etc/sysctl.d -type f 2>/dev/null | sort | xargs -r sha256sum | sha256sum)
+[ "$sys_after" = "$sys_before" ] || fail "undo did not restore sysctl.d"
+curl -s -b $J $B/history | grep -q 'kernel\|txn\|rolled\|applied\|history' || fail "history empty"
+kill $(pgrep -f 'guard ui') 2>/dev/null || true
+echo "UI OK"
+UI
+  run_remote "$tmp/ui-test.sh" | tee "$REPORT/ui.txt"
+  grep -q '^UI OK' "$REPORT/ui.txt" || die "ui case failed"
+  mkdir -p "$REPORT/ui-pages"
+  for f in _ _fixes _monitor _history _settings _emergency; do
+    vm sudo cat /tmp/ui-page$f.html >"$REPORT/ui-pages/page$f.html" 2>/dev/null || true
+  done
+}
+
 run_case() {
   local name=$1 fn=$2
+  if [ -n "${GUARD_ONLY:-}" ] && [ "$GUARD_ONLY" != "$name" ]; then return 0; fi
   revert
   timed_case "$name" "$fn"
 }
 
+run_case ui case_ui
 run_case personal_apply_undo case_personal_apply_undo
 run_case personal_not_confirmed case_personal_not_confirmed
 run_case personal_same_session_confirm case_personal_same_session_confirm
