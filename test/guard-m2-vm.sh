@@ -173,8 +173,14 @@ vm sudo install -m 0755 /tmp/guard /usr/local/bin/guard
 install_local_ssh
 
 echo "== $distro: version forward"
-vm sudo guard version --json | tee "$REPORT/version.json" | head -5
+vm sudo guard version --json >"$REPORT/version.json"
+# Avoid SIGPIPE under set -e from `head` closing the pipe early.
+head -n 5 "$REPORT/version.json" || true
+grep -q '"version"' "$REPORT/version.json" || die "version --json missing version field"
 vm sudo /usr/local/bin/guard rollback --help >/dev/null || true
+# Prove the installed binary answers the dead-man argv the timer uses.
+vm sudo /usr/local/bin/guard version >/dev/null
+vm sudo bash -c '/usr/local/bin/guard rollback --help >/dev/null'
 
 echo "== $distro: apply then undo leaves system as before"
 cat >"$tmp/snap.sh" <<'SNAP'
