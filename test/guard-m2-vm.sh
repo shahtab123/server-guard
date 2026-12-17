@@ -337,22 +337,25 @@ grep -qiE 'ssh|22|current|refused|cannot|would|port' "$REPORT/fw-bad-apply.txt" 
   || die "firewall apply that drops SSH should refuse"
 echo "firewall SSH-port refuse OK (rc=$fw_bad_rc)"
 
+# test.deadman requires a binary built with --features testing (this one is).
+# ssh.bruteforce does NOT arm the dead-man (bans only; session IP exempt).
+
 echo "== $distro: confirm same session refused; new login OK"
 vm "rm -f /tmp/g-same.rc /tmp/g-apply.rc /tmp/g-apply.out /tmp/g-same.out"
-# Applying session confirms → refuse (exit 2)
+# Stay inside one SSH login: apply in background, confirm from that same login.
 vm 'cat >/tmp/g-same.sh <<'"'"'SH'"'"'
 #!/bin/bash
-sudo guard apply --yes --module ssh.bruteforce --deadman 3m >/tmp/g-apply.out 2>&1 &
+sudo guard apply --yes --module test.deadman --deadman 3m >/tmp/g-apply.out 2>&1 &
 apid=$!
 until sudo guard history --json 2>/dev/null | grep -q pending-confirm; do sleep 1; done
 sudo guard confirm >/tmp/g-same.out 2>&1
 echo $? >/tmp/g-same.rc
-# leave apply waiting; outer harness will confirm from a new login
 wait $apid
 echo $? >/tmp/g-apply.rc
 SH
 chmod +x /tmp/g-same.sh
-setsid -f bash /tmp/g-same.sh </dev/null >/dev/null 2>&1'
+# Run via a self-SSH so loginuid/session stay attached for the whole script.
+setsid -f /tmp/g-ssh -o ControlPath=none ci@127.0.0.1 bash /tmp/g-same.sh </dev/null >/dev/null 2>&1'
 expect_pending
 i=0
 until same_rc=$(vm cat /tmp/g-same.rc 2>/dev/null) && [ -n "$same_rc" ]; do
@@ -375,8 +378,7 @@ vm sudo guard undo --last >"$REPORT/ban-undo.txt" 2>&1 || true
 
 echo "== $distro: deadman restores after deadline"
 vm "rm -f /tmp/g-apply.rc /tmp/g-apply.out"
-bg_apply "--module ssh.bruteforce --deadman 1m"
-# Do not confirm — wait past deadline
+bg_apply "--module test.deadman --deadman 1m"
 i=0
 until vm sudo guard history --json >"$tmp/history.json" 2>/dev/null \
     && jq -e '.[0].state == "rolled-back"' "$tmp/history.json" >/dev/null; do
@@ -389,7 +391,7 @@ vm sudo guard history >"$REPORT/history-after-deadman.txt" 2>&1 || true
 
 echo "== $distro: deadman restores after reboot mid-change"
 vm "rm -f /tmp/g-apply.rc /tmp/g-apply.out"
-bg_apply "--module ssh.bruteforce --deadman 5m"
+bg_apply "--module test.deadman --deadman 5m"
 old=$(vm cat /proc/sys/kernel/random/boot_id)
 vm sudo systemd-run -q --on-active=1 systemctl reboot || true
 i=0
@@ -398,7 +400,6 @@ until new=$(vm cat /proc/sys/kernel/random/boot_id 2>/dev/null) && [ "$new" != "
   sleep 5
 done
 echo "back after reboot ~${i}s"
-# Boot hook should have rolled back
 i=0
 until vm sudo guard history --json >"$tmp/history.json" 2>/dev/null \
     && jq -e '.[0].state == "rolled-back"' "$tmp/history.json" >/dev/null; do
