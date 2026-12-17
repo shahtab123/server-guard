@@ -9,7 +9,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::helper::{Backend, plan_hash};
 use super::http::{Request, Response, read_request, write_response};
-use super::pages;
+use super::pages::{self, Shell};
+use super::sysinfo;
 use crate::check::CheckReport;
 
 const APP_CSS: &str = include_str!("app.css");
@@ -126,12 +127,13 @@ impl App {
     /// Handles one request. Pure of sockets so tests can call it.
     #[must_use]
     pub fn handle(&self, req: &Request) -> Response {
+        let plain = Shell::default();
         if !self.host_ok(req) {
-            return Response::html(421, pages::message("Wrong address", "", "Open Guard at 127.0.0.1 through your SSH tunnel."));
+            return Response::html(421, pages::message("Wrong address", "", "Open Guard at 127.0.0.1 through your SSH tunnel.", &plain));
         }
         let post = req.method == "POST";
         if post && !self.origin_ok(req) {
-            return Response::html(403, pages::message("Blocked", "", "This request did not come from Guard's own pages."));
+            return Response::html(403, pages::message("Blocked", "", "This request did not come from Guard's own pages.", &plain));
         }
         match (req.method.as_str(), req.path.as_str()) {
             ("GET", "/app.css") => return Response::asset("text/css; charset=utf-8", APP_CSS),
@@ -145,53 +147,80 @@ impl App {
         if post {
             let sent = req.form_value("csrf").unwrap_or_default();
             if !same(&sent, &csrf) {
-                return Response::html(403, pages::message("Blocked", "", "The form was out of date. Go back and try again."));
+                return Response::html(403, pages::message("Blocked", "", "The form was out of date. Go back and try again.", &plain));
             }
         }
+        let report = self.report.lock().ok().and_then(|g| g.clone());
+        let shell = Shell {
+            fixes: report.as_ref().map(|r| r.things_to_fix),
+            pending: self.pending_deadline(),
+        };
         match (req.method.as_str(), req.path.as_str()) {
             ("GET", "/") => {
-                let r = self.report.lock().ok().and_then(|g| g.clone());
-                Response::html(200, pages::overview(r.as_ref(), &csrf, self.pending_deadline()))
+                let activity = if shell.pending.is_some() { Vec::new() } else { self.activity() };
+                let sys = sysinfo::read();
+                Response::html(200, pages::overview(report.as_ref(), &sys, &activity, &csrf, &shell))
             }
-            ("GET", "/fixes") => {
-                let r = self.report.lock().ok().and_then(|g| g.clone());
-                Response::html(200, pages::fixes(r.as_ref(), &csrf))
+            ("GET", "/fixes") => Response::html(200, pages::fixes(report.as_ref(), &csrf, &shell)),
+            ("GET", "/monitor") => Response::html(200, pages::monitor(report.as_ref(), &shell)),
+            ("GET", "/addons") => Response::html(200, pages::coming_later("Add-ons", "/addons", "Every protection tool Guard manages will be listed here with its state, memory use, settings, restart and remove.", &shell)),
+            ("GET", "/traps") => Response::html(200, pages::coming_later("Traps", "/traps", "Decoy files and keys, and what touched them, will show here.", &shell)),
+            ("GET", "/updates") => Response::html(200, pages::coming_later("Updates", "/updates", "New Guard versions, security fixes first, with a way to go back, will show here.", &shell)),
+            ("GET", "/history") => {
+                if shell.pending.is_some() {
+                    return Response::html(200, pages::message("History", "/history", "A change is waiting for your confirm, so the history is locked for a moment. Confirm or wait for the timer, then open this page again.", &shell));
+                }
+                match self.backend.call("history", &[]) {
+                    Ok(a) => Response::html(200, pages::history(&a.body, &shell)),
+                    Err(e) => Response::html(200, pages::message("History", "/history", &e, &shell)),
+                }
             }
-            ("GET", "/monitor") => {
-                let r = self.report.lock().ok().and_then(|g| g.clone());
-                Response::html(200, pages::monitor(r.as_ref()))
-            }
-            ("GET", "/history") => match self.backend.call("history", &[]) {
-                Ok(a) => Response::html(200, pages::history(&a.body)),
-                Err(e) => Response::html(200, pages::message("History", "/history", &e)),
-            },
-            ("GET", "/settings") => Response::html(200, pages::settings(env!("CARGO_PKG_VERSION"), self.port)),
-            ("GET", "/emergency") => Response::html(200, pages::emergency(&csrf, self.pending_deadline())),
-            ("POST", "/check") => self.run_check(),
-            ("POST", "/fix/plan") => self.fix_plan(req, &csrf),
-            ("POST", "/fix/apply") => self.fix_apply(req),
+            ("GET", "/settings") => Response::html(200, pages::settings(env!("CARGO_PKG_VERSION"), self.port, &shell)),
+            ("GET", "/emergency") => Response::html(200, pages::emergency(&csrf, &shell)),
+            ("POST", "/check") => self.run_check(&shell),
+            ("POST", "/fix/plan") => self.fix_plan(req, &csrf, &shell),
+            ("POST", "/fix/apply") => self.fix_apply(req, &shell),
             ("POST", "/undo") => match self.backend.call("undo", &[]) {
                 Ok(a) => {
+                    let mut after = shell;
                     if a.exit == 0 {
                         if let Ok(mut p) = self.pending.lock() {
                             *p = None;
                         }
+                        after.pending = None;
                     }
-                    Response::html(200, pages::apply_result("undo", a.exit, &a.body, None))
+                    Response::html(200, pages::apply_result("undo", a.exit, &a.body, &after))
                 }
-                Err(e) => Response::html(200, pages::message("Undo", "/emergency", &e)),
+                Err(e) => Response::html(200, pages::message("Undo", "/emergency", &e, &shell)),
             },
-            ("GET" | "POST", _) => Response::html(404, pages::message("Not found", "", "There is nothing at this address.")),
-            _ => Response::html(405, pages::message("Not allowed", "", "")),
+            ("GET" | "POST", _) => Response::html(404, pages::message("Not found", "", "There is nothing at this address.", &shell)),
+            _ => Response::html(405, pages::message("Not allowed", "", "", &shell)),
         }
     }
 
+    /// The deadline of a change waiting for confirm. While one waits, the engine
+    /// holds its lock, so a probe that does not finish means "still waiting".
     fn pending_deadline(&self) -> Option<u64> {
         let d = (*self.pending.lock().ok()?)?;
-        (d > now()).then_some(d)
+        let still = d > now() && self.backend.call("probe", &[]).is_err();
+        if !still {
+            if let Ok(mut p) = self.pending.lock() {
+                *p = None;
+            }
+            return None;
+        }
+        Some(d)
     }
 
-    fn run_check(&self) -> Response {
+    /// Last few lines of the history, for the Overview.
+    fn activity(&self) -> Vec<String> {
+        match self.backend.call("history", &[]) {
+            Ok(a) => a.body.lines().map(str::trim).filter(|l| !l.is_empty()).take(5).map(str::to_owned).collect(),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    fn run_check(&self, shell: &Shell) -> Response {
         match self.backend.call("check", &[]) {
             Ok(a) => match serde_json::from_str::<CheckReport>(&a.body) {
                 Ok(r) => {
@@ -200,32 +229,36 @@ impl App {
                     }
                     Response::redirect("/")
                 }
-                Err(_) => Response::html(200, pages::message("Check failed", "/", "The check did not produce a readable result.")),
+                Err(_) => Response::html(200, pages::message("Check failed", "/", "The check did not produce a readable result.", shell)),
             },
-            Err(e) => Response::html(200, pages::message("Check failed", "/", &e)),
+            Err(e) => Response::html(200, pages::message("Check failed", "/", &e, shell)),
         }
     }
 
-    fn fix_plan(&self, req: &Request, csrf: &str) -> Response {
+    fn fix_plan(&self, req: &Request, csrf: &str, shell: &Shell) -> Response {
         let module = req.form_value("module").unwrap_or_default();
         match self.backend.call("plan", &[&module]) {
-            Ok(a) => Response::html(200, pages::plan_review(&module, &a.body, &plan_hash(&a.body), csrf)),
-            Err(e) => Response::html(200, pages::message("Cannot show the plan", "/fixes", &e)),
+            Ok(a) => Response::html(200, pages::plan_review(&module, &a.body, &plan_hash(&a.body), csrf, shell)),
+            Err(e) => Response::html(200, pages::message("Cannot show the plan", "/fixes", &e, shell)),
         }
     }
 
-    fn fix_apply(&self, req: &Request) -> Response {
+    fn fix_apply(&self, req: &Request, shell: &Shell) -> Response {
         let module = req.form_value("module").unwrap_or_default();
         let hash = req.form_value("hash").unwrap_or_default();
         match self.backend.call("apply", &[&module, &hash]) {
             Ok(a) => {
-                let deadline = (a.exit == 4).then(|| now() + 300);
-                if let (Some(d), Ok(mut p)) = (deadline, self.pending.lock()) {
-                    *p = Some(d);
+                let mut after = *shell;
+                if a.exit == 4 {
+                    let d = now() + 300;
+                    if let Ok(mut p) = self.pending.lock() {
+                        *p = Some(d);
+                    }
+                    after.pending = Some(d);
                 }
-                Response::html(200, pages::apply_result(&module, a.exit, &a.body, deadline))
+                Response::html(200, pages::apply_result(&module, a.exit, &a.body, &after))
             }
-            Err(e) => Response::html(200, pages::message("Not applied", "/fixes", &e)),
+            Err(e) => Response::html(200, pages::message("Not applied", "/fixes", &e, shell)),
         }
     }
 }
@@ -257,7 +290,7 @@ fn serve_one(app: &App, mut stream: TcpStream) {
     let _ = stream.set_nodelay(true);
     let resp = match read_request(&mut stream) {
         Ok(req) => app.handle(&req),
-        Err(code) => Response::html(code, pages::message("Bad request", "", "That request could not be read.")),
+        Err(code) => Response::html(code, pages::message("Bad request", "", "That request could not be read.", &Shell::default())),
     };
     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let _ = write_response(&mut stream, &resp);
