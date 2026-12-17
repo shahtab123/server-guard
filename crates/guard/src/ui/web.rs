@@ -170,7 +170,24 @@ impl App {
             ("GET", "/fixes") => Response::html(200, pages::fixes(report.as_ref(), &csrf, &shell)),
             ("GET", "/monitor") => {
                 let blocks = self.blocks();
-                Response::html(200, pages::monitor(report.as_ref(), blocks.as_deref(), &csrf, &shell))
+                let web = self.backend.call("webshell_list", &[]).ok().and_then(|a| serde_json::from_str::<crate::webshell::Overview>(&a.body).ok());
+                Response::html(200, pages::monitor(report.as_ref(), blocks.as_deref(), web.as_ref(), &csrf, &shell))
+            }
+            ("POST", "/webshell/quarantine") => {
+                let path = req.form_value("path").unwrap_or_default();
+                match self.backend.call("webshell_quarantine", &[&path]) {
+                    Ok(a) if a.exit == 0 => Response::redirect("/monitor"),
+                    Ok(a) => Response::html(200, pages::message("Not quarantined", "/monitor", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not quarantined", "/monitor", &e, &shell)),
+                }
+            }
+            ("POST", "/webshell/restore") => {
+                let name = req.form_value("name").unwrap_or_default();
+                match self.backend.call("webshell_restore", &[&name]) {
+                    Ok(a) if a.exit == 0 => Response::redirect("/monitor"),
+                    Ok(a) => Response::html(200, pages::message("Not restored", "/monitor", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not restored", "/monitor", &e, &shell)),
+                }
             }
             ("GET", "/addons") => {
                 let views: Vec<(&str, View)> = crate::addons::IDS.iter().filter_map(|id| self.addon_view(id).map(|v| (*id, v))).collect();

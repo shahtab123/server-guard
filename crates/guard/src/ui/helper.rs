@@ -210,6 +210,9 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         ("addon_status", [id]) if crate::addons::IDS.contains(id) => run_guard(exe, &["addon", "status", id]),
         ("addon_data", [id]) if crate::addons::IDS.contains(id) => run_timed(exe, &["addon", "data", id], 25, false),
         ("addon_unblock", [id, ip]) if *id == "crowdsec" && ip.parse::<std::net::IpAddr>().is_ok() => run_timed(exe, &["addon", "unblock", id, ip], 25, false),
+        ("webshell_list", []) => run_timed(exe, &["webshell", "list"], 25, false),
+        ("webshell_quarantine", [path]) if path.starts_with('/') => run_timed(exe, &["webshell", "quarantine", path], 25, false),
+        ("webshell_restore", [name]) if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_') => run_timed(exe, &["webshell", "restore", name], 25, false),
         ("alert_test", []) => run_timed(exe, &["alerts", "--test"], 30, false),
         ("watch_status", []) => Ok(Answer {
             exit: 0,
