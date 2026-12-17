@@ -125,6 +125,17 @@ enum Commands {
     },
     /// List transactions.
     History,
+    /// Open the Guard web page (127.0.0.1 only, through an SSH tunnel). Needs sudo.
+    Ui {
+        #[arg(long, default_value_t = 7420)]
+        port: u16,
+    },
+    /// Internal: the unprivileged web process started by `guard ui`.
+    #[command(hide = true)]
+    UiWeb {
+        #[arg(long, default_value_t = 7420)]
+        port: u16,
+    },
     /// Whole plan from guard.toml / Personal; changes nothing.
     Setup {
         #[arg(long)]
@@ -327,6 +338,8 @@ fn run() -> anyhow::Result<u8> {
             guard::apply_cmd::undo(last, txn.as_deref(), cli.json)
         }
         Commands::History => guard::apply_cmd::history(cli.json),
+        Commands::Ui { port } => guard::ui::run_ui(port),
+        Commands::UiWeb { port } => guard::ui::run_web(port),
         Commands::Setup { plan, config } => {
             if !plan {
                 anyhow::bail!("setup requires --plan (milestone 2); it changes nothing");

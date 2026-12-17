@@ -1,0 +1,401 @@
+//! The unprivileged web process: routing, sessions and the safety checks
+//! from PLAN 12b (Host, Origin, CSRF, one-time code, escaped output).
+
+use std::io::Read;
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use super::helper::{Backend, plan_hash};
+use super::http::{Request, Response, read_request, write_response};
+use super::pages;
+use crate::check::CheckReport;
+
+const APP_CSS: &str = include_str!("app.css");
+const APP_JS: &str = include_str!("app.js");
+const SESSION_SECS: u64 = 3600;
+const MAX_CODE_TRIES: u32 = 5;
+const MAX_CONNECTIONS: usize = 16;
+
+struct Session {
+    id: String,
+    csrf: String,
+    started: u64,
+}
+
+/// All state of one UI run.
+pub struct App {
+    backend: Box<dyn Backend>,
+    port: u16,
+    code: Mutex<Option<String>>,
+    tries: AtomicU32,
+    session: Mutex<Option<Session>>,
+    report: Mutex<Option<CheckReport>>,
+    pending: Mutex<Option<u64>>,
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// `n` random bytes as hex, from the kernel.
+#[must_use]
+pub fn random_hex(n: usize) -> String {
+    let mut buf = vec![0_u8; n];
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        let _ = f.read_exact(&mut buf);
+    }
+    buf.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn same(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0_u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+impl App {
+    #[must_use]
+    pub fn new(backend: Box<dyn Backend>, port: u16, code: String) -> Self {
+        Self {
+            backend,
+            port,
+            code: Mutex::new(Some(code)),
+            tries: AtomicU32::new(0),
+            session: Mutex::new(None),
+            report: Mutex::new(None),
+            pending: Mutex::new(None),
+        }
+    }
+
+    /// True after too many wrong codes: the process should stop.
+    #[must_use]
+    pub fn locked_out(&self) -> bool {
+        self.tries.load(Ordering::SeqCst) >= MAX_CODE_TRIES
+    }
+
+    fn host_ok(&self, req: &Request) -> bool {
+        let want_a = format!("127.0.0.1:{}", self.port);
+        let want_b = format!("localhost:{}", self.port);
+        matches!(req.header("host"), Some(h) if h == want_a || h == want_b)
+    }
+
+    fn origin_ok(&self, req: &Request) -> bool {
+        let Some(host) = req.header("host") else { return false };
+        if let Some(site) = req.header("sec-fetch-site") {
+            if site != "same-origin" {
+                return false;
+            }
+        }
+        matches!(req.header("origin"), Some(o) if o == format!("http://{host}"))
+    }
+
+    fn csrf(&self, req: &Request) -> Option<String> {
+        let guard = self.session.lock().ok()?;
+        let s = guard.as_ref()?;
+        let sid = req.cookie("guard_sid")?;
+        (same(&sid, &s.id) && now().saturating_sub(s.started) < SESSION_SECS).then(|| s.csrf.clone())
+    }
+
+    fn enter(&self, req: &Request) -> Response {
+        let given = req.query_value("code").unwrap_or_default();
+        let ok = {
+            let mut code = self.code.lock().unwrap_or_else(|e| e.into_inner());
+            match code.as_deref() {
+                Some(c) if !given.is_empty() && same(c, &given) => {
+                    *code = None; // one-time
+                    true
+                }
+                _ => false,
+            }
+        };
+        if !ok {
+            self.tries.fetch_add(1, Ordering::SeqCst);
+            return Response::html(401, pages::signed_out());
+        }
+        let id = random_hex(24);
+        let csrf = random_hex(24);
+        if let Ok(mut s) = self.session.lock() {
+            *s = Some(Session { id: id.clone(), csrf, started: now() });
+        }
+        Response::redirect("/").with(
+            "Set-Cookie",
+            &format!("guard_sid={id}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSION_SECS}"),
+        )
+    }
+
+    /// Handles one request. Pure of sockets so tests can call it.
+    #[must_use]
+    pub fn handle(&self, req: &Request) -> Response {
+        if !self.host_ok(req) {
+            return Response::html(421, pages::message("Wrong address", "", "Open Guard at 127.0.0.1 through your SSH tunnel."));
+        }
+        let post = req.method == "POST";
+        if post && !self.origin_ok(req) {
+            return Response::html(403, pages::message("Blocked", "", "This request did not come from Guard's own pages."));
+        }
+        match (req.method.as_str(), req.path.as_str()) {
+            ("GET", "/app.css") => return Response::asset("text/css; charset=utf-8", APP_CSS),
+            ("GET", "/app.js") => return Response::asset("text/javascript; charset=utf-8", APP_JS),
+            ("GET", "/enter") => return self.enter(req),
+            _ => {}
+        }
+        let Some(csrf) = self.csrf(req) else {
+            return Response::html(401, pages::signed_out());
+        };
+        if post {
+            let sent = req.form_value("csrf").unwrap_or_default();
+            if !same(&sent, &csrf) {
+                return Response::html(403, pages::message("Blocked", "", "The form was out of date. Go back and try again."));
+            }
+        }
+        match (req.method.as_str(), req.path.as_str()) {
+            ("GET", "/") => {
+                let r = self.report.lock().ok().and_then(|g| g.clone());
+                Response::html(200, pages::overview(r.as_ref(), &csrf, self.pending_deadline()))
+            }
+            ("GET", "/fixes") => {
+                let r = self.report.lock().ok().and_then(|g| g.clone());
+                Response::html(200, pages::fixes(r.as_ref(), &csrf))
+            }
+            ("GET", "/monitor") => {
+                let r = self.report.lock().ok().and_then(|g| g.clone());
+                Response::html(200, pages::monitor(r.as_ref()))
+            }
+            ("GET", "/history") => match self.backend.call("history", &[]) {
+                Ok(a) => Response::html(200, pages::history(&a.body)),
+                Err(e) => Response::html(200, pages::message("History", "/history", &e)),
+            },
+            ("GET", "/settings") => Response::html(200, pages::settings(env!("CARGO_PKG_VERSION"), self.port)),
+            ("GET", "/emergency") => Response::html(200, pages::emergency(&csrf, self.pending_deadline())),
+            ("POST", "/check") => self.run_check(),
+            ("POST", "/fix/plan") => self.fix_plan(req, &csrf),
+            ("POST", "/fix/apply") => self.fix_apply(req),
+            ("POST", "/undo") => match self.backend.call("undo", &[]) {
+                Ok(a) => {
+                    if a.exit == 0 {
+                        if let Ok(mut p) = self.pending.lock() {
+                            *p = None;
+                        }
+                    }
+                    Response::html(200, pages::apply_result("undo", a.exit, &a.body, None))
+                }
+                Err(e) => Response::html(200, pages::message("Undo", "/emergency", &e)),
+            },
+            ("GET" | "POST", _) => Response::html(404, pages::message("Not found", "", "There is nothing at this address.")),
+            _ => Response::html(405, pages::message("Not allowed", "", "")),
+        }
+    }
+
+    fn pending_deadline(&self) -> Option<u64> {
+        let d = (*self.pending.lock().ok()?)?;
+        (d > now()).then_some(d)
+    }
+
+    fn run_check(&self) -> Response {
+        match self.backend.call("check", &[]) {
+            Ok(a) => match serde_json::from_str::<CheckReport>(&a.body) {
+                Ok(r) => {
+                    if let Ok(mut g) = self.report.lock() {
+                        *g = Some(r);
+                    }
+                    Response::redirect("/")
+                }
+                Err(_) => Response::html(200, pages::message("Check failed", "/", "The check did not produce a readable result.")),
+            },
+            Err(e) => Response::html(200, pages::message("Check failed", "/", &e)),
+        }
+    }
+
+    fn fix_plan(&self, req: &Request, csrf: &str) -> Response {
+        let module = req.form_value("module").unwrap_or_default();
+        match self.backend.call("plan", &[&module]) {
+            Ok(a) => Response::html(200, pages::plan_review(&module, &a.body, &plan_hash(&a.body), csrf)),
+            Err(e) => Response::html(200, pages::message("Cannot show the plan", "/fixes", &e)),
+        }
+    }
+
+    fn fix_apply(&self, req: &Request) -> Response {
+        let module = req.form_value("module").unwrap_or_default();
+        let hash = req.form_value("hash").unwrap_or_default();
+        match self.backend.call("apply", &[&module, &hash]) {
+            Ok(a) => {
+                let deadline = (a.exit == 4).then(|| now() + 300);
+                if let (Some(d), Ok(mut p)) = (deadline, self.pending.lock()) {
+                    *p = Some(d);
+                }
+                Response::html(200, pages::apply_result(&module, a.exit, &a.body, deadline))
+            }
+            Err(e) => Response::html(200, pages::message("Not applied", "/fixes", &e)),
+        }
+    }
+}
+
+/// Serves until too many wrong codes. Blocks.
+pub fn serve(app: Arc<App>, listener: TcpListener) {
+    let active = Arc::new(AtomicUsize::new(0));
+    for stream in listener.incoming() {
+        let Ok(stream) = stream else { continue };
+        if app.locked_out() {
+            eprintln!("guard ui: too many wrong codes; stopping. Run `sudo guard ui` again.");
+            return;
+        }
+        if active.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
+            continue;
+        }
+        active.fetch_add(1, Ordering::SeqCst);
+        let app = Arc::clone(&app);
+        let active = Arc::clone(&active);
+        std::thread::spawn(move || {
+            serve_one(&app, stream);
+            active.fetch_sub(1, Ordering::SeqCst);
+        });
+    }
+}
+
+fn serve_one(app: &App, mut stream: TcpStream) {
+    // Applying a fix can take a while; reads stay short, the helper call is not limited here.
+    let _ = stream.set_nodelay(true);
+    let resp = match read_request(&mut stream) {
+        Ok(req) => app.handle(&req),
+        Err(code) => Response::html(code, pages::message("Bad request", "", "That request could not be read.")),
+    };
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+    let _ = write_response(&mut stream, &resp);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::helper::Answer;
+    use std::collections::HashMap;
+
+    struct Fake;
+    impl Backend for Fake {
+        fn call(&self, op: &str, args: &[&str]) -> Result<Answer, String> {
+            match op {
+                "check" => Ok(Answer { exit: 1, body: sample_report() }),
+                "plan" => Ok(Answer { exit: 0, body: format!("plan for {}", args[0]) }),
+                "history" => Ok(Answer { exit: 0, body: "none".into() }),
+                _ => Err("no".into()),
+            }
+        }
+    }
+
+    fn sample_report() -> String {
+        let hostile = "<script>alert(1)</script>\\u001b[31m evil";
+        format!(
+            r#"{{"tool":"guard","schema":1,"findings":[{{"id":"SSH-001","status":"fail","severity":"high","label":"Must","title":"Password login is on <b>x</b>","explanation":"{hostile}","fix_id":"ssh.server","next_step":"assistant"}}],"score":{{"value":10,"passed_weight":0,"failed_weight":10,"unknown_weight":0,"failed_count":1,"unknown_count":0}},"things_to_fix":1,"notices":[]}}"#
+        )
+    }
+
+    fn app() -> App {
+        App::new(Box::new(Fake), 7420, "goodcode".into())
+    }
+
+    fn req(method: &str, path: &str) -> Request {
+        let mut headers = HashMap::new();
+        headers.insert("host".into(), "127.0.0.1:7420".into());
+        Request { method: method.into(), path: path.into(), headers, ..Request::default() }
+    }
+
+    fn login(app: &App) -> (String, String) {
+        let mut r = req("GET", "/enter");
+        r.query = "code=goodcode".into();
+        let resp = app.handle(&r);
+        assert_eq!(resp.status, 303);
+        let cookie = resp.extra.iter().find(|(k, _)| k == "Set-Cookie").unwrap().1.clone();
+        let sid = cookie.split(';').next().unwrap().to_owned();
+        let csrf = app.session.lock().unwrap().as_ref().unwrap().csrf.clone();
+        (sid, csrf)
+    }
+
+    fn post(app: &App, path: &str, sid: &str, csrf: &str, body: &str) -> Response {
+        let mut r = req("POST", path);
+        r.headers.insert("origin".into(), "http://127.0.0.1:7420".into());
+        r.headers.insert("cookie".into(), sid.into());
+        r.body = format!("csrf={csrf}&{body}").into_bytes();
+        app.handle(&r)
+    }
+
+    #[test]
+    fn wrong_host_is_refused() {
+        let a = app();
+        let mut r = req("GET", "/");
+        r.headers.insert("host".into(), "evil.example:7420".into());
+        assert_eq!(a.handle(&r).status, 421);
+    }
+
+    #[test]
+    fn post_without_matching_origin_is_refused() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let mut r = req("POST", "/check");
+        r.headers.insert("cookie".into(), sid.clone());
+        r.body = format!("csrf={csrf}").into_bytes();
+        assert_eq!(a.handle(&r).status, 403, "no Origin header");
+        r.headers.insert("origin".into(), "http://evil.example".into());
+        assert_eq!(a.handle(&r).status, 403, "foreign Origin");
+        r.headers.insert("origin".into(), "http://127.0.0.1:7420".into());
+        r.headers.insert("sec-fetch-site".into(), "cross-site".into());
+        assert_eq!(a.handle(&r).status, 403, "cross-site fetch");
+    }
+
+    #[test]
+    fn post_without_csrf_is_refused() {
+        let a = app();
+        let (sid, _csrf) = login(&a);
+        assert_eq!(post(&a, "/check", &sid, "wrong", "").status, 403);
+    }
+
+    #[test]
+    fn code_is_single_use_and_wrong_codes_lock_out() {
+        let a = app();
+        let _ = login(&a);
+        let mut r = req("GET", "/enter");
+        r.query = "code=goodcode".into();
+        assert_eq!(a.handle(&r).status, 401, "second use refused");
+        for _ in 0..5 {
+            r.query = "code=guess".into();
+            let _ = a.handle(&r);
+        }
+        assert!(a.locked_out());
+    }
+
+    #[test]
+    fn pages_need_a_session() {
+        let a = app();
+        assert_eq!(a.handle(&req("GET", "/fixes")).status, 401);
+        assert_eq!(a.handle(&req("GET", "/app.css")).status, 200);
+    }
+
+    #[test]
+    fn hostile_text_is_shown_as_plain_text() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let resp = post(&a, "/check", &sid, &csrf, "");
+        assert_eq!(resp.status, 303);
+        let mut r = req("GET", "/fixes");
+        r.headers.insert("cookie".into(), sid);
+        let html = String::from_utf8(a.handle(&r).body).unwrap();
+        assert!(!html.contains("<script>alert"), "script tag must be escaped");
+        assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assert!(!html.contains("<b>x</b>"));
+        assert!(!html.contains('\u{1b}'));
+    }
+
+    #[test]
+    fn apply_refuses_unknown_module_through_the_backend() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let resp = post(&a, "/fix/apply", &sid, &csrf, "module=x&hash=y");
+        let html = String::from_utf8(resp.body).unwrap();
+        assert!(html.contains("Not applied"));
+    }
+
+    #[test]
+    fn ui_never_offers_confirm() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        assert_eq!(post(&a, "/confirm", &sid, &csrf, "").status, 404);
+    }
+}
