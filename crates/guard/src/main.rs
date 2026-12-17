@@ -308,14 +308,18 @@ fn run() -> anyhow::Result<u8> {
             deadman,
             yes,
             dry_run,
-        } => guard::apply_cmd::apply(
-            profile.as_deref(),
-            &modules,
-            &deadman,
-            yes,
-            dry_run,
-            cli.json,
-        ),
+        } => {
+            let deadman_explicit = guard::apply_cmd::deadman_on_cmdline(std::env::args_os());
+            guard::apply_cmd::apply(
+                profile.as_deref(),
+                &modules,
+                &deadman,
+                yes,
+                dry_run,
+                cli.json,
+                deadman_explicit,
+            )
+        }
         Commands::Confirm { txn, extend } => {
             guard::apply_cmd::confirm(txn.as_deref(), extend.as_deref(), cli.json)
         }
