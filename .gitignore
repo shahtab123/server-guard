@@ -33,3 +33,6 @@ target/
 .env
 .env.*
 
+
+# Milestone cycle logs (notes committed separately)
+tmp-reports/vm-cycle/*.log
