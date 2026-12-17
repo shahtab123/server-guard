@@ -124,6 +124,39 @@ pub fn plan(profile: Option<&str>, modules: &[String], json: bool) -> anyhow::Re
     Ok(exit_u8(code))
 }
 
+/// Lockout modules that may not be selected with bare `--module` unless the
+/// caller passed an explicit `--deadman DUR` (timer armed) or `--deadman off`.
+const LOCKOUT_MODULES: &[&str] = &["ssh.server", "firewall.inbound"];
+
+/// True when argv contains an explicit `--deadman` / `--deadman=…` flag.
+#[must_use]
+pub fn deadman_on_cmdline(args: impl IntoIterator<Item = impl AsRef<std::ffi::OsStr>>) -> bool {
+    args.into_iter().any(|a| {
+        let s = a.as_ref().to_string_lossy();
+        s == "--deadman" || s.starts_with("--deadman=")
+    })
+}
+
+fn refuse_lockout_without_explicit_deadman(
+    profile: Option<&str>,
+    modules: &[String],
+    deadman_explicit: bool,
+) -> anyhow::Result<()> {
+    if profile.is_some() || deadman_explicit {
+        return Ok(());
+    }
+    for m in modules {
+        if LOCKOUT_MODULES.contains(&m.as_str()) {
+            bail!(
+                "`--module {m}` without `--profile` requires an explicit `--deadman DUR` \
+                 (arms the lockout timer) or `--deadman off`; refusing to apply a lockout \
+                 module with only the default deadman"
+            );
+        }
+    }
+    Ok(())
+}
+
 pub fn apply(
     profile: Option<&str>,
     modules: &[String],
@@ -131,7 +164,10 @@ pub fn apply(
     yes: bool,
     dry_run: bool,
     json: bool,
+    deadman_explicit: bool,
 ) -> anyhow::Result<u8> {
+    refuse_lockout_without_explicit_deadman(profile, modules, deadman_explicit)?;
+
     let tmp = tempfile_dir()?;
     let profile_path = profile_arg(profile, &tmp)?;
     let window = if deadman == "off" {
@@ -363,3 +399,25 @@ fn exit_u8(code: ExitCode) -> u8 {
 }
 
 use std::io::IsTerminal;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deadman_on_cmdline_detects_flag() {
+        assert!(deadman_on_cmdline(["guard", "apply", "--deadman", "1m"]));
+        assert!(deadman_on_cmdline(["guard", "apply", "--deadman=off"]));
+        assert!(!deadman_on_cmdline(["guard", "apply", "--yes"]));
+    }
+
+    #[test]
+    fn lockout_module_without_profile_needs_explicit_deadman() {
+        let mods = vec!["ssh.server".into()];
+        assert!(refuse_lockout_without_explicit_deadman(None, &mods, false).is_err());
+        assert!(refuse_lockout_without_explicit_deadman(None, &mods, true).is_ok());
+        assert!(refuse_lockout_without_explicit_deadman(Some("personal"), &mods, false).is_ok());
+        let safe = vec!["kernel.sysctl".into()];
+        assert!(refuse_lockout_without_explicit_deadman(None, &safe, false).is_ok());
+    }
+}

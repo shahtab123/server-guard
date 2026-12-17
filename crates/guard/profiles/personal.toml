@@ -1,7 +1,14 @@
 # OwnInternet Guard "Personal" profile (milestone 2): login, firewall, updates,
 # kernel, ban. No alerts. Extends vps-ready's minimal set and adds fail2ban.
+#
+# Ubuntu/Debian cloud images often ship an `admin` group with no `admin` user;
+# upstream user.admin refuses the default name in that case. `sysadmin` matches
+# the wizard fallback so Personal applies on stock cloud images.
 schema = 1
 
 extends = "minimal"
+
+[modules."user.admin"]
+name = "sysadmin"
 
 [modules."ssh.bruteforce"]
