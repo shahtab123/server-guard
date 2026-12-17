@@ -1,5 +1,6 @@
 //! HTML for every screen. All host-derived text goes through `esc`.
 
+use super::sysinfo::Sys;
 use crate::breakin::{BreakinList, ListStatus};
 use crate::check::CheckReport;
 use crate::finding::{GuardFinding, Status};
@@ -11,33 +12,73 @@ fn esc(s: &str) -> String {
     html_escape(s)
 }
 
-const NAV: &[(&str, &str)] = &[
-    ("/", "Overview"),
-    ("/fixes", "Fixes"),
-    ("/monitor", "Monitor"),
-    ("/history", "History"),
-    ("/settings", "Settings"),
-    ("/emergency", "Emergency"),
+/// Things every page needs: the Fixes count and a waiting change, if any.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Shell {
+    pub fixes: Option<u32>,
+    pub pending: Option<u64>,
+}
+
+fn icon(name: &str) -> String {
+    let d = match name {
+        "home" => "<path d=\"M3 11l9-8 9 8\"/><path d=\"M5 10v10h14V10\"/>",
+        "tool" => "<path d=\"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z\"/>",
+        "activity" => "<path d=\"M22 12h-4l-3 9L9 3l-3 9H2\"/>",
+        "puzzle" => "<path d=\"M10 4h4v3a2 2 0 1 0 4 0V4h2v6h-3a2 2 0 1 0 0 4h3v6H4V4z\"/>",
+        "target" => "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/>",
+        "refresh" => "<path d=\"M21 12a9 9 0 1 1-3-6.7\"/><path d=\"M21 3v6h-6\"/>",
+        "history" => "<path d=\"M3 12a9 9 0 1 0 3-6.7\"/><path d=\"M3 3v6h6\"/><path d=\"M12 7v5l3 2\"/>",
+        "settings" => "<path d=\"M4 6h16M4 12h16M4 18h16\"/><circle cx=\"9\" cy=\"6\" r=\"2\" fill=\"#fff\"/><circle cx=\"15\" cy=\"12\" r=\"2\" fill=\"#fff\"/><circle cx=\"8\" cy=\"18\" r=\"2\" fill=\"#fff\"/>",
+        "alert" => "<path d=\"M8 2h8l6 6v8l-6 6H8l-6-6V8z\"/><path d=\"M12 8v5M12 16h.01\"/>",
+        "shield" => "<path d=\"M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z\"/><path d=\"M9 12l2 2 4-4\"/>",
+        _ => "",
+    };
+    format!(
+        "<svg class=\"ic\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">{d}</svg>"
+    )
+}
+
+const NAV: &[(&str, &str, &str)] = &[
+    ("/", "Overview", "home"),
+    ("/fixes", "Fixes", "tool"),
+    ("/monitor", "Monitor", "activity"),
+    ("/addons", "Add-ons", "puzzle"),
+    ("/traps", "Traps", "target"),
+    ("/updates", "Updates", "refresh"),
+    ("/history", "History", "history"),
+    ("/settings", "Settings", "settings"),
 ];
 
-/// Wraps a screen body in the shared layout.
+/// Wraps a screen body in the sidebar layout.
 #[must_use]
-pub fn layout(title: &str, active: &str, body: &str) -> String {
+pub fn layout(title: &str, active: &str, body: &str, shell: &Shell) -> String {
     let mut nav = String::new();
-    for (href, label) in NAV {
-        let cur = if *href == active { " aria-current=\"page\"" } else { "" };
-        nav.push_str(&format!("<a href=\"{href}\"{cur}>{label}</a>"));
+    for (href, label, ic) in NAV {
+        let cur = if *href == active { " class=\"on\" aria-current=\"page\"" } else { "" };
+        let badge = match (*href, shell.fixes) {
+            ("/fixes", Some(n)) if n > 0 => format!("<span class=\"nb\">{n}</span>"),
+            _ => String::new(),
+        };
+        nav.push_str(&format!("<a href=\"{href}\"{cur}>{}<span>{label}</span>{badge}</a>", icon(ic)));
     }
+    let em = if active == "/emergency" { " on" } else { "" };
+    let banner = shell.pending.map_or_else(String::new, pending_banner);
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
 <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
 <title>{} · OwnInternet Guard</title><link rel=\"stylesheet\" href=\"/app.css\"></head><body>\
 <a class=\"skip\" href=\"#main\">Skip to content</a>\
-<header><div class=\"brand\">OwnInternet <strong>Guard</strong></div><nav aria-label=\"Main\">{nav}</nav></header>\
-<main id=\"main\">{body}</main>\
-<footer>Runs on this server only. Nothing here is sent anywhere.</footer>\
+<input type=\"checkbox\" id=\"navtoggle\" class=\"navtoggle\" aria-label=\"Show menu\">\
+<div class=\"app\"><aside class=\"side\"><div class=\"brand\">{}<span>Guard</span></div>\
+<label for=\"navtoggle\" class=\"close\">Close</label><nav aria-label=\"Main\">{nav}</nav>\
+<a class=\"emerg{em}\" href=\"/emergency\">{}<span>Emergency</span></a></aside>\
+<div class=\"content\"><header class=\"mobilebar\"><label for=\"navtoggle\" class=\"burger\">Menu</label><strong>Guard</strong></header>\
+<main id=\"main\">{banner}{body}</main>\
+<footer>Runs on this server only. Nothing here is sent anywhere.</footer></div></div>\
 <script src=\"/app.js\" defer></script></body></html>",
-        esc(title)
+        esc(title),
+        icon("shield"),
+        icon("alert"),
     )
 }
 
@@ -47,16 +88,17 @@ pub fn signed_out() -> String {
     layout(
         "Sign in",
         "",
-        "<h1>Open the link from your terminal</h1>\
+        "<div class=\"card narrow\"><h1>Open the link from your terminal</h1>\
 <p>This page needs the one-time link printed when you ran <code>sudo guard ui</code>. \
-Run it again to get a new link.</p>",
+Run it again to get a new link.</p></div>",
+        &Shell::default(),
     )
 }
 
 /// Simple message screen.
 #[must_use]
-pub fn message(title: &str, active: &str, text: &str) -> String {
-    layout(title, active, &format!("<h1>{}</h1><p>{}</p>", esc(title), esc(text)))
+pub fn message(title: &str, active: &str, text: &str, shell: &Shell) -> String {
+    layout(title, active, &format!("<div class=\"card narrow\"><h1>{}</h1><p>{}</p></div>", esc(title), esc(text)), shell)
 }
 
 fn csrf_field(csrf: &str) -> String {
@@ -68,27 +110,46 @@ fn button_form(action: &str, csrf: &str, fields: &[(&str, &str)], label: &str, c
     for (k, v) in fields {
         f.push_str(&format!("<input type=\"hidden\" name=\"{k}\" value=\"{}\">", esc(v)));
     }
-    f.push_str(&format!("<button class=\"{class}\" type=\"submit\">{}</button></form>", esc(label)));
+    f.push_str(&format!("<button class=\"btn {class}\" type=\"submit\">{}</button></form>", esc(label)));
     f
+}
+
+fn open(f: &GuardFinding) -> bool {
+    matches!(f.status, Status::Fail | Status::Unknown)
 }
 
 /// Shield level 0..=3 from open findings.
 #[must_use]
 pub fn shield_level(report: &CheckReport) -> u8 {
-    let open = |label: Label| {
-        report
-            .findings
-            .iter()
-            .any(|f| f.label == label && matches!(f.status, Status::Fail | Status::Unknown))
-    };
-    if open(Label::Must) {
+    let any = |label: Label| report.findings.iter().any(|f| f.label == label && open(f));
+    if any(Label::Must) {
         0
-    } else if open(Label::Optional) {
+    } else if any(Label::Optional) {
         1
-    } else if open(Label::Advanced) {
+    } else if any(Label::Advanced) {
         2
     } else {
         3
+    }
+}
+
+/// (done, total) for Must findings that were scored.
+#[must_use]
+pub fn must_progress(report: &CheckReport) -> (usize, usize) {
+    let must: Vec<&GuardFinding> = report
+        .findings
+        .iter()
+        .filter(|f| f.label == Label::Must && f.status != Status::Skip)
+        .collect();
+    (must.iter().filter(|f| f.status == Status::Pass).count(), must.len())
+}
+
+fn shield_name(level: u8) -> &'static str {
+    match level {
+        0 => "Open: Must items need fixing",
+        1 => "Locked: the Must items are done",
+        2 => "Hardened: Optional items done",
+        _ => "Sealed: everything done",
     }
 }
 
@@ -101,60 +162,24 @@ fn score_meaning(v: u32) -> &'static str {
     }
 }
 
-/// Overview, or the first-run steps when no check has happened yet.
-#[must_use]
-pub fn overview(report: Option<&CheckReport>, csrf: &str, pending: Option<u64>) -> String {
-    let mut body = String::new();
-    if let Some(deadline) = pending {
-        body.push_str(&pending_banner(deadline));
-    }
-    let Some(r) = report else {
-        body.push_str(
-            "<h1>Welcome</h1><p>Guard looks at this server and tells you, in plain words, what to fix. \
-It changes nothing until you press a Fix button.</p>\
-<ol class=\"steps\"><li><strong>Check</strong> the server (about 10 seconds).</li>\
-<li><strong>Read</strong> what needs fixing. Must items come first.</li>\
-<li><strong>Fix</strong> one thing at a time. Every fix shows its exact changes and can be undone.</li></ol>",
-        );
-        body.push_str(&button_form("/check", csrf, &[], "Run the first check", "primary"));
-        return layout("Overview", "/", &body);
-    };
-    let level = shield_level(r);
-    let must_open = r
-        .findings
-        .iter()
-        .filter(|f| f.label == Label::Must && matches!(f.status, Status::Fail | Status::Unknown))
-        .count();
-    body.push_str(&format!(
-        "<h1>{} {} to fix</h1>",
-        r.things_to_fix,
-        if r.things_to_fix == 1 { "thing" } else { "things" }
-    ));
-    body.push_str(&format!(
-        "<div class=\"tiles\"><div class=\"tile\"><span class=\"k\">Shield</span><span class=\"v\">Level {level} of 3</span></div>\
-<div class=\"tile\"><span class=\"k\">Score</span><span class=\"v\">{}/100</span><span class=\"m\">{}</span></div>\
-<div class=\"tile\"><span class=\"k\">Must items open</span><span class=\"v\">{must_open}</span></div></div>",
-        r.score.value,
-        esc(score_meaning(r.score.value))
-    ));
-    if r.things_to_fix > 0 {
-        body.push_str("<p><a class=\"btn primary\" href=\"/fixes\">Show me what to fix</a></p>");
-    } else {
-        body.push_str("<p>All checks pass.</p>");
-    }
-    body.push_str(&button_form("/check", csrf, &[], "Run the check again", "secondary"));
-    for n in &r.notices {
-        body.push_str(&format!("<p class=\"note\">{}</p>", esc(&sanitize::clean(n))));
-    }
-    layout("Overview", "/", &body)
-}
-
 fn pending_banner(deadline: u64) -> String {
     format!(
-        "<section class=\"alert\" role=\"alert\"><h2>A change is waiting for you</h2>\
-<p>Open a <strong>new</strong> SSH window and run <code>sudo guard confirm</code> to keep it. \
-Do nothing and Guard puts everything back in <strong class=\"countdown\" data-deadline=\"{deadline}\">a few minutes</strong>.</p></section>"
+        "<section class=\"banner\" role=\"alert\"><strong>A change is waiting for you.</strong> \
+Open a <b>new</b> SSH window and run <code>sudo guard confirm</code> to keep it. \
+Otherwise Guard puts everything back in <b class=\"countdown\" data-deadline=\"{deadline}\">a few minutes</b>.</section>"
     )
+}
+
+fn tile(label: &str, value: Option<u32>, caption: &str) -> String {
+    let (v, cls) = value.map_or(("–".to_owned(), "t"), |p| {
+        (format!("{p}%"), if p >= 90 { "t hot" } else if p >= 75 { "t warm" } else { "t" })
+    });
+    let bar = value.map_or(String::new(), |p| format!("<div class=\"mini\"><i class=\"w{}\"></i></div>", p.min(100)));
+    format!("<div class=\"{cls}\"><span class=\"k\">{}</span><span class=\"v\">{v}</span>{bar}<span class=\"c\">{}</span></div>", esc(label), esc(caption))
+}
+
+fn badge(label: Label) -> String {
+    format!("<span class=\"badge {}\">{}</span>", label.as_str().to_ascii_lowercase(), label.as_str())
 }
 
 fn what_might_break(module: &str) -> &'static str {
@@ -169,179 +194,312 @@ fn what_might_break(module: &str) -> &'static str {
     }
 }
 
-fn card(f: &GuardFinding, csrf: &str) -> String {
-    let status = match f.status {
-        Status::Fail => "Needs fixing",
-        Status::Unknown => "Could not check",
-        Status::Pass => "OK",
-        Status::Skip => "Skipped",
+fn fixable(f: &GuardFinding) -> Option<&str> {
+    f.fix_id
+        .as_deref()
+        .filter(|m| crate::profile::PERSONAL_MODULES.contains(m))
+}
+
+/// A row in a "to fix" list: title, badges, details, action.
+fn fix_row(f: &GuardFinding, csrf: &str, with_details: bool) -> String {
+    let action = match fixable(f) {
+        Some(m) => button_form("/fix/plan", csrf, &[("module", m)], "Review fix", "primary small"),
+        None => "<span class=\"you\">You do this</span>".to_owned(),
     };
-    let mut c = format!(
-        "<article class=\"card {}\"><h3>{}</h3><p class=\"meta\">{} · {} importance · {}</p>\
-<p class=\"why\">{}</p>",
-        f.severity.as_str(),
+    let state = if f.status == Status::Unknown { "<span class=\"badge unk\">Could not check</span>" } else { "" };
+    let details = if with_details {
+        let brk = fixable(f).map_or(String::new(), |m| {
+            format!("<h4>What might break</h4><p>{}</p>", esc(what_might_break(m)))
+        });
+        format!(
+            "<details><summary>Details</summary><div class=\"more\"><p class=\"why\">{}</p>{brk}<p class=\"id\">{} · {} importance</p></div></details>",
+            esc(&f.explanation),
+            esc(&f.id),
+            f.severity.as_str()
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{} {} {state}</div>{details}</div><div class=\"fact\">{action}</div></div>",
         esc(&f.title),
-        esc(f.id.as_str()),
-        f.severity.as_str(),
-        status,
-        esc(&f.explanation)
-    );
-    match &f.fix_id {
-        Some(fix) if crate::profile::PERSONAL_MODULES.contains(&fix.as_str()) => {
-            c.push_str(&format!(
-                "<details><summary>What might break</summary><p>{}</p></details>",
-                esc(what_might_break(fix))
-            ));
-            c.push_str(&button_form("/fix/plan", csrf, &[("module", fix)], "Review and fix", "primary"));
-        }
-        _ => c.push_str("<p class=\"note\">Guard cannot fix this one for you. The text above says what to do.</p>"),
+        badge(f.label)
+    )
+}
+
+fn add_on_state(report: Option<&CheckReport>, finding: &str) -> (&'static str, &'static str) {
+    match report.and_then(|r| r.findings.iter().find(|f| f.id == finding)).map(|f| f.status) {
+        Some(Status::Pass) => ("Working", "ok"),
+        Some(Status::Fail) => ("Not set up", "bad"),
+        Some(_) => ("Could not check", "mute"),
+        None => ("Not checked yet", "mute"),
     }
-    c.push_str("</article>");
-    c
+}
+
+/// Overview, or the first-run steps when no check has happened yet.
+#[must_use]
+pub fn overview(report: Option<&CheckReport>, sys: &Sys, activity: &[String], csrf: &str, shell: &Shell) -> String {
+    let (pill, pill_cls) = match report {
+        None => ("Not checked yet", "mute"),
+        Some(r) if r.things_to_fix == 0 => ("Looking good", "ok"),
+        Some(_) => ("Needs attention", "warn"),
+    };
+    let mut b = format!(
+        "<div class=\"top\"><h1>{} <small>{}</small></h1><span class=\"pill {pill_cls}\">{pill}</span></div>",
+        esc(&sys.host),
+        esc(&sys.os)
+    );
+    b.push_str("<div class=\"tiles\">");
+    b.push_str(&tile("CPU", sys.cpu_pct, "load against cores"));
+    b.push_str(&tile("Memory", sys.mem_pct, "in use"));
+    b.push_str(&tile("Disk", sys.disk_pct, "of / used"));
+    b.push_str(&format!(
+        "<div class=\"t\"><span class=\"k\">Up for</span><span class=\"v sm\">{}</span><span class=\"c\">blocked attempts: alerts come later</span></div></div>",
+        esc(sys.uptime.as_deref().unwrap_or("–"))
+    ));
+
+    let Some(r) = report else {
+        b.push_str(
+            "<div class=\"card\"><h2>Let's look at this server</h2>\
+<p class=\"sub\">Guard tells you in plain words what to fix. It changes nothing until you press a Fix button.</p>\
+<ol class=\"steps\"><li><b>Check</b><span>The server is read, nothing is changed. About 10 seconds.</span></li>\
+<li><b>Read</b><span>The Must items come first.</span></li>\
+<li><b>Fix</b><span>One at a time. Each shows its exact changes and can be undone.</span></li></ol>",
+        );
+        b.push_str(&button_form("/check", csrf, &[], "Run the first check", "primary"));
+        b.push_str("</div>");
+        return layout("Overview", "/", &b, shell);
+    };
+
+    let level = shield_level(r);
+    let (done, total) = must_progress(r);
+    let pct = if total == 0 { 100 } else { done * 100 / total };
+    b.push_str(&format!(
+        "<div class=\"card\"><div class=\"shield\"><div><span class=\"eyebrow\">Shield level {level} of 3</span><h2>{}</h2></div>\
+<div class=\"score\"><b>{}</b>/100<span>{}</span></div></div>\
+<div class=\"bar\" role=\"progressbar\" aria-valuenow=\"{pct}\" aria-valuemin=\"0\" aria-valuemax=\"100\"><i class=\"w{pct}\"></i></div>\
+<p class=\"sub\">{done} of {total} must-dos done · {} to fix in total</p></div>",
+        shield_name(level),
+        r.score.value,
+        esc(score_meaning(r.score.value)),
+        r.things_to_fix
+    ));
+
+    let mut next: Vec<&GuardFinding> = r.findings.iter().filter(|f| open(f)).collect();
+    next.sort_by_key(|f| (f.label as u8, std::cmp::Reverse(f.severity.weight())));
+    b.push_str("<div class=\"card\"><div class=\"chead\"><h2>Fix next</h2>");
+    if r.things_to_fix > 0 {
+        b.push_str("<a class=\"link\" href=\"/fixes\">See all fixes</a>");
+    }
+    b.push_str("</div>");
+    if next.is_empty() {
+        b.push_str("<p class=\"okmsg\">Nothing to fix. Everything Guard checks passes.</p>");
+    }
+    for f in next.iter().take(5) {
+        b.push_str(&fix_row(f, csrf, false));
+    }
+    b.push_str("</div>");
+
+    b.push_str("<div class=\"card\"><div class=\"chead\"><h2>Add-ons</h2><a class=\"link\" href=\"/addons\">See all</a></div><table class=\"tbl\"><thead><tr><th>Protection</th><th>Status</th></tr></thead><tbody>");
+    let (s, c) = add_on_state(Some(r), "SSH-008");
+    b.push_str(&format!("<tr><td>Block password guessing <span class=\"dim\">fail2ban</span></td><td><span class=\"st {c}\">{s}</span></td></tr>"));
+    for (name, tool) in [("Bad file watch", "LMD"), ("Speed alarm", "Rustinel"), ("Backups", "restic")] {
+        b.push_str(&format!("<tr><td>{name} <span class=\"dim\">{tool}</span></td><td><span class=\"st mute\">Coming later</span></td></tr>"));
+    }
+    b.push_str("</tbody></table></div>");
+
+    b.push_str("<div class=\"card\"><h2>Recent activity</h2>");
+    if activity.is_empty() {
+        b.push_str("<p class=\"sub\">Nothing yet. Changes Guard makes will show up here.</p>");
+    } else {
+        b.push_str("<ul class=\"act\">");
+        for line in activity {
+            b.push_str(&format!("<li>{}</li>", esc(&sanitize::clean(line))));
+        }
+        b.push_str("</ul>");
+    }
+    b.push_str("</div>");
+    for n in &r.notices {
+        b.push_str(&format!("<p class=\"note\">{}</p>", esc(&sanitize::clean(n))));
+    }
+    b.push_str(&button_form("/check", csrf, &[], "Run the check again", "ghost"));
+    layout("Overview", "/", &b, shell)
 }
 
 /// Fixes grouped Must / Optional / Advanced.
 #[must_use]
-pub fn fixes(report: Option<&CheckReport>, csrf: &str) -> String {
+pub fn fixes(report: Option<&CheckReport>, csrf: &str, shell: &Shell) -> String {
     let Some(r) = report else {
-        return layout("Fixes", "/fixes", "<h1>Fixes</h1><p>Run the check first, from the Overview.</p>");
+        return layout("Fixes", "/fixes", "<div class=\"card narrow\"><h1>Fixes</h1><p>Run the check first, from the Overview.</p></div>", shell);
     };
-    let mut body = String::from("<h1>Fixes</h1>");
+    let mut b = format!(
+        "<div class=\"top\"><h1>Fixes <small>{} to fix</small></h1></div>",
+        r.things_to_fix
+    );
     for (label, blurb) in [
         (Label::Must, "Leaving these open puts the server at clear risk."),
         (Label::Optional, "Worth doing on most servers."),
         (Label::Advanced, "Extra protection that needs care."),
     ] {
-        let items: Vec<&GuardFinding> = r
-            .findings
-            .iter()
-            .filter(|f| f.label == label && matches!(f.status, Status::Fail | Status::Unknown))
-            .collect();
-        body.push_str(&format!("<section><h2>{} <span class=\"count\">{}</span></h2><p class=\"blurb\">{}</p>", label.as_str(), items.len(), blurb));
+        let items: Vec<&GuardFinding> = r.findings.iter().filter(|f| f.label == label && open(f)).collect();
+        b.push_str(&format!(
+            "<div class=\"card\"><div class=\"chead\"><h2>{} <span class=\"count\">{}</span></h2><span class=\"sub\">{blurb}</span></div>",
+            label.as_str(),
+            items.len()
+        ));
         if items.is_empty() {
-            body.push_str("<p class=\"ok\">Nothing open here.</p>");
+            b.push_str("<p class=\"okmsg\">Nothing open here.</p>");
         }
         for f in items {
-            body.push_str(&card(f, csrf));
+            b.push_str(&fix_row(f, csrf, true));
         }
-        body.push_str("</section>");
+        b.push_str("</div>");
     }
-    layout("Fixes", "/fixes", &body)
+    layout("Fixes", "/fixes", &b, shell)
 }
 
 /// The exact plan, the rescue sheet and the Apply button.
 #[must_use]
-pub fn plan_review(module: &str, plan: &str, hash: &str, csrf: &str) -> String {
+pub fn plan_review(module: &str, plan: &str, hash: &str, csrf: &str, shell: &Shell) -> String {
     let lockout = module == "ssh.server" || module == "firewall.inbound";
-    let mut body = format!("<h1>Review: {}</h1><p>These are the exact changes. Nothing has happened yet.</p><pre class=\"plan\">{}</pre>", esc(module), esc(plan));
+    let mut b = format!(
+        "<div class=\"top\"><h1>Review the fix <small>{}</small></h1></div>\
+<div class=\"card\"><h2>Exactly what will change</h2><p class=\"sub\">Nothing has happened yet.</p><pre class=\"plan\">{}</pre>\
+<h4>What might break</h4><p>{}</p></div>",
+        esc(module),
+        esc(plan),
+        esc(what_might_break(module))
+    );
     if lockout {
-        body.push_str(&rescue_box());
+        b.push_str(&rescue_box());
     }
-    body.push_str("<div class=\"row\">");
-    body.push_str(&button_form("/fix/apply", csrf, &[("module", module), ("hash", hash)], "Apply these changes", "primary"));
-    body.push_str("<a class=\"btn secondary\" href=\"/fixes\">Cancel</a></div>");
-    layout("Review", "/fixes", &body)
+    b.push_str("<div class=\"row\">");
+    b.push_str(&button_form("/fix/apply", csrf, &[("module", module), ("hash", hash)], "Apply these changes", "primary"));
+    b.push_str("<a class=\"btn ghost\" href=\"/fixes\">Cancel</a></div>");
+    layout("Review", "/fixes", &b, shell)
 }
 
 fn rescue_box() -> String {
-    "<section class=\"rescue\"><h2>Rescue sheet</h2>\
+    "<div class=\"card rescue\"><h2>Rescue sheet</h2>\
 <p>If you cannot log in afterwards, open your hosting provider's web console and run:</p>\
 <pre>sudo guard undo --last</pre>\
-<p>To keep the change, open a <strong>new</strong> SSH window and run:</p><pre>sudo guard confirm</pre>\
-<p>You have 5 minutes. After that Guard undoes the change by itself.</p></section>"
+<p>To keep the change, open a <b>new</b> SSH window and run:</p><pre>sudo guard confirm</pre>\
+<p>You have 5 minutes. After that Guard undoes the change by itself.</p></div>"
         .to_owned()
 }
 
-/// Result of an apply.
+/// Result of an apply or undo.
 #[must_use]
-pub fn apply_result(module: &str, exit: i32, output: &str, deadline: Option<u64>) -> String {
-    let mut body = String::new();
-    if exit == 4 {
-        if let Some(d) = deadline {
-            body.push_str(&pending_banner(d));
-        }
-        body.push_str("<h1>Applied, waiting for you</h1>");
-    } else if exit == 0 {
-        body.push_str("<h1>Done</h1>");
+pub fn apply_result(module: &str, exit: i32, output: &str, shell: &Shell) -> String {
+    let (title, cls) = match exit {
+        4 => ("Applied, waiting for you", "warn"),
+        0 => ("Done", "ok"),
+        _ => ("Not applied", "bad"),
+    };
+    let extra = if exit == 4 || exit == 0 {
+        ""
     } else {
-        body.push_str("<h1>Not applied</h1><p>Guard stopped or put things back. The details are below.</p>");
-    }
-    body.push_str(&format!("<p>Fix: <code>{}</code></p><pre class=\"plan\">{}</pre>", esc(module), esc(output)));
-    body.push_str("<p><a class=\"btn primary\" href=\"/\">Back to overview</a></p>");
-    layout("Result", "/fixes", &body)
+        "<p class=\"sub\">Guard stopped or put things back. The details are below.</p>"
+    };
+    let b = format!(
+        "<div class=\"top\"><h1>{title}</h1><span class=\"pill {cls}\">{}</span></div>\
+<div class=\"card\">{extra}<pre class=\"plan\">{}</pre><p><a class=\"btn primary\" href=\"/\">Back to overview</a></p></div>",
+        esc(module),
+        esc(output)
+    );
+    layout("Result", "/fixes", &b, shell)
 }
 
 fn list_html(name: &str, list: &BreakinList) -> String {
-    let mut s = format!("<h3>{}</h3>", esc(name));
+    let mut s = format!("<div class=\"card\"><h2>{}</h2>", esc(name));
     match list.status {
         ListStatus::CouldNotList => s.push_str(&format!(
-            "<p class=\"note\">{}</p>",
+            "<p class=\"sub\">{}</p>",
             esc(list.reason.as_deref().unwrap_or("could not list"))
         )),
-        ListStatus::Ok if list.items.is_empty() => s.push_str("<p class=\"ok\">Nothing found.</p>"),
+        ListStatus::Ok if list.items.is_empty() => s.push_str("<p class=\"okmsg\">Nothing found.</p>"),
         ListStatus::Ok => {
-            s.push_str("<ul class=\"untrusted\">");
+            s.push_str("<ul class=\"mono\">");
             for item in list.items.iter().take(sanitize::MAX_LISTED_ITEMS) {
                 s.push_str(&format!("<li>{}</li>", esc(&item.text)));
             }
             s.push_str("</ul>");
         }
     }
+    s.push_str("</div>");
     s
 }
 
 /// Monitor: break-in inventory from the last check.
 #[must_use]
-pub fn monitor(report: Option<&CheckReport>) -> String {
-    let mut body = String::from(
-        "<h1>Monitor</h1><p>Live alerts and the web-shell watcher come in a later release. \
-Until then this is what the last check saw. Read it and judge it yourself: text here comes from the server and is not trusted.</p>",
+pub fn monitor(report: Option<&CheckReport>, shell: &Shell) -> String {
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Monitor <small>what the last check saw</small></h1></div>\
+<p class=\"sub wide\">Graphs, live alerts and the web-shell watcher come in a later release. \
+Read these lists and judge them yourself: the text comes from the server and is not trusted.</p>",
     );
     match report.and_then(|r| r.breakin.as_ref()) {
-        None => body.push_str("<p>No check has run yet.</p>"),
-        Some(b) => {
-            body.push_str(&list_html("Users", &b.users));
-            body.push_str(&list_html("SSH key fingerprints", &b.ssh_key_fingerprints));
-            body.push_str(&list_html("Scheduled jobs", &b.scheduled_jobs));
-            body.push_str(&list_html("Services", &b.services));
-            body.push_str(&list_html("Listening ports", &b.listeners));
+        None => b.push_str("<div class=\"card\"><p>No check has run yet. Start one from the Overview.</p></div>"),
+        Some(x) => {
+            b.push_str("<div class=\"grid2\">");
+            b.push_str(&list_html("Users", &x.users));
+            b.push_str(&list_html("SSH key fingerprints", &x.ssh_key_fingerprints));
+            b.push_str(&list_html("Scheduled jobs", &x.scheduled_jobs));
+            b.push_str(&list_html("Services", &x.services));
+            b.push_str(&list_html("Listening ports", &x.listeners));
+            b.push_str("</div>");
         }
     }
-    layout("Monitor", "/monitor", &body)
+    layout("Monitor", "/monitor", &b, shell)
+}
+
+/// A "coming later" screen that says what it will hold.
+#[must_use]
+pub fn coming_later(title: &str, active: &str, text: &str, shell: &Shell) -> String {
+    layout(
+        title,
+        active,
+        &format!("<div class=\"top\"><h1>{}</h1><span class=\"pill mute\">Coming later</span></div><div class=\"card\"><p>{}</p></div>", esc(title), esc(text)),
+        shell,
+    )
 }
 
 /// History screen.
 #[must_use]
-pub fn history(text: &str) -> String {
-    layout("History", "/history", &format!("<h1>History</h1><pre class=\"plan\">{}</pre>", esc(text)))
+pub fn history(text: &str, shell: &Shell) -> String {
+    layout(
+        "History",
+        "/history",
+        &format!("<div class=\"top\"><h1>History <small>what Guard changed</small></h1></div><div class=\"card\"><pre class=\"plan\">{}</pre></div>", esc(text)),
+        shell,
+    )
 }
 
 /// Settings screen (read only for now).
 #[must_use]
-pub fn settings(version: &str, port: u16) -> String {
+pub fn settings(version: &str, port: u16, shell: &Shell) -> String {
     layout(
         "Settings",
         "/settings",
         &format!(
-            "<h1>Settings</h1><dl><dt>Version</dt><dd>{}</dd><dt>Profile</dt><dd>Personal</dd>\
+            "<div class=\"top\"><h1>Settings</h1></div><div class=\"card\"><dl>\
+<dt>Version</dt><dd>{}</dd><dt>Profile</dt><dd>Personal</dd>\
 <dt>Address</dt><dd>127.0.0.1:{port} (this server only)</dd>\
 <dt>Web process</dt><dd>unprivileged user, no root</dd>\
-<dt>Add-ons, Traps, Updates</dt><dd>Coming later</dd></dl>",
+<dt>Alerts, levels, assistant access</dt><dd>Coming later</dd></dl></div>",
             esc(version)
         ),
+        shell,
     )
 }
 
 /// Emergency screen: rescue sheet and Undo last.
 #[must_use]
-pub fn emergency(csrf: &str, pending: Option<u64>) -> String {
-    let mut body = String::new();
-    if let Some(d) = pending {
-        body.push_str(&pending_banner(d));
-    }
-    body.push_str("<h1>Emergency</h1>");
-    body.push_str(&rescue_box());
-    body.push_str("<h2>Undo the last change</h2><p>Puts back what the last Guard fix changed.</p>");
-    body.push_str(&button_form("/undo", csrf, &[], "Undo the last change", "danger"));
-    layout("Emergency", "/emergency", &body)
+pub fn emergency(csrf: &str, shell: &Shell) -> String {
+    let mut b = String::from("<div class=\"top\"><h1>Emergency</h1></div>");
+    b.push_str(&rescue_box());
+    b.push_str("<div class=\"card dangerzone\"><h2>Undo the last change</h2><p>Puts back what the last Guard fix changed.</p>");
+    b.push_str(&button_form("/undo", csrf, &[], "Undo the last change", "danger"));
+    b.push_str("</div>");
+    layout("Emergency", "/emergency", &b, shell)
 }
