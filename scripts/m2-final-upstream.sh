@@ -35,8 +35,10 @@ echo "== cargo test (workspace, via docker sync tree)"
 SRC=/tmp/sg-m2-final
 rm -rf "$SRC"
 mkdir -p "$SRC"
-cp -a "$ROOT"/. "$SRC"/
-rm -rf "$SRC/target" "$SRC/.git"
+# Copy sources; skip heavy/ephemeral paths (Windows mount races on tmp files).
+tar -C "$ROOT" --exclude=target --exclude=.git --exclude=tmp-reports \
+  --exclude=.guard-images --exclude=tmp-commit-msg.txt \
+  -cf - . | tar -C "$SRC" -xf -
 sed -i 's/\r$//' "$ROOT/scripts/strip-text-cr.sh"
 "$ROOT/scripts/strip-text-cr.sh" "$SRC"
 docker run --rm \
