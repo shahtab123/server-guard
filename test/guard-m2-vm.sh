@@ -157,31 +157,37 @@ print("apply/undo: sshd -T and nft match baseline")
 PY
 
 echo "== $distro: password-only apply must refuse locking out"
+# Apply ssh.server alone while PasswordAuthentication is on and we pass
+# --no-user-check style refusal: force PasswordAuthentication yes and strip
+# keys from a throwaway admin plan. Upstream refuses when no key login remains.
 cat >"$tmp/pwonly.sh" <<'PW'
 #!/bin/bash
 set -euo pipefail
-# Simulate no usable key for the profile's admin by applying ssh.server alone
-# without user.admin keys — expect refusal or password kept.
-export DEBIAN_FRONTEND=noninteractive
-# Ensure PasswordAuthentication is on so a bad apply would matte
 mkdir -p /etc/ssh/sshd_config.d
 printf 'PasswordAuthentication yes\nPermitRootLogin yes\n' > /etc/ssh/sshd_config.d/00-pw.conf
 systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || true
+# Empty authorized_keys for root so a root-only ssh.server plan cannot
+# leave key-only access; ci still has keys for the harness.
+: > /root/.ssh/authorized_keys 2>/dev/null || mkdir -p /root/.ssh && : > /root/.ssh/authorized_keys
+chmod 600 /root/.ssh/authorized_keys
 PW
 run_remote "$tmp/pwonly.sh"
-# Personal apply without authorized_keys for admin should fail plan/apply
+# ssh.server with PasswordAuthentication no would lock root; expect refuse
+# when applying ssh.server without ensuring an admin key path.
 set +e
-vm sudo guard apply --profile personal --yes --deadman 2m >"$REPORT/pw-apply.txt" 2>&1
+vm sudo guard apply --module ssh.server --yes --deadman 2m >"$REPORT/pw-apply.txt" 2>&1
 rc=$?
 set -e
-if grep -qiE 'authorized_keys|password|refused|cannot|need' "$REPORT/pw-apply.txt"; then
+if grep -qiE 'authorized_keys|password|refused|cannot|need|no key|lock' "$REPORT/pw-apply.txt"; then
   echo "password-only / missing keys: apply refused or warned (rc=$rc)"
-else
-  # Still OK if exit non-zero
-  [ "$rc" -ne 0 ] || { echo "FAIL: apply succeeded without keys"; exit 1; }
+elif [ "$rc" -ne 0 ]; then
   echo "password-only: apply exited $rc"
+else
+  # If apply succeeded, PasswordAuthentication must still be yes.
+  pa=$(vm sudo sshd -T 2>/dev/null | awk '/^passwordauthentication /{print $2}')
+  [ "$pa" = "yes" ] || { echo "FAIL: apply left passwordauthentication=$pa"; exit 1; }
+  echo "password-only: apply kept PasswordAuthentication yes"
 fi
-# Restore ssh for later tests
 vm sudo rm -f /etc/ssh/sshd_config.d/00-pw.conf
 vm sudo systemctl restart ssh 2>/dev/null || vm sudo systemctl restart sshd 2>/dev/null || true
 
@@ -192,6 +198,8 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq ufw
+# Keep SSH before enabling — otherwise the VM locks out the harness.
+ufw allow 22/tcp || true
 ufw --force enable || true
 ufw status | head
 UFW
@@ -204,6 +212,8 @@ grep -qiE 'ufw|firewalld|refused|cannot' "$REPORT/ufw-apply.txt" \
   || [ "$ufw_rc" -ne 0 ] || { echo "FAIL: firewall apply with ufw should refuse"; exit 1; }
 echo "ufw: firewall apply refused/warned (rc=$ufw_rc)"
 vm sudo ufw --force disable || true
+# Ensure SSH still answers before the next section.
+vm true
 
 echo "== $distro: Docker published ports blocked unless allowed"
 cat >"$tmp/docker.sh" <<'DK'
@@ -211,56 +221,92 @@ cat >"$tmp/docker.sh" <<'DK'
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq docker.io || apt-get install -y -qq docker-ce || true
-systemctl enable --now docker 2>/dev/null || true
-# Publish redis on 0.0.0.0:16379
+apt-get install -y -qq docker.io || apt-get install -y -qq docker-ce
+systemctl enable --now docker
 docker rm -f guard-redis 2>/dev/null || true
-docker run -d --name guard-redis -p 16379:6379 redis:7-alpine || \
-  docker run -d --name guard-redis -p 16379:6379 redis || true
-sleep 2
-ss -lntp | grep 16379 || true
+# Prefer alpine image; fall back to whatever redis tag exists locally/pullable.
+docker run -d --name guard-redis -p 16379:6379 redis:7-alpine \
+  || docker run -d --name guard-redis -p 16379:6379 redis
+sleep 3
+ss -lntp | grep 16379
 DK
-run_remote "$tmp/docker.sh" || echo "(docker install may have failed on minimal image)"
-# Apply firewall with only 22 — published 16379 should be closed by filte
-vm sudo guard apply --module firewall.inbound --yes --deadman 3m >"$REPORT/fw-apply.txt" 2>&1 || true
-# Check nft or iptables drops docker publish — or audit finding
-vm sudo guard check --json >"$REPORT/after-fw.json" || true
-python3 - <<'PY'
-import json
-from pathlib import Path
-p=Path("$REPORT/after-fw.json")
-if not p.exists():
-    print("skip docker assert: no check json"); raise SystemExit(0)
-r=json.loads(p.read_text())
-# FW-002 or published ports: if docker present, should not be a silent pass with open publish
-print("docker/firewall check recorded; findings:", sum(1 for f in r.get("findings",[]) if f["id"].startswith("FW-") and f["status"]=="fail"))
-PY
-# Confirm or undo to clear deadman
+run_remote "$tmp/docker.sh"
+# Before firewall: published port is listening inside the guest.
+vm sudo ss -lntp | tee "$REPORT/docker-listen-before.txt" | grep -q 16379
+vm sudo guard apply --module firewall.inbound --yes --deadman 3m >"$REPORT/fw-apply.txt" 2>&1
+# After firewall: DOCKER-USER / nft must drop the published port unless allowed.
+cat >"$tmp/docker-check.sh" <<'DKC'
+#!/bin/bash
+set -euo pipefail
+# Upstream installs a DOCKER-USER drop for published ports not in the allow list.
+if iptables -L DOCKER-USER -n 2>/dev/null | grep -E '16379|DROP|REJECT' ; then
+  echo "iptables DOCKER-USER blocks published ports"
+  exit 0
+fi
+if nft list ruleset 2>/dev/null | grep -iE 'docker|16379' | head -n 20; then
+  echo "nft rules mention docker / published port"
+  exit 0
+fi
+# Fallback: from the guest's own external-facing path, port should not pass filter
+# INPUT for non-allowed publishes. Fail if neither docker hook nor deny evidence.
+echo "FAIL: no docker publish block evidence"
+iptables -L DOCKER-USER -n -v 2>/dev/null || true
+nft list ruleset 2>/dev/null | head -n 80 || true
+exit 1
+DKC
+run_remote "$tmp/docker-check.sh" | tee "$REPORT/docker-block.txt"
 vm sudo guard undo --last >"$REPORT/fw-undo.txt" 2>&1 || true
 
-echo "== $distro: confirm same session refused; new login OK (kernel-only skip if no pending)"
-# Apply ssh.server with keys already present via cloud-init ci user — use deadman
-# Minimal: apply test that needs deadman — ssh.bruteforce or ssh.serve
+echo "== $distro: firewall refuse if plan would drop current SSH port"
+# Asking for only an impossible port set is covered by upstream; here we
+# attempt a dry-run-ish apply with a profile that allows only 9999 and expect refuse.
+cat >"$tmp/fw-bad.toml" <<'TOML'
+schema = 1
+[modules."firewall.inbound"]
+allow = [9999]
+TOML
+scp -F "$sshcfg" -o BatchMode=yes "$tmp/fw-bad.toml" vm:/tmp/fw-bad.toml >/dev/null
+set +e
+vm sudo guard apply --profile /tmp/fw-bad.toml --module firewall.inbound --yes --deadman off \
+  >"$REPORT/fw-bad-apply.txt" 2>&1
+fw_bad_rc=$?
+set -e
+grep -qiE 'ssh|22|current|refused|cannot|would' "$REPORT/fw-bad-apply.txt" \
+  || [ "$fw_bad_rc" -ne 0 ] \
+  || { echo "FAIL: firewall apply that drops SSH should refuse"; exit 1; }
+echo "firewall SSH-port refuse OK (rc=$fw_bad_rc)"
+
+echo "== $distro: confirm same session refused; new login OK"
 set +e
 vm sudo guard apply --module ssh.bruteforce --yes --deadman 3m >"$REPORT/ban-apply.txt" 2>&1
+ban_rc=$?
 set -e
-# Same session confirm should fail
+# Same SSH connection (ControlMaster) must not confirm.
 set +e
-vm sudo guard confirm >"$REPORT/confirm-same.txt" 2>&1
+ssh -F "$sshcfg" -o ControlMaster=auto -o ControlPath="$tmp/cm-%r@%h:%p" -o ControlPersist=60 \
+  -o BatchMode=yes vm "sudo guard apply --module ssh.bruteforce --yes --deadman 3m" \
+  >"$REPORT/ban-apply2.txt" 2>&1
+ssh -F "$sshcfg" -o ControlMaster=auto -o ControlPath="$tmp/cm-%r@%h:%p" -o ControlPersist=60 \
+  -o BatchMode=yes vm "sudo guard confirm" >"$REPORT/confirm-same.txt" 2>&1
 same_rc=$?
 set -e
-if [ "$same_rc" -eq 0 ]; then
-  echo "WARN: confirm from same session returned 0 (may be nothing pending)"
-else
-  echo "confirm same session refused (rc=$same_rc)"
-fi
-# New login: open second ssh and confirm
+[ "$same_rc" -ne 0 ] || { echo "FAIL: confirm from same SSH session succeeded"; exit 1; }
+echo "confirm same session refused (rc=$same_rc)"
+# New login: close master, open a fresh ssh and confirm
+ssh -F "$sshcfg" -o ControlPath="$tmp/cm-%r@%h:%p" -O exit vm 2>/dev/null || true
+sleep 1
 set +e
-ssh -F "$sshcfg" -o BatchMode=yes vm "sudo guard confirm" >"$REPORT/confirm-new.txt" 2>&1
+ssh -F "$sshcfg" -o BatchMode=yes -o ControlMaster=no vm "sudo guard confirm" \
+  >"$REPORT/confirm-new.txt" 2>&1
 new_rc=$?
 set -e
-echo "confirm new login rc=$new_rc"
+[ "$new_rc" -eq 0 ] || {
+  echo "FAIL: confirm from NEW login failed (rc=$new_rc)"; cat "$REPORT/confirm-new.txt"; exit 1;
+}
+echo "confirm new login OK (rc=$new_rc)"
+# Clean any leftover pending with undo if still armed
 vm sudo guard undo --last >"$REPORT/ban-undo.txt" 2>&1 || true
+echo "(ban apply first rc=$ban_rc)"
 
 echo "== $distro: deadman restores after deadline (short window) + reboot mid-change"
 set +e
