@@ -4,6 +4,7 @@
 pub mod helper;
 pub mod http;
 pub mod pages;
+pub mod settings;
 pub mod sysinfo;
 pub mod web;
 

@@ -10,6 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use super::helper::{Backend, plan_hash};
 use super::http::{Request, Response, read_request, write_response};
 use super::pages::{self, Shell};
+use super::settings::{self, Settings};
 use super::sysinfo;
 use crate::check::CheckReport;
 
@@ -34,7 +35,6 @@ pub struct App {
     session: Mutex<Option<Session>>,
     report: Mutex<Option<CheckReport>>,
     pending: Mutex<Option<u64>>,
-    purpose: Mutex<Option<&'static str>>,
 }
 
 fn now() -> u64 {
@@ -66,7 +66,6 @@ impl App {
             session: Mutex::new(None),
             report: Mutex::new(None),
             pending: Mutex::new(None),
-            purpose: Mutex::new(None),
         }
     }
 
@@ -153,10 +152,11 @@ impl App {
             }
         }
         let report = self.report.lock().ok().and_then(|g| g.clone());
+        let saved = self.load_settings();
         let shell = Shell {
             fixes: report.as_ref().map(|r| r.things_to_fix),
             pending: self.pending_deadline(),
-            purpose: self.purpose.lock().ok().and_then(|p| *p),
+            purpose: saved.purpose_key(),
         };
         match (req.method.as_str(), req.path.as_str()) {
             ("GET", "/") => {
@@ -178,17 +178,36 @@ impl App {
                     Err(e) => Response::html(200, pages::message("History", "/history", &e, &shell)),
                 }
             }
-            ("GET", "/settings") => Response::html(200, pages::settings(env!("CARGO_PKG_VERSION"), self.port, &shell)),
+            ("GET", "/settings") => Response::html(200, pages::settings(env!("CARGO_PKG_VERSION"), self.port, &saved, &csrf, req.query_value("saved").is_some(), &shell)),
             ("GET", "/change-purpose") => Response::html(200, pages::choose_purpose(&csrf, &shell)),
             ("GET", "/emergency") => Response::html(200, pages::emergency(&csrf, &shell)),
             ("POST", "/purpose") => {
                 let key = req.form_value("purpose").unwrap_or_default();
-                if let Some(p) = pages::PURPOSES.iter().find(|p| p.key == key) {
-                    if let Ok(mut g) = self.purpose.lock() {
-                        *g = Some(p.key);
+                if pages::PURPOSES.iter().any(|p| p.key == key) {
+                    let mut next = saved.clone();
+                    next.purpose = key;
+                    if let Err(e) = self.save_settings(&next) {
+                        return Response::html(200, pages::message("Not saved", "/settings", &e, &shell));
                     }
                 }
                 Response::redirect("/")
+            }
+            ("POST", "/settings/alerts") => {
+                let mut next = saved.clone();
+                next.channel = req.form_value("channel").unwrap_or_default();
+                let typed = req.form_value("target").unwrap_or_default();
+                let chat = req.form_value("chat").unwrap_or_default();
+                next.target = if typed.trim().is_empty() && next.channel == saved.channel { saved.target.clone() } else { typed.trim().to_owned() };
+                next.chat = if chat.trim().is_empty() && next.channel == saved.channel { saved.chat.clone() } else { chat.trim().to_owned() };
+                next.events = settings::EVENTS
+                    .iter()
+                    .filter(|(k, _)| req.form_value(&format!("ev_{k}")).is_some())
+                    .map(|(k, _)| (*k).to_owned())
+                    .collect();
+                match self.save_settings(&next) {
+                    Ok(()) => Response::redirect("/settings?saved=1"),
+                    Err(e) => Response::html(200, pages::message("Not saved", "/settings", &e, &shell)),
+                }
             }
             ("POST", "/check") => self.run_check(&shell),
             ("POST", "/fix/plan") => self.fix_plan(req, &csrf, &shell),
@@ -223,6 +242,19 @@ impl App {
             return None;
         }
         Some(d)
+    }
+
+    fn load_settings(&self) -> Settings {
+        match self.backend.call("settings", &[]) {
+            Ok(a) => Settings::parse(&a.body),
+            Err(_) => Settings::parse(""),
+        }
+    }
+
+    fn save_settings(&self, s: &Settings) -> Result<(), String> {
+        let args = s.to_args();
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        self.backend.call("settings_set", &refs).map(|_| ())
     }
 
     /// Last few lines of the history, for the Overview.

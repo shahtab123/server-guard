@@ -1,5 +1,6 @@
 //! HTML for every screen. All host-derived text goes through `esc`.
 
+use super::settings::{self, Settings};
 use super::sysinfo::Sys;
 use crate::breakin::{BreakinList, ListStatus};
 use crate::check::CheckReport;
@@ -501,23 +502,58 @@ pub fn history(text: &str, shell: &Shell) -> String {
     )
 }
 
-/// Settings screen (read only for now).
+impl Settings {
+    /// The purpose key as a `'static` string from the known list.
+    #[must_use]
+    pub fn purpose_key(&self) -> Option<&'static str> {
+        PURPOSES.iter().find(|p| p.key == self.purpose).map(|p| p.key)
+    }
+}
+
+/// Settings: server purpose and where alerts go.
 #[must_use]
-pub fn settings(version: &str, port: u16, shell: &Shell) -> String {
-    layout(
-        "Settings",
-        "/settings",
-        &format!(
-            "<div class=\"top\"><h1>Settings</h1></div><div class=\"card\"><dl>\
-<dt>Version</dt><dd>{}</dd><dt>Server purpose</dt><dd>{} · <a class=\"link\" href=\"/change-purpose\">change</a></dd>\
+pub fn settings(version: &str, port: u16, s: &Settings, csrf: &str, saved: bool, shell: &Shell) -> String {
+    let mut b = String::from("<div class=\"top\"><h1>Settings</h1></div>");
+    if saved {
+        b.push_str("<p class=\"banner okb\" role=\"status\">Saved.</p>");
+    }
+    b.push_str(&format!(
+        "<div class=\"card\"><h2>Server purpose</h2><p class=\"sub\">{} · <a class=\"link\" href=\"/change-purpose\">change</a></p></div>",
+        esc(purpose_of(s.purpose_key()).map_or("not chosen yet", |p| p.title))
+    ));
+    b.push_str(&format!(
+        "<div class=\"card\"><h2>Alerts</h2>\
+<p class=\"sub\">Choose where Guard should tell you about trouble. Your choice is saved on this server. \
+<b>Sending alerts is not built yet (Milestone 3), so nothing is sent today.</b></p>\
+<form method=\"post\" action=\"/settings/alerts\" class=\"stack\">{}\
+<label>Send alerts to<select name=\"channel\">",
+        csrf_field(csrf)
+    ));
+    for (k, name) in settings::CHANNELS {
+        let sel = if *k == s.channel { " selected" } else { "" };
+        b.push_str(&format!("<option value=\"{k}\"{sel}>{}</option>", esc(name)));
+    }
+    let hint = if s.target.is_empty() { String::new() } else { format!(" ({})", esc(&s.masked_target())) };
+    b.push_str(&format!(
+        "</select></label>\
+<label>Address or bot token{hint}<input type=\"text\" name=\"target\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"https://ntfy.sh/your-topic, or 123456:ABC... for Telegram\"></label>\
+<label>Telegram chat number<input type=\"text\" name=\"chat\" autocomplete=\"off\" placeholder=\"only for Telegram, for example -1001234567\" value=\"{}\"></label>\
+<fieldset><legend>Tell me about</legend>",
+        esc(&s.chat)
+    ));
+    for (k, name) in settings::EVENTS {
+        let on = if s.events.iter().any(|e| e == k) { " checked" } else { "" };
+        b.push_str(&format!("<label class=\"check\"><input type=\"checkbox\" name=\"ev_{k}\" value=\"1\"{on}>{}</label>", esc(name)));
+    }
+    b.push_str("</fieldset><p class=\"note\">Leave the address empty to keep the one already saved.</p><button class=\"btn primary\" type=\"submit\">Save alert settings</button></form></div>");
+    b.push_str(&format!(
+        "<div class=\"card\"><h2>About</h2><dl><dt>Version</dt><dd>{}</dd>\
 <dt>Address</dt><dd>127.0.0.1:{port} (this server only)</dd>\
 <dt>Web process</dt><dd>unprivileged user, no root</dd>\
-<dt>Alerts, levels, assistant access</dt><dd>Coming later</dd></dl></div>",
-            esc(version),
-            esc(purpose_of(shell.purpose).map_or("not chosen yet", |p| p.title))
-        ),
-        shell,
-    )
+<dt>Levels, assistant access, language</dt><dd>Coming later</dd></dl></div>",
+        esc(version)
+    ));
+    layout("Settings", "/settings", &b, shell)
 }
 
 /// Emergency screen: rescue sheet and Undo last.
