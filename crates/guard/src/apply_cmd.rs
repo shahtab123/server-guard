@@ -158,6 +158,7 @@ pub fn apply(
         bail!("apply needs --yes when stdin is not a terminal (after showing the plan)");
     }
 
+    // Upstream apply has no --json; wrap our own envelope (PLAN: add in guard).
     let mut args: Vec<String> = vec![
         "apply".into(),
         "--profile".into(),
@@ -175,20 +176,30 @@ pub fn apply(
     if dry_run {
         args.push("--dry-run".into());
     }
-    if json {
-        args.push("--json".into());
-    }
 
     let str_refs: Vec<&str> = args.iter().map(String::as_str).collect();
     let code = run_vps(&str_refs)?;
+    let exit = exit_u8(code);
     if json {
-        let done = json!({
-            "next_step": if window.is_some() { "owner" } else { "assistant" },
-            "note": "If a confirm is pending, run `guard confirm` from a NEW SSH login."
-        });
-        eprintln!("{}", serde_json::to_string_pretty(&done)?);
+        let done = JsonEnvelope {
+            command: "apply",
+            next_step: if window.is_some() && exit == 4 {
+                "owner"
+            } else {
+                "assistant"
+            },
+            rescue: rescue.as_ref(),
+            finding_map: None,
+            result: json!({
+                "exit": exit,
+                "pending_confirm": exit == 4,
+                "note": "If a confirm is pending, run `guard confirm` from a NEW SSH login."
+            }),
+        };
+        serde_json::to_writer_pretty(io::stdout().lock(), &done)?;
+        println!();
     }
-    Ok(exit_u8(code))
+    Ok(exit)
 }
 
 pub fn confirm(txn: Option<&str>, extend: Option<&str>, json: bool) -> anyhow::Result<u8> {
@@ -199,6 +210,7 @@ pub fn confirm(txn: Option<&str>, extend: Option<&str>, json: bool) -> anyhow::R
             crate::agent::AGENT_BYPASS_NOTICE
         );
     }
+    // Upstream confirm has no --json.
     let mut args: Vec<String> = vec!["confirm".into()];
     if let Some(id) = txn {
         args.push("--txn".into());
@@ -208,18 +220,21 @@ pub fn confirm(txn: Option<&str>, extend: Option<&str>, json: bool) -> anyhow::R
         args.push("--extend".into());
         args.push(d.to_owned());
     }
-    if json {
-        args.push("--json".into());
-    }
     let str_refs: Vec<&str> = args.iter().map(String::as_str).collect();
     let code = run_vps(&str_refs)?;
+    let exit = exit_u8(code);
     if json {
-        eprintln!(
-            "{}",
-            serde_json::to_string_pretty(&json!({"next_step": "assistant"}))?
-        );
+        let body = JsonEnvelope {
+            command: "confirm",
+            next_step: "assistant",
+            rescue: None,
+            finding_map: None,
+            result: json!({ "exit": exit }),
+        };
+        serde_json::to_writer_pretty(io::stdout().lock(), &body)?;
+        println!();
     }
-    Ok(exit_u8(code))
+    Ok(exit)
 }
 
 pub fn undo(last: bool, txn: Option<&str>, json: bool) -> anyhow::Result<u8> {
@@ -232,21 +247,26 @@ pub fn undo(last: bool, txn: Option<&str>, json: bool) -> anyhow::Result<u8> {
     } else {
         bail!("undo needs --last or --txn ID");
     }
-    if json {
-        args.push("--json".into());
-    }
+    // Upstream rollback has no --json.
     let str_refs: Vec<&str> = args.iter().map(String::as_str).collect();
     let code = run_vps(&str_refs)?;
+    let exit = exit_u8(code);
     if json {
-        eprintln!(
-            "{}",
-            serde_json::to_string_pretty(&json!({"next_step": "assistant"}))?
-        );
+        let body = JsonEnvelope {
+            command: "undo",
+            next_step: "assistant",
+            rescue: None,
+            finding_map: None,
+            result: json!({ "exit": exit }),
+        };
+        serde_json::to_writer_pretty(io::stdout().lock(), &body)?;
+        println!();
     }
-    Ok(exit_u8(code))
+    Ok(exit)
 }
 
 pub fn history(json: bool) -> anyhow::Result<u8> {
+    // Upstream history supports --json; add next_step beside it.
     let args: Vec<&str> = if json {
         vec!["history", "--json"]
     } else {
@@ -256,7 +276,10 @@ pub fn history(json: bool) -> anyhow::Result<u8> {
     if json {
         eprintln!(
             "{}",
-            serde_json::to_string_pretty(&json!({"next_step": "assistant"}))?
+            serde_json::to_string_pretty(&json!({
+                "next_step": "assistant",
+                "command": "history"
+            }))?
         );
     }
     Ok(exit_u8(code))
