@@ -242,4 +242,35 @@ mod tests {
         assert_eq!(deadman_for("firewall.inbound"), "5m");
         assert_eq!(deadman_for("kernel.sysctl"), "off");
     }
+
+    fn script(name: &str, body: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let p = std::env::temp_dir().join(format!("guard-test-{}-{name}.sh", std::process::id()));
+        std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        p
+    }
+
+    #[test]
+    fn apply_waiting_for_confirm_returns_quickly_with_exit_4() {
+        let exe = script("pending", "echo 'Changes are live. Run guard confirm'; sleep 3");
+        let started = Instant::now();
+        let a = run_timed(&exe, &[], 30, true).unwrap();
+        assert_eq!(a.exit, 4);
+        assert!(a.body.contains("Changes are live"));
+        assert!(started.elapsed() < Duration::from_secs(2), "must not wait for the child");
+        let _ = std::fs::remove_file(exe);
+    }
+
+    #[test]
+    fn finished_run_returns_its_own_exit_and_a_hung_one_is_stopped() {
+        let ok = script("ok", "echo done; exit 0");
+        let a = run_timed(&ok, &[], 30, true).unwrap();
+        assert_eq!((a.exit, a.body.trim()), (0, "done"));
+        let hung = script("hung", "sleep 20");
+        let err = run_timed(&hung, &[], 1, false).unwrap_err();
+        assert!(err.contains("too long"));
+        let _ = std::fs::remove_file(ok);
+        let _ = std::fs::remove_file(hung);
+    }
 }
