@@ -128,3 +128,26 @@ fn skill_file_has_the_header_assistants_need() {
     let text = read("skills/guard-server-security/SKILL.md");
     assert!(text.starts_with("---\nname: guard-server-security\ndescription: "));
 }
+
+#[test]
+fn every_helper_operation_and_add_on_is_in_the_docs() {
+    let helper = read("crates/guard/src/ui/helper.rs");
+    let ui_doc = read("docs/ui.md");
+    let mut ops = BTreeSet::new();
+    for line in helper.lines() {
+        if let Some(rest) = line.trim_start().strip_prefix("(\"") {
+            if let Some((name, tail)) = rest.split_once('"') {
+                if tail.starts_with(", [") && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
+                    ops.insert(name.to_owned());
+                }
+            }
+        }
+    }
+    assert!(ops.len() > 40, "found too few helper operations ({}), the pattern needs updating", ops.len());
+    let missing: Vec<&String> = ops.iter().filter(|o| !ui_doc.contains(&format!("`{o}`"))).collect();
+    assert!(missing.is_empty(), "docs/ui.md does not list these helper operations: {missing:?}");
+    let readme = read("README.md").to_lowercase();
+    for id in guard::addons::IDS {
+        assert!(readme.contains(id), "the README does not mention the {id} add-on");
+    }
+}
