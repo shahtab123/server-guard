@@ -295,3 +295,11 @@ footer b{color:#fff;font-size:22px;letter-spacing:-.03em;display:block;margin-bo
 .sf-never li{font-size:15px;line-height:1.55;color:#6b6480}
 .sf-never b{display:block;font:650 16px var(--sans);color:#221B3A;margin-bottom:4px}
 @media(max-width:900px){.sf{padding:56px 0 44px}.sf-in{padding:0 18px}.sf-flow{grid-template-columns:1fr;gap:0}.sf-ar{width:2px;height:34px;margin:0}.sf-ar::after{right:-4px;top:auto;bottom:0;transform:rotate(135deg)}.sf-ar.line{border-top:0;border-left:2px dashed #FF5E4D;height:44px}.sf-ar.line::after{top:auto;right:-6px;bottom:0}.sf-ar em{left:14px;top:12px;transform:none}.sf-never{grid-template-columns:1fr;gap:18px}}
+/* safety arrows, phone: heads centred on the line, pointing down */
+@media(max-width:900px){
+.sf-ar{width:2px;height:36px;justify-self:center}
+.sf-ar::after{box-sizing:border-box;width:10px;height:10px;left:-4px;right:auto;top:auto;bottom:-1px;transform:rotate(135deg)}
+.sf-ar.line{width:0;height:48px;border-left:2px dashed #FF5E4D;border-top:0;background:none}
+.sf-ar.line::after{left:-6px;bottom:-1px;top:auto;right:auto}
+.sf-ar em{left:14px;top:14px;width:auto;text-align:left;transform:none}
+}
