@@ -32,6 +32,7 @@ pub mod speed;
 pub mod updates;
 pub mod mcp;
 pub mod outside;
+pub mod rebuild;
 pub mod changes;
 pub mod keys;
 pub mod panic;
