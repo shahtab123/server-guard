@@ -107,3 +107,11 @@
   undo.addEventListener("click", () => { win.classList.remove("done"); undo.disabled = true; go.disabled = false; paint(false); });
   paint(false);
 })();
+
+// mobile menu
+(() => {
+  const b = document.querySelector(".burger"), l = document.getElementById("links"); if (!b || !l) return;
+  const set = (o) => { l.classList.toggle("open", o); b.setAttribute("aria-expanded", String(o)); };
+  b.addEventListener("click", () => set(!l.classList.contains("open")));
+  l.addEventListener("click", (e) => { if (e.target.closest("a")) set(false); });
+})();
