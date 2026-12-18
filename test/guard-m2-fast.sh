@@ -746,23 +746,41 @@ ps -eo user:20,args | grep 'guard ui-web' | grep -v grep | grep -q '^nobody' || 
 [ "$(code_of $B/fixes)" = 401 ] || fail "page open without a session"
 [ "$(code_of -c $J "$B/enter?code=$CODE")" = 303 ] || fail "login failed"
 [ "$(code_of "$B/enter?code=$CODE")" = 401 ] || fail "code reusable"
-for p in / /fixes /monitor /history /settings /emergency; do
+[ "$(code_of $B/app.js)" = 200 ] || fail "app.js not served"
+[ "$(code_of $B/app.css)" = 200 ] || fail "app.css not served"
+for p in / /fixes /monitor /addons /traps /updates /history /settings /change-purpose /emergency; do
   [ "$(code_of -b $J $B$p)" = 200 ] || fail "page $p not 200 (before check)"
 done
 page=$(curl -s -b $J $B/)
-echo "$page" | grep -q 'Run the first check' || fail "first-run screen missing"
+# First run: the purpose question comes first, then the first check.
+echo "$page" | grep -q 'What is this server for?' || fail "purpose question missing on first run"
 CSRF=$(echo "$page" | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
 [ -n "$CSRF" ] || fail "no csrf"
+[ "$(code_of -b $J -d "csrf=$CSRF&purpose=personal" $B/purpose)" = 403 ] || fail "purpose POST without Origin accepted"
+[ "$(code_of -b $J -H "Origin: $B" -d "csrf=$CSRF&purpose=personal" $B/purpose)" = 303 ] || fail "purpose not saved"
+page=$(curl -s -b $J $B/)
+echo "$page" | grep -q 'Run the first check' || fail "first-check screen missing after the purpose was chosen"
+curl -s -b $J $B/settings | grep -q 'Personal or hobby' || fail "chosen purpose not shown in Settings"
 [ "$(code_of -b $J -d "csrf=$CSRF" $B/check)" = 403 ] || fail "POST without Origin accepted"
 [ "$(code_of -b $J -H "Origin: $B" -d "csrf=bad" $B/check)" = 403 ] || fail "POST with bad csrf accepted"
 [ "$(code_of -b $J -H "Origin: $B" -d "csrf=$CSRF" $B/confirm)" = 404 ] || fail "UI offers confirm"
 [ "$(code_of -b $J -H "Origin: $B" -d "csrf=$CSRF" $B/check)" = 303 ] || fail "check did not finish"
-for p in / /fixes /monitor /history /settings /emergency; do
+for p in / /fixes /monitor /addons /traps /updates /history /settings /emergency; do
   curl -s -b $J $B$p -o /tmp/ui-page$(echo $p | tr / _).html
   grep -q 'Guard' /tmp/ui-page$(echo $p | tr / _).html || fail "page $p empty"
 done
 grep -q 'to fix' /tmp/ui-page_.html || fail "overview has no 'to fix'"
 grep -q '<h2>Must' /tmp/ui-page_fixes.html || fail "fixes has no Must group"
+grep -q 'Safe login' /tmp/ui-page_addons.html || fail "add-ons page has no catalog"
+grep -q 'Decoy secret files' /tmp/ui-page_traps.html || fail "traps page empty"
+grep -q 'Linux updates' /tmp/ui-page_updates.html || fail "updates page empty"
+grep -q 'Machine-speed alarm' /tmp/ui-page_monitor.html || fail "monitor lacks the machine-speed card"
+grep -q 'Use an AI assistant' /tmp/ui-page_settings.html || fail "settings lacks the assistant card"
+grep -q 'never run .guard apply' /tmp/ui-page_settings.html || fail "assistant text lacks the apply rule"
+# The page may never offer the owner-only commands as buttons or routes.
+for r in /apply /confirm /undo-all /fix/confirm; do
+  [ "$(code_of -b $J -H "Origin: $B" -d "csrf=$CSRF" $B$r)" = 404 ] || fail "route $r exists"
+done
 sys_before=$(find /etc/sysctl.d -type f 2>/dev/null | sort | xargs -r sha256sum | sha256sum)
 plan=$(curl -s -b $J -H "Origin: $B" -d "csrf=$CSRF&module=kernel.sysctl" $B/fix/plan)
 echo "$plan" | grep -q 'Apply these changes' || { echo "$plan" | head -30; fail "no plan page"; }
@@ -785,7 +803,7 @@ UI
   run_remote "$tmp/ui-test.sh" | tee "$REPORT/ui.txt"
   grep -q '^UI OK' "$REPORT/ui.txt" || die "ui case failed"
   mkdir -p "$REPORT/ui-pages"
-  for f in _ _fixes _monitor _history _settings _emergency; do
+  for f in _ _fixes _monitor _addons _traps _updates _history _settings _emergency; do
     vm sudo cat /tmp/ui-page$f.html >"$REPORT/ui-pages/page$f.html" 2>/dev/null || true
   done
 }
