@@ -103,18 +103,24 @@
   <p class="tx-none" id="none">No tool matches that.</p>
 </div></section>
 
-<section class="sec sx" id="safety"><div class="sx-in">
-  <div class="sx-head" data-r>
-    <p class="sx-k">Safety</p>
-    <h2>A tool with this much power should be <em>easy to distrust.</em></h2>
-    <p>So it makes four promises, and keeps them.</p>
+<section class="sec sf" id="safety"><div class="sf-in">
+  <div class="sf-head" data-r>
+    <p class="sf-k">Safety</p>
+    <h2>Built in two parts, so the part you click <em>never has root.</em></h2>
+    <p>A tool with this much power should be easy to distrust. Here is exactly how it is split, and what it never does.</p>
   </div>
-  <div class="sx-grid">
-    <article data-r><h3><i>No</i> telemetry.</h3><p>No account and no self-update. Nothing leaves the server unless you set up an alert channel or press an install button.</p></article>
-    <article data-r><h3><i>No</i> surprise changes.</h3><p>Nothing changes without a plan you can read. Every change is backed up and journaled before it happens.</p></article>
-    <article data-r><h3><i>No</i> root web page.</h3><p>A small root helper does only a fixed list of jobs. The web page is a separate unprivileged process with a one-time login link.</p></article>
-    <article data-r><h3><i>No</i> secrets in sight.</h3><p>Passwords and keys are never printed or put in a report, and text that comes from the server is shown as plain text.</p></article>
+  <div class="sf-flow" data-r>
+    <div class="sf-node"><span class="sf-t">You</span><b>Your browser</b><p>Reached through an SSH tunnel, with a one-time login link. Nothing is opened to the internet.</p></div>
+    <i class="sf-ar" aria-hidden="true"></i>
+    <div class="sf-node"><span class="sf-t">No root</span><b>The web page</b><p>A separate, unprivileged process. Text that comes from the server is shown as plain text.</p></div>
+    <i class="sf-ar line" aria-hidden="true"><em>privilege line</em></i>
+    <div class="sf-node root"><span class="sf-t">Root</span><b>The helper</b><p>Does only a fixed list of jobs. Every change is backed up and journaled before it happens.</p></div>
   </div>
+  <ul class="sf-never" data-r>
+    <li><b>Never phones home.</b> No account and no self-update. Nothing leaves the server unless you set up an alert channel or press an install button.</li>
+    <li><b>Never changes without a plan.</b> You read the plan first, every time.</li>
+    <li><b>Never shows a secret.</b> Passwords and keys are not printed or put in a report.</li>
+  </ul>
 </div></section>
 
 <section class="sec" id="ai"><div class="wrap ai">
