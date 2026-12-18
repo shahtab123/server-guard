@@ -110,6 +110,11 @@ pub fn run_check_with_facts(
     findings.push(crate::webroot::check_tokens(fs));
     findings.push(crate::containers::check(runner));
     findings.push(crate::containers::check_ports(fs, runner));
+    findings.push(crate::basics::check_supported(fs));
+    findings.push(crate::basics::check_reboot(fs));
+    findings.push(crate::basics::check_old_services(fs));
+    findings.push(crate::basics::check_logs(fs));
+    findings.push(crate::basics::check_time(runner));
     findings.push(crate::hygiene::check_root_accounts(fs));
     findings.push(crate::hygiene::check_sudo(fs));
     findings.push(crate::hygiene::check_cron(fs));
