@@ -65,8 +65,8 @@
 
   // install terminal
   const STEPS = [
-    { t: "build", plain: "git clone <this repository> guard && cd guard\nrustup target add x86_64-unknown-linux-musl\ncargo build --release -p guard --target x86_64-unknown-linux-musl",
-      html: "<b>$</b> git clone &lt;this repository&gt; guard &amp;&amp; cd guard\n<b>$</b> rustup target add x86_64-unknown-linux-musl\n<b>$</b> cargo build --release -p guard --target x86_64-unknown-linux-musl" },
+    { t: "build", plain: "git clone https://github.com/shahtab123/server-guard guard && cd guard\nrustup target add x86_64-unknown-linux-musl\ncargo build --release -p guard --target x86_64-unknown-linux-musl",
+      html: "<b>$</b> git clone https://github.com/shahtab123/server-guard guard &amp;&amp; cd guard\n<b>$</b> rustup target add x86_64-unknown-linux-musl\n<b>$</b> cargo build --release -p guard --target x86_64-unknown-linux-musl" },
     { t: "install", plain: "sudo install -m 0755 target/x86_64-unknown-linux-musl/release/guard /usr/local/bin/guard",
       html: "<i># copy the program to the server first, then:</i>\n<b>$</b> sudo install -m 0755 target/x86_64-unknown-linux-musl/release/guard /usr/local/bin/guard" },
     { t: "check", plain: "guard check\nsudo guard ui",
