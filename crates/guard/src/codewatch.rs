@@ -203,6 +203,9 @@ pub fn parse_answer(text: &str, n: usize) -> Option<Vec<Vec<String>>> {
 }
 
 fn ask_osv(body: &str) -> Result<String, String> {
+    if let Some(m) = crate::offline::refusal("ask OSV about packages") {
+        return Err(m);
+    }
     let curl = ["/usr/bin/curl", "/bin/curl"].into_iter().find(|p| Path::new(p).exists()).ok_or("curl is not installed. Install it with: apt install curl")?;
     let mut child = Command::new(curl)
         .args(["--silent", "--show-error", "--fail", "--max-time", "60", "--proto", "=https", "--tlsv1.2", "--max-redirs", "0", "-H", "Content-Type: application/json", "--data-binary", "@-", OSV_URL])

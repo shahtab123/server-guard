@@ -112,6 +112,9 @@ pub fn send_with(curl: &Path, s: &Settings, host: &str, alert: &Alert) -> Result
 
 /// Sends with the system curl.
 pub fn send(s: &Settings, host: &str, alert: &Alert) -> Result<(), String> {
+    if let Some(m) = crate::offline::refusal("send alerts") {
+        return Err(m);
+    }
     let curl = CURL_PATHS
         .iter()
         .map(Path::new)
