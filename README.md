@@ -5,7 +5,7 @@
 ![Guard Overview](docs/screenshots/overview-desktop.png)
 
 > [!NOTE]
-> Guard is at **v0.8 and has no release yet**: build it from source (below). It is built for Debian 12/13 and Ubuntu 22.04/24.04/26.04 with systemd. The web page and the add-on installer have been tried end to end on Ubuntu 24.04 only. Expect changes before 1.0.
+> Guard is at **v0.8 and has no release yet**: build it from source (below). It is built for Debian 12/13 and Ubuntu 22.04/24.04/26.04 with systemd. The web page has been tried end to end on Ubuntu 24.04 only. The CrowdSec add-on (install, block, unblock, update, go back, remove) has been tried on Ubuntu 24.04 and Debian 13; on Debian 13 it uses CrowdSec's generic package repository, because CrowdSec has no Debian 13 one of its own. Expect changes before 1.0.
 
 ## What it does
 

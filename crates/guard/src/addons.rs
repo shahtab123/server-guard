@@ -186,12 +186,14 @@ pub fn steps(id: &str, action: Action, os: &Os) -> Result<Vec<Step>, String> {
 pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[String]) -> Result<Vec<Step>, String> {
     match id {
         "crowdsec" => {
-            let family = match (os.id.as_str(), os.codename.as_str()) {
-                ("debian", "bookworm") => "debian",
-                ("ubuntu", "jammy" | "noble") => "ubuntu",
+            let (family, suite) = match (os.id.as_str(), os.codename.as_str()) {
+                ("debian", "bookworm") => ("debian", "bookworm"),
+                // CrowdSec has no Debian 13 repository of its own; its generic one works on any distribution.
+                ("debian", "trixie") => ("any", "any"),
+                ("ubuntu", c @ ("jammy" | "noble")) => ("ubuntu", c),
                 _ => {
                     return Err(format!(
-                        "Guard installs CrowdSec on Debian 12 and Ubuntu 22.04 or 24.04. This server is {}.",
+                        "Guard installs CrowdSec on Debian 12 or 13 and Ubuntu 22.04 or 24.04. This server is {}.",
                         if os.pretty.is_empty() { "not recognised" } else { &os.pretty }
                     ))
                 }
@@ -225,7 +227,7 @@ pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[St
                         Step::Download { url: CROWDSEC_KEY_URL.into(), dest: CROWDSEC_KEY_FILE.into(), sha256: CROWDSEC_KEY_SHA256.into() },
                         Step::Write {
                             path: CROWDSEC_LIST_FILE.into(),
-                            content: format!("deb [signed-by={CROWDSEC_KEY_FILE}] https://packagecloud.io/crowdsec/crowdsec/{family}/ {} main\n", os.codename),
+                            content: format!("deb [signed-by={CROWDSEC_KEY_FILE}] https://packagecloud.io/crowdsec/crowdsec/{family}/ {suite} main\n"),
                         },
                         apt(&["update"]),
                         // CrowdSec first: the blocker asks it for a key while it is being set up.
@@ -679,7 +681,9 @@ mod tests {
     #[test]
     fn unsupported_and_unknown_are_refused() {
         assert!(steps("crowdsec", Action::Install, &os("fedora", "x")).unwrap_err().contains("Debian 12"));
-        assert!(steps("crowdsec", Action::Install, &os("debian", "trixie")).is_err());
+        assert!(steps("crowdsec", Action::Install, &os("debian", "forky")).is_err());
+        let t = steps("crowdsec", Action::Install, &os("debian", "trixie")).unwrap();
+        assert!(matches!(&t[1], Step::Write { content, .. } if content.contains("/crowdsec/any/ any main")));
         assert!(steps("rm -rf /", Action::Install, &os("debian", "bookworm")).is_err());
         assert!(info("nope").is_none());
         assert_eq!(Action::parse("install"), Some(Action::Install));
