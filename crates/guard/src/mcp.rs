@@ -84,6 +84,15 @@ impl Runner for SelfRunner {
 
 use std::io::Read;
 
+/// Names of the tools offered to assistants.
+#[must_use]
+pub fn tool_names() -> Vec<String> {
+    tools()
+        .as_array()
+        .map(|a| a.iter().filter_map(|t| t["name"].as_str().map(str::to_owned)).collect())
+        .unwrap_or_default()
+}
+
 fn tools() -> Value {
     let no_args = json!({ "type": "object", "properties": {}, "additionalProperties": false });
     json!([
