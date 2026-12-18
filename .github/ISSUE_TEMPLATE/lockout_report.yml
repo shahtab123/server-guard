@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Lockouts are treated as security bugs. If you think the issue is exploitable, report it
-        privately at https://github.com/bhimrazy/vps-ready/security/advisories/new instead.
+        privately at https://github.com/shahtab123/server-guard/security/advisories/new instead.
   - type: input
     id: version
     attributes:
