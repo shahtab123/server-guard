@@ -254,6 +254,10 @@ impl App {
                 Ok(_) => Response::redirect("/access"),
                 Err(e) => Response::html(200, pages::message("Not cleaned", "/access", &e, &shell)),
             },
+            ("POST", "/areas/run") => match self.backend.call("areas", &[]) {
+                Ok(a) => Response::html(200, pages::text_report("Results by area", "/history", a.body.trim(), &shell)),
+                Err(e) => Response::html(200, pages::message("Could not group results", "/history", &e, &shell)),
+            },
             ("POST", "/changes/run") => match self.backend.call("changes", &[]) {
                 Ok(a) => Response::html(200, pages::text_report("What changed", "/history", a.body.trim(), &shell)),
                 Err(e) => Response::html(200, pages::message("Could not compare", "/history", &e, &shell)),

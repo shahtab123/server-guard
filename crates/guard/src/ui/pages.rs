@@ -667,10 +667,11 @@ pub fn coming_later(title: &str, active: &str, text: &str, shell: &Shell) -> Str
 #[must_use]
 pub fn history(text: &str, csrf: &str, shell: &Shell) -> String {
     let since = button_form("/changes/run", csrf, &[], "Show what changed since my last look", "btn");
+    let areas = button_form("/areas/run", csrf, &[], "Group my results for an auditor", "ghost");
     layout(
         "History",
         "/history",
-        &format!("<div class=\"top\"><h1>History <small>what Guard changed</small></h1></div><div class=\"card\"><h2>Since your last look</h2><p class=\"sub\">Compares a fresh check with the one saved last time and saves today as the new starting point.</p>{since}</div><div class=\"card\"><pre class=\"plan\">{}</pre></div>", esc(text)),
+        &format!("<div class=\"top\"><h1>History <small>what Guard changed</small></h1></div><div class=\"card\"><h2>Since your last look</h2><p class=\"sub\">Compares a fresh check with the one saved last time and saves today as the new starting point.</p>{since}</div><div class=\"card\"><h2>For an auditor or customer</h2><p class=\"sub\">Groups your results by area, with the matching SOC 2 and ISO 27001 names. A guide, not an audit.</p>{areas}</div><div class=\"card\"><pre class=\"plan\">{}</pre></div>", esc(text)),
         shell,
     )
 }
