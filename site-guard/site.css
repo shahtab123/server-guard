@@ -171,3 +171,31 @@ footer b{color:#fff;font-size:22px;letter-spacing:-.03em;display:block;margin-bo
 }
 @media(max-width:940px){.shot{padding-top:26px}.note.n2{top:0}.note.n1{bottom:-22px}.hero-in{padding-bottom:90px}}
 @media(max-width:560px){.cta .btn{flex:1 1 100%;justify-content:center}.hero h1{font-size:46px}.note{font-size:12px;padding:8px 12px}.win-body{padding:16px}.find{padding:11px 11px;gap:10px}.find small{display:none}}
+/* ===== What it does v2 ===== */
+.wk{background:#FFF8F2;padding:110px 0;border-top:2px solid #221B3A}
+.wk-in{max-width:1240px;margin:0 auto;padding:0 28px;display:grid;grid-template-columns:.62fr 1.9fr;gap:56px;align-items:start}
+.wk-head{position:sticky;top:110px}
+.wk-k{display:inline-block;font:700 12.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;background:#FF5E4D;color:#fff;padding:6px 12px;border-radius:8px;margin:0 0 20px}
+.wk-head h2{font:400 clamp(40px,4.6vw,66px)/1 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;letter-spacing:-.03em;margin:0 0 18px;color:#221B3A}
+.wk-head h2 em{color:#FF5E4D}
+.wk-head p{font-size:18px;line-height:1.55;color:#5b5472;margin:0;max-width:420px}
+.wk-list{list-style:none;margin:0;padding:0;border-top:2px solid #221B3A}
+.wk-row{display:grid;grid-template-columns:56px 1fr 240px;gap:26px;align-items:center;padding:30px 16px;border-bottom:2px solid #221B3A;transition:background .2s,padding .2s}
+.wk-row:hover{background:#FFE9DA;padding-left:24px}
+.wk-n{font:400 40px/1 "Iowan Old Style",Georgia,serif;color:#FF5E4D}
+.wk-t h3{font:700 22px var(--sans);letter-spacing:-.02em;margin:0 0 6px;color:#221B3A}
+.wk-t p{margin:0;font-size:15.5px;line-height:1.55;color:#5b5472}
+.wk-t code{font:600 13.5px var(--mono);background:#fff;border:1.5px solid #EBDCCF;border-radius:6px;padding:1px 6px;color:#221B3A}
+.wk-v{background:#fff;border:2px solid #221B3A;border-radius:14px;padding:14px;box-shadow:4px 4px 0 #221B3A;font:500 12.5px/1.7 var(--mono);color:#221B3A;min-width:0}
+.v-score{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px}.v-score b{font:400 44px/1 "Iowan Old Style",Georgia,serif}.v-score span{color:#7a7190}
+.v-score i{flex:1 0 100%;height:10px;border-radius:6px;background:#F3E4D8;margin-top:8px;overflow:hidden}.v-score u{display:block;height:100%;background:#FF5E4D;border-radius:6px}
+.v-diff{display:grid}.v-diff small{color:#7a7190}.v-diff .d{color:#C23A2A}.v-diff .a{color:#14825f}
+.v-tl{display:flex;align-items:center;justify-content:space-between;position:relative;padding:6px 4px}
+.v-tl::before{content:"";position:absolute;left:8px;right:8px;top:50%;height:2px;background:#221B3A}
+.v-tl i{position:relative;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid #221B3A}.v-tl i.x{background:#FF5E4D;width:20px;height:20px}
+.v-tl-l{display:flex;justify-content:space-between;color:#7a7190;margin-top:4px}
+.v-alert{display:flex;flex-direction:column;gap:6px;font:550 13.5px/1.35 var(--sans)}
+.v-alert b{align-self:flex-start;font:700 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;background:#1FBF8F;color:#fff;padding:3px 8px;border-radius:6px}
+.v-alert.warn b{background:#E8A200}
+@media(max-width:1000px){.wk-in{grid-template-columns:1fr;gap:40px}.wk-head{position:static}.wk-row{grid-template-columns:48px 1fr}.wk-v{grid-column:2}}
+@media(max-width:560px){.wk{padding:70px 0}.wk-in{padding:0 18px}.wk-row{grid-template-columns:1fr;gap:12px;padding:24px 4px}.wk-v{grid-column:auto}.wk-n{font-size:32px}.wk-row:hover{padding-left:4px}}
