@@ -17,19 +17,34 @@
 
 <header class="hero" id="hero">
   <div class="hero-in" id="top">
-    <span class="pill"><i></i>Open source · v0.8 · build from source</span>
-    <h1>Check your server. <mark>Fix only what you choose.</mark></h1>
-    <p class="s">Guard reads your Linux server, explains every problem in plain words, and changes nothing until you approve the plan. Every change can be undone.</p>
-    <div class="cta"><a class="btn" href="#install">Install Guard</a><a class="btn ghost" href="#tools">See all 33 tools</a></div>
-    <ul class="facts">
-      <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>No account</li>
-      <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>No telemetry</li>
-      <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>No self-update</li>
-    </ul>
-  </div>
-  <div class="stage" id="stage">
-    <canvas id="scene" aria-label="Animated example: a scan moves up a stack of servers, shows three findings, then fixes them. Drag to turn it."></canvas>
-    <div class="score" aria-hidden="true"><small>Security score · example run</small><b id="sc">62</b><span id="st">Scanning…</span></div>
+    <div>
+      <span class="pill"><i></i>Open source · v0.8 · build from source</span>
+      <h1>Check your server. <mark>Fix only what you choose.</mark></h1>
+      <p class="s">Guard reads your Linux server, explains every problem in plain words, and changes nothing until you approve the plan. Every change can be undone.</p>
+      <div class="cta"><a class="btn" href="#install">Install Guard</a><a class="btn ghost" href="#tools">See all 33 tools</a></div>
+      <ul class="facts">
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>No account</li>
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>No telemetry</li>
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>No self-update</li>
+      </ul>
+    </div>
+    <div class="shot" aria-hidden="true">
+      <div class="win">
+        <div class="win-bar"><i></i><i></i><i></i><span>guard · my-server</span></div>
+        <div class="win-body">
+          <div class="sc-row">
+            <div class="ring"><svg viewBox="0 0 80 80"><circle class="bg" cx="40" cy="40" r="36"/><circle class="fg" cx="40" cy="40" r="36"/></svg><b>A</b></div>
+            <div><h3>3 problems found</h3><p>Pick what to fix. Nothing changes yet.</p></div>
+          </div>
+          <div class="find"><span class="badge hi">High</span><div><strong>Password login is on</strong><small>Switch to key-only login</small></div><span class="tick"></span></div>
+          <div class="find"><span class="badge hi">High</span><div><strong>Port 6379 open to the internet</strong><small>Close it, keep the app working</small></div><span class="tick"></span></div>
+          <div class="find"><span class="badge md">Medium</span><div><strong>Secret file readable by others</strong><small>Lock it to its owner</small></div><span class="tick"></span></div>
+          <div class="acts"><span class="go">Fix 3 selected</span><span class="undo">Undo last change</span></div>
+        </div>
+      </div>
+      <div class="note n1"><i></i>Plan shown before anything runs</div>
+      <div class="note n2"><i></i>Backup saved, undo ready</div>
+    </div>
   </div>
 </header>
 
@@ -108,8 +123,6 @@ Use only these steps: run `guard doctor --json`, then `guard check --json`, then
   <div><p>Honest status: no signed binaries, no install script, and delivery to real ntfy and Telegram is not tested end to end yet.</p></div>
 </div></footer>
 
-<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
-<script type="module" src="hero3d.js"></script>
 <script src="site.js"></script>
 </body>
 </html>
