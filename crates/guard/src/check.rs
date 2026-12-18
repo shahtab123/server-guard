@@ -117,6 +117,7 @@ pub fn run_check_with_facts(
     findings.push(crate::hygiene::check_startup(fs));
     findings.push(crate::hygiene::check_empty_passwords(fs));
     findings.push(crate::hygiene::check_authorized_keys(fs));
+    findings.push(crate::hygiene::check_world_writable(fs));
 
     // Break-in inventory is separate: never findings, never score.
     let breakin = if options.breakin {

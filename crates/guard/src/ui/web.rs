@@ -234,6 +234,24 @@ impl App {
                 Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Practice attack: all good" } else { "Practice attack: something failed" }, "/traps", a.body.trim(), &shell)),
                 Err(e) => Response::html(200, pages::message("Practice attack did not run", "/traps", &e, &shell)),
             },
+            ("POST", "/perms/plan") => match self.backend.call("perms_plan", &[]) {
+                Ok(a) => {
+                    let n = self.backend.call("perms_count", &[]).ok().and_then(|c| c.body.trim().parse::<usize>().ok()).unwrap_or(0);
+                    Response::html(200, pages::perms_review(&a.body, &plan_hash(&a.body), n, &csrf, &shell))
+                }
+                Err(e) => Response::html(200, pages::message("Cannot show the plan", "/fixes", &e, &shell)),
+            },
+            ("POST", "/perms/apply") => {
+                let hash = req.form_value("hash").unwrap_or_default();
+                match self.backend.call("perms_apply", &[&hash]) {
+                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Tightened" } else { "Not changed" }, "/fixes", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not changed", "/fixes", &e, &shell)),
+                }
+            }
+            ("POST", "/perms/restore") => match self.backend.call("perms_restore", &[]) {
+                Ok(a) => Response::html(200, pages::message("Put back", "/fixes", a.body.trim(), &shell)),
+                Err(e) => Response::html(200, pages::message("Not put back", "/fixes", &e, &shell)),
+            },
             ("POST", "/secrets/plan") => match self.backend.call("secrets_plan", &[]) {
                 Ok(a) => {
                     let n = self.backend.call("secrets_count", &[]).ok().and_then(|c| c.body.trim().parse::<usize>().ok()).unwrap_or(0);

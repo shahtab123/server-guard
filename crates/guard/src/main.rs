@@ -221,6 +221,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Tighten who can edit scheduled jobs and SSH key lists: `plan`, `apply <hash>`, `restore`. Needs sudo.
+    Perms {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Easy https for your app: `list`, `add <domain> <port>`, `remove <domain>`. Needs sudo.
     Https {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -473,6 +478,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Changes { peek } => guard::changes::cli(peek),
         Commands::Rebuild { args } => guard::rebuild::cli(&args),
         Commands::Outbound { args } => guard::outbound::cli(&args),
+        Commands::Perms { args } => guard::permfix::cli(&args),
         Commands::Auditlog { args } => guard::auditlog::cli(&args),
         Commands::Https { args } => guard::https::cli(&args),
         Commands::Drill => guard::drill::cli(&[]),
