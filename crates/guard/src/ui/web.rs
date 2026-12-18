@@ -299,7 +299,25 @@ impl App {
                 }
             }
             ("GET", "/change-purpose") => Response::html(200, pages::choose_purpose(&csrf, &shell)),
-            ("GET", "/emergency") => Response::html(200, pages::emergency(&csrf, &shell)),
+            ("GET", "/emergency") => {
+                let locked = self.backend.call("panic_status", &[]).is_ok_and(|a| a.body.trim() == "locked");
+                Response::html(200, pages::emergency(locked, &csrf, &shell))
+            }
+            ("POST", "/emergency/evidence") => match self.backend.call("panic_evidence", &[]) {
+                Ok(a) => Response::html(200, pages::text_report("Evidence", "/emergency", a.body.trim(), &shell)),
+                Err(e) => Response::html(200, pages::message("Evidence not saved", "/emergency", &e, &shell)),
+            },
+            ("POST", "/emergency/lock") => {
+                let ip = req.form_value("ip").unwrap_or_default().trim().to_owned();
+                match self.backend.call("panic_lock", &[&ip]) {
+                    Ok(a) => Response::html(200, pages::text_report(if a.exit == 0 { "Locked" } else { "Not locked" }, "/emergency", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not locked", "/emergency", &e, &shell)),
+                }
+            }
+            ("POST", "/emergency/undo") => match self.backend.call("panic_undo", &[]) {
+                Ok(a) => Response::html(200, pages::text_report("Open again", "/emergency", a.body.trim(), &shell)),
+                Err(e) => Response::html(200, pages::message("Not opened", "/emergency", &e, &shell)),
+            },
             ("POST", "/purpose") => {
                 let key = req.form_value("purpose").unwrap_or_default();
                 if pages::PURPOSES.iter().any(|p| p.key == key) {

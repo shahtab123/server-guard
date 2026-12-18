@@ -18,6 +18,9 @@ use crate::sanitize;
 pub const EVIDENCE_DIR: &str = "/var/lib/guard/evidence";
 const SAFE_PATH: &str = "/usr/sbin:/usr/bin:/sbin:/bin";
 const TABLE: &str = "guard_panic";
+/// Changes every time the server is locked, so an old self-unlock timer cannotusage: guard panic evidence | lock <your-ip> [ssh-port] | undo | status a newer lock.
+const GEN_FILE: &str = "/var/lib/guard/panic-gen";
+
 
 /// What to run to collect evidence: file name, program, arguments.
 const COMMANDS: &[(&str, &str, &[&str])] = &[
@@ -182,6 +185,7 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
             let port: u16 = rest.first().map_or(Ok(22), |p| p.parse()).map_err(|_| anyhow::anyhow!("that is not a port number"))?;
             match lock(ip, port) {
                 Ok(()) => {
+                    let _ = write_private(Path::new(GEN_FILE), &format!("{}\n", SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos())));
                     println!("Locked. Only {ip} can reach port {port}. Everything else is dropped.\nOpen it again with: sudo guard panic undo (a reboot also clears it).");
                     Ok(0)
                 }
@@ -190,6 +194,21 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
                     Ok(1)
                 }
             }
+        }
+        ["status"] => {
+            println!("{}", if nft(None, &["list", "table", "inet", TABLE]).is_ok() { "locked" } else { "open" });
+            Ok(0)
+        }
+        ["undo-in", secs] => {
+            // Started by the web page after a lock: unlocks by itself unless a newer lock was made meanwhile.
+            let secs: u64 = secs.parse().map_err(|_| anyhow::anyhow!("not a number of seconds"))?;
+            anyhow::ensure!((60..=86_400).contains(&secs), "between 60 and 86400 seconds");
+            let stamp = std::fs::read_to_string(GEN_FILE).unwrap_or_default();
+            std::thread::sleep(Duration::from_secs(secs));
+            if std::fs::read_to_string(GEN_FILE).unwrap_or_default() == stamp {
+                let _ = undo();
+            }
+            Ok(0)
         }
         ["undo"] => match undo() {
             Ok(()) => {
