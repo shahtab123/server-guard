@@ -86,6 +86,30 @@ fn docs_keep_the_owner_only_rule() {
 }
 
 #[test]
+fn readme_paste_text_matches_the_program_and_the_rules() {
+    let readme = read("README.md");
+    let block = readme
+        .split("<!-- paste:start -->")
+        .nth(1)
+        .and_then(|s| s.split("<!-- paste:end -->").next())
+        .expect("README has the paste block");
+    let real = real_commands();
+    for part in block.split("`guard ").skip(1) {
+        let word: String = part.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+        assert!(real.contains(&word), "README paste text names `guard {word}`");
+    }
+    for must in ["AGENTS.md", "guard doctor", "guard check", "guard plan", "guard apply", "guard confirm", "guard undo", "untrusted", "password"] {
+        assert!(block.contains(must), "paste text must contain {must}");
+    }
+    // Everything it forbids really is off limits to the agent account.
+    for cmd in ["apply", "confirm", "undo"] {
+        assert!(!guard::agent::agent_allows(cmd));
+    }
+    assert!(block.lines().all(|l| l.len() < 140), "keep it short enough to read");
+    assert!(root().join("AGENTS.md").exists());
+}
+
+#[test]
 fn llms_txt_links_files_that_exist() {
     let text = read("llms.txt");
     let mut n = 0;
