@@ -123,8 +123,11 @@ enum Commands {
         #[arg(long, value_name = "ID")]
         txn: Option<String>,
     },
-    /// List transactions.
-    History,
+    /// List transactions. `guard history verify` checks that the add-on history was not edited.
+    History {
+        #[arg(trailing_var_arg = true)]
+        args: Vec<String>,
+    },
     /// Open the Guard web page (127.0.0.1 only, through an SSH tunnel). Needs sudo.
     Ui {
         #[arg(long, default_value_t = 7420)]
@@ -432,7 +435,8 @@ fn run() -> anyhow::Result<u8> {
         Commands::Undo { last, txn } => {
             guard::apply_cmd::undo(last, txn.as_deref(), cli.json)
         }
-        Commands::History => guard::apply_cmd::history(cli.json),
+        Commands::History { args } if args.first().map(String::as_str) == Some("verify") => guard::chain::cli_verify(std::path::Path::new(guard::addons::HISTORY_FILE)),
+        Commands::History { .. } => guard::apply_cmd::history(cli.json),
         Commands::Ui { port } => guard::ui::run_ui(port),
         Commands::UiWeb { port } => guard::ui::run_web(port),
         Commands::Watch { once, interval } => {

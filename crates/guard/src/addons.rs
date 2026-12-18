@@ -523,13 +523,13 @@ pub fn history_line(unix: u64, id: &str, action: Action, outcome: &Result<(), St
 fn record_history(id: &str, action: Action, outcome: &Result<(), String>) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let line = history_line(now, id, action, outcome);
-    let _ = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(HISTORY_FILE).and_then(|mut f| writeln!(f, "{line}"));
+    crate::chain::append(Path::new(HISTORY_FILE), &line);
 }
 
 /// The last add-on changes, newest first, from the history file text.
 #[must_use]
 pub fn history_text(file: &str, max: usize) -> String {
-    file.lines().rev().filter(|l| !l.trim().is_empty()).take(max).map(str::to_owned).collect::<Vec<_>>().join("\n")
+    file.lines().rev().filter(|l| !l.trim().is_empty()).take(max).map(|l| crate::chain::plain(l).to_owned()).collect::<Vec<_>>().join("\n")
 }
 
 /// Runs the add-on job to the end. Writes a log and a result file. Needs root.
