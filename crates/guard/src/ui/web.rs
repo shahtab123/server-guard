@@ -298,7 +298,8 @@ impl App {
             }
             ("GET", "/traps") => {
                 let st = self.backend.call("decoys_status", &[]).ok().and_then(|a| serde_json::from_str::<crate::decoys::Status>(&a.body).ok());
-                Response::html(200, pages::traps(st.as_ref(), self.watch_age(), &csrf, &shell))
+                let audit_on = self.backend.call("auditlog_status", &[]).is_ok_and(|a| a.body.trim() == "on");
+                Response::html(200, pages::traps(st.as_ref(), self.watch_age(), audit_on, &csrf, &shell))
             }
             ("POST", "/traps/do") => {
                 let action = req.form_value("action").unwrap_or_default();
@@ -351,6 +352,13 @@ impl App {
                 let locked = self.backend.call("panic_status", &[]).is_ok_and(|a| a.body.trim() == "locked");
                 let out_on = self.backend.call("outbound_status", &[]).is_ok_and(|a| a.body.trim() == "on");
                 Response::html(200, pages::emergency(locked, out_on, &csrf, &shell))
+            }
+            ("POST", "/auditlog/on") | ("POST", "/auditlog/off") => {
+                let on = req.path == "/auditlog/on";
+                match self.backend.call(if on { "auditlog_on" } else { "auditlog_off" }, &[]) {
+                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Done" } else { "Not changed" }, "/traps", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not changed", "/traps", &e, &shell)),
+                }
             }
             ("POST", "/outbound/on") | ("POST", "/outbound/off") => {
                 let on = req.path == "/outbound/on";

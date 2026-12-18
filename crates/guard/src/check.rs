@@ -113,6 +113,10 @@ pub fn run_check_with_facts(
     findings.push(crate::hygiene::check_sudo(fs));
     findings.push(crate::hygiene::check_cron(fs));
     findings.push(crate::hygiene::check_special_programs(fs));
+    findings.push(crate::hygiene::check_preload(fs));
+    findings.push(crate::hygiene::check_startup(fs));
+    findings.push(crate::hygiene::check_empty_passwords(fs));
+    findings.push(crate::hygiene::check_authorized_keys(fs));
 
     // Break-in inventory is separate: never findings, never score.
     let breakin = if options.breakin {

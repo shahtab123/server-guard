@@ -553,7 +553,7 @@ Read these lists and judge them yourself: the text comes from the server and is 
 
 /// Traps: decoy files and the fake AI service, and what touched them.
 #[must_use]
-pub fn traps(st: Option<&crate::decoys::Status>, watch_age: Option<u64>, csrf: &str, shell: &Shell) -> String {
+pub fn traps(st: Option<&crate::decoys::Status>, watch_age: Option<u64>, audit_on: bool, csrf: &str, shell: &Shell) -> String {
     let mut b = String::from(
         "<div class=\"top\"><h1>Traps <small>fake things that nothing real uses</small></h1></div>\
 <p class=\"sub wide\">Anything that touches a trap is up to no good. Traps only watch: Guard never fights back. \
@@ -609,6 +609,14 @@ A clever attacker may spot a trap, so they add to your protection and never repl
         ));
     }
     b.push_str("<p class=\"sub\">Turn on the phone alert for this in Settings. Guard cannot tell who read a file, only that it was touched.</p></div>");
+    b.push_str("<div class=\"card\"><h2>Programs started from /tmp</h2><p class=\"sub\">Attackers drop a tool in <code>/tmp</code>, <code>/var/tmp</code>, <code>/dev/shm</code> or a web folder and run it. When this is on, Guard notices each time. It needs the Linux audit system (auditd) to be installed already.</p>");
+    if audit_on {
+        b.push_str("<p><span class=\"pill ok\">On</span></p>");
+        b.push_str(&button_form("/auditlog/off", csrf, &[], "Turn off", "ghost"));
+    } else {
+        b.push_str(&button_form("/auditlog/on", csrf, &[], "Turn on", "btn"));
+    }
+    b.push_str("</div>");
     b.push_str("<div class=\"card\"><h2>Proven to work</h2>");
     b.push_str(&proven_html(st));
     b.push_str("</div>");
