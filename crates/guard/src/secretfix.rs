@@ -1,7 +1,7 @@
 //! Lock down secret files (`.env`, keys, tokens) that other users on the server can read.
 //!
 //! Guard only removes group and other permissions (`chmod go-rwx`). It never reads, moves or edits a file's
-//! content, follows no symlink, and writes down the old permissions first so `guard secrets restore` puts them back.
+//! content, follows no symlink, and writes down the old permissions first so `guard secretsusage: guard secrets plan | hash | lock <hash> | restore` puts them back.
 
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -181,6 +181,10 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
         ["plan"] => {
             let (list, limited) = candidates();
             print!("{}", plan_text(&list, limited));
+        }
+        ["hash"] => {
+            let (list, limited) = candidates();
+            println!("{}", crate::ui::helper::plan_hash(&plan_text(&list, limited)));
         }
         ["lock", hash] => {
             let (list, limited) = candidates();
