@@ -9,7 +9,7 @@ import { DESCRIPTION, HEADLINE } from './src/lib/site.ts';
 // they now live only in the repo. Pages that still exist there keep their
 // own target; the rest were merged into the design document.
 const REPO_DOCS = 'https://github.com/bhimrazy/vps-ready/blob/main/docs';
-const keptPages = ['release', 'm7-plan'];
+const keptPages = ['release', 'done/m7-plan'];
 const mergedPages = ['architecture', 'decisions', 'scope', 'testing', 'm2-plan', 'm3-plan', 'm4-plan', 'm5-plan', 'm6-plan'];
 
 export default defineConfig({

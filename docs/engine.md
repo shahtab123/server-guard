@@ -179,7 +179,7 @@ Architectures: x86_64 and aarch64, as static musl binaries. Windows, BSD, Kubern
 | [User docs](https://vps-ready.bhimraj.com.np/docs/) | Install, quick start, guides, and the commands and security controls reference |
 | [Design](docs/design.md) | Scope and principles, how the engine and the dead-man switch work, the security model, the decisions and their reasons, and how it is tested |
 | [Supply chain and release](docs/release.md) | How users can trust a root tool: signing, provenance, reproducible builds, install script; the release checklist |
-| [M7 plan](docs/m7-plan.md) | The accepted plan from v0.7.0 to v1.0.0 |
+| [M7 plan](docs/done/m7-plan.md) | The accepted plan from v0.7.0 to v1.0.0 |
 
 The roadmap lives in the [GitHub milestones](https://github.com/bhimrazy/vps-ready/milestones): M0 skeleton, M1 read-only `detect` and `audit` (v0.1.0), M2 engine and safe modules (v0.2.0), M3 SSH, firewall and dead-man switch (v0.3.0), M4 interactive wizard (v0.4.0), M5 deployment readiness (v0.5.0), M6 private access (v0.6.0), M7 web through a tunnel (v0.7.0), Ubuntu 26.04, packaging and security fixes (v0.8.0), then `config.toml`, drift, SARIF and JUnit output and a JSON Schema (v0.9.0).
 

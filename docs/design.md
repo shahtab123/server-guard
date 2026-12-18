@@ -545,7 +545,7 @@ Each decision with its reason. Where the code later departed from a plan, this r
 
 ### Web through a tunnel (v0.7.0)
 
-The tunnel's decisions are recorded in [the M7 plan](m7-plan.md#decisions). In short: remotely-managed Cloudflare tunnels only, the token through `LoadCredential=` into a sandboxed `DynamicUser` unit, an address filter on the connector, Caddy on loopback behind it, and the journal `format` field so 1.x can promise to read every journal since 0.7.0.
+The tunnel's decisions are recorded in [the M7 plan](done/m7-plan.md#decisions). In short: remotely-managed Cloudflare tunnels only, the token through `LoadCredential=` into a sandboxed `DynamicUser` unit, an address filter on the connector, Caddy on loopback behind it, and the journal `format` field so 1.x can promise to read every journal since 0.7.0.
 
 ## Testing
 
@@ -647,4 +647,4 @@ Ubuntu 26.04 ships sudo-rs as `sudo`, and the confirm, `user.admin` and `--deadm
 | Fuzzing (`fuzz.yml`) | weekly, and on fuzz target changes | x86_64 |
 | Manual release gates | before tagging a release with Tailscale or the tunnel | Debian 13 and Ubuntu 24.04 VMs |
 
-There are no real-cloud runs yet. The M7 plan ([decision 20](m7-plan.md#accepted-recommendations)) chose a manual `workflow_dispatch` run before each release, which exports a profile, boots a provider server, checks its open ports from outside and destroys it. How to run each level locally, and how to re-capture fixtures, is in [test/README.md](../test/README.md).
+There are no real-cloud runs yet. The M7 plan ([decision 20](done/m7-plan.md#accepted-recommendations)) chose a manual `workflow_dispatch` run before each release, which exports a profile, boots a provider server, checks its open ports from outside and destroys it. How to run each level locally, and how to re-capture fixtures, is in [test/README.md](../test/README.md).
