@@ -118,6 +118,40 @@ pub fn check_time(runner: &dyn Runner) -> GuardFinding {
     }
 }
 
+
+/// Whether an `authorized_keys` line is a hardware-backed key (a FIDO2 security key such as a YubiKey).
+#[must_use]
+pub fn is_hardware_key(line: &str) -> bool {
+    !line.trim_start().starts_with('#') && line.split_whitespace().any(|t| t == "sk-ssh-ed25519@openssh.com" || t == "sk-ecdsa-sha2-nistp256@openssh.com")
+}
+
+/// `ACCT-005`: at least one admin logs in with a key that lives on a physical device.
+#[must_use]
+pub fn check_hardware_keys(fs: &dyn Fs) -> GuardFinding {
+    let (id, title) = ("ACCT-005", "A login key lives on a physical device");
+    let passwd = fs.read(Path::new("/etc/passwd")).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    let (mut keys, mut hardware) = (0, 0);
+    for l in passwd.lines() {
+        let f: Vec<&str> = l.split(':').collect();
+        let (Some(home), Some(shell)) = (f.get(5), f.get(6)) else { continue };
+        if home.is_empty() || shell.ends_with("nologin") || shell.ends_with("/false") {
+            continue;
+        }
+        let Ok(b) = fs.read(&Path::new(home).join(".ssh/authorized_keys")) else { continue };
+        for line in String::from_utf8_lossy(&b).lines().filter(|x| !x.trim().is_empty() && !x.trim_start().starts_with('#')) {
+            keys += 1;
+            hardware += usize::from(is_hardware_key(line));
+        }
+    }
+    if keys == 0 {
+        return finding(id, title, SeverityJson::Low, Label::Advanced, Status::Skip, "No SSH login keys were found.".into(), None);
+    }
+    if hardware > 0 {
+        finding(id, title, SeverityJson::Low, Label::Advanced, Status::Pass, format!("{hardware} of {keys} login keys are hardware-backed, so they cannot be copied off a computer."), None)
+    } else {
+        finding(id, title, SeverityJson::Low, Label::Advanced, Status::Fail, "All login keys are ordinary files that a thief or a hacked laptop can copy. A hardware key (FIDO2, such as a YubiKey) cannot be copied. Create one with: ssh-keygen -t ed25519-sk, then add its .pub line with guard keys or authorized_keys.".into(), None)
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -154,4 +188,16 @@ mod tests {
         assert_eq!(check_time(&say("no\n")).status, Status::Fail);
         assert_eq!(check_time(&FakeRunner::new()).status, Status::Skip);
     }
+    #[test]
+    fn hardware_keys_are_recognised() {
+        assert!(is_hardware_key("sk-ssh-ed25519@openssh.com AAAA me@pc") && is_hardware_key("no-pty sk-ecdsa-sha2-nistp256@openssh.com AAAA x"));
+        assert!(!is_hardware_key("ssh-ed25519 AAAA me") && !is_hardware_key("# sk-ssh-ed25519@openssh.com AAAA"));
+        let pw = "admin:x:1000:1000::/home/admin:/bin/bash\nwww:x:33:33::/var/www:/usr/sbin/nologin\n";
+        let plain = FakeFs::new().with_file("/etc/passwd", pw).with_file("/home/admin/.ssh/authorized_keys", "ssh-ed25519 AAAA a\n");
+        assert_eq!(check_hardware_keys(&plain).status, Status::Fail);
+        let hw = FakeFs::new().with_file("/etc/passwd", pw).with_file("/home/admin/.ssh/authorized_keys", "ssh-ed25519 AAAA a\nsk-ssh-ed25519@openssh.com BBBB b\n");
+        assert_eq!(check_hardware_keys(&hw).status, Status::Pass);
+        assert_eq!(check_hardware_keys(&FakeFs::new()).status, Status::Skip);
+    }
+
 }
