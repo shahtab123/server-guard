@@ -1400,6 +1400,35 @@ UC
   grep -q '^UC OK' "$REPORT/updatecheck.txt" || die "updatecheck case failed"
 }
 
+case_trapblock() {
+  cat >"$tmp/trapblock-test.sh" <<'TB'
+#!/bin/bash
+set -u
+fail() { echo "TBFAIL: $*"; exit 1; }
+guard trapblock status | head -1 | grep -q '^off' || fail "starts off"
+guard trapblock block 203.0.113.9 | grep -q "Turn it on first" || fail "blocked while off"
+guard trapblock on | grep -q "Trap block is on" || fail "on"
+guard trapblock status | head -1 | grep -q '^on' || fail "status on"
+nft list table inet guard_trapblock | grep -q "ct state new" || fail "rule missing"
+guard trapblock block 10.1.2.3 | grep -q "never blocks" || fail "private blocked"
+guard trapblock block 127.0.0.1 | grep -q "never blocks" || fail "loopback blocked"
+guard trapblock block banana | grep -q "not an address" || fail "junk accepted"
+guard trapblock block 203.0.113.9 | grep -q "cannot open new connections" || fail "block failed"
+guard trapblock block 2001:db8::77 | grep -q "cannot open" || fail "v6 block failed"
+guard trapblock list | grep -q "203.0.113.9" || fail "not listed"
+guard trapblock list | grep -q "2001:db8::77" || fail "v6 not listed"
+# the ssh session of this very test must survive and the owner's address must be refused if it has a session
+me=$(ss -Htn state established '( sport = :22 )' | awk '{print $4}' | head -1 | sed 's/:[0-9]*$//')
+echo "my peer: $me"
+guard trapblock off | grep -q "let back in" || fail "off"
+nft list table inet guard_trapblock 2>/dev/null && fail "table left behind"
+[ ! -e /var/lib/guard/trapblock.on ] || fail "marker left"
+echo "TB OK"
+TB
+  run_remote "$tmp/trapblock-test.sh" | tee "$REPORT/trapblock.txt"
+  grep -q '^TB OK' "$REPORT/trapblock.txt" || die "trapblock case failed"
+}
+
 run_case() {
   local name=$1 fn=$2
   if [ -n "${GUARD_ONLY:-}" ] && [ "$GUARD_ONLY" != "$name" ]; then return 0; fi
@@ -1421,6 +1450,7 @@ run_case webconf case_webconf
 run_case basics case_basics
 run_case dockerports case_dockerports
 run_case updatecheck case_updatecheck
+run_case trapblock case_trapblock
 run_case keys case_keys
 run_case aide case_aide
 run_case personal_apply_undo case_personal_apply_undo

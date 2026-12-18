@@ -253,11 +253,11 @@ impl App {
                 let st = self.backend.call("outbound_status", &[]).map(|a| a.body).unwrap_or_default();
                 Response::html(200, pages::outbound_page(st.trim() == "on", &csrf, &shell))
             }
-            ("POST", "/outbound/on") | ("POST", "/outbound/off") => {
-                let op = if req.path == "/outbound/on" { "outbound_on" } else { "outbound_off" };
-                match self.backend.call(op, &[]) {
-                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Outgoing lock" } else { "Did not work" }, "/outbound", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Did not work", "/outbound", &e, &shell)),
+            ("POST", "/trapblock/on") | ("POST", "/trapblock/off") => {
+                let on = req.path == "/trapblock/on";
+                match self.backend.call(if on { "trapblock_on" } else { "trapblock_off" }, &[]) {
+                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Done" } else { "Not changed" }, "/traps", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not changed", "/traps", &e, &shell)),
                 }
             }
             ("GET", "/https") => {
@@ -399,7 +399,8 @@ impl App {
             ("GET", "/traps") => {
                 let st = self.backend.call("decoys_status", &[]).ok().and_then(|a| serde_json::from_str::<crate::decoys::Status>(&a.body).ok());
                 let audit_on = self.backend.call("auditlog_status", &[]).is_ok_and(|a| a.body.trim() == "on");
-                Response::html(200, pages::traps(st.as_ref(), self.watch_age(), audit_on, &csrf, &shell))
+                let block_on = self.backend.call("trapblock_status", &[]).is_ok_and(|a| a.body.starts_with("on"));
+                Response::html(200, pages::traps(st.as_ref(), self.watch_age(), audit_on, block_on, &csrf, &shell))
             }
             ("POST", "/traps/do") => {
                 let action = req.form_value("action").unwrap_or_default();
@@ -462,9 +463,10 @@ impl App {
             }
             ("POST", "/outbound/on") | ("POST", "/outbound/off") => {
                 let on = req.path == "/outbound/on";
+                let back = if req.form_value("back").as_deref() == Some("/outbound") { "/outbound" } else { "/emergency" };
                 match self.backend.call(if on { "outbound_on" } else { "outbound_off" }, &[]) {
-                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Done" } else { "Not changed" }, "/emergency", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not changed", "/emergency", &e, &shell)),
+                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Done" } else { "Not changed" }, back, a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not changed", back, &e, &shell)),
                 }
             }
             ("POST", "/emergency/evidence") => match self.backend.call("panic_evidence", &[]) {

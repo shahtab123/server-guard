@@ -223,6 +223,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Opt-in: block addresses that use the fake AI service or a decoy key for 24 hours: `status`, `on`, `off`, `list`, `block <address>`. Needs sudo.
+    Trapblock {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Stop strange outgoing connections: `status`, `on [extra tcp ports]`, `off`. Needs sudo.
     Outbound {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -498,6 +503,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Codewatch { args } => guard::codewatch::cli(&args),
         Commands::Rebuild { args } => guard::rebuild::cli(&args),
         Commands::Outbound { args } => guard::outbound::cli(&args),
+        Commands::Trapblock { args } => guard::trapblock::cli(&args),
         Commands::Backup { args } => guard::backup::cli(&args),
         Commands::Perms { args } => guard::permfix::cli(&args),
         Commands::Auditlog { args } => guard::auditlog::cli(&args),
