@@ -17,6 +17,7 @@ pub const EVENTS: &[(&str, &str)] = &[
     ("audit", "A program started from /tmp or another folder anyone can write to"),
     ("code", "A package your project uses has a known vulnerability"),
     ("guardupdate", "A newer version of Guard is available"),
+    ("container", "A new container appeared on this server"),
     ("regress", "A protection that was working has stopped working"),
     ("digest", "A short summary of your server once a week"),
     ("speed", "A service account running commands at machine speed"),

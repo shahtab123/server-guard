@@ -849,7 +849,7 @@ const CATALOG: &[Item] = &[
     later("Trap services", "built into Guard", Label::Advanced, "A fake open AI model server that only scanners and attackers touch. Set up on the Traps page; it opens a port.", "traps"),
     addon("Shared attacker blocklist", "CrowdSec", Label::Advanced, "Blocks addresses other servers already caught attacking. Installed when you press Add; removable.", "crowdsec"),
     later("AI-service attacker blocklist", "trapline-ioc", Label::Advanced, "For servers that expose AI services. Shows what it would block first. Off by default.", "Later"),
-    later("Container watch", "Falco", Label::Advanced, "Alerts when something odd runs inside a container.", "Later"),
+    later("Container watch", "built into Guard", Label::Advanced, "Alerts when a container appears that was not there before, or a name starts using a different image. It only tells you; turn on its phone alert in Settings and keep the watcher running.", "settings"),
     later("Temporary access keys", "built into Guard", Label::Advanced, "Keys that expire by themselves, and a list of who can log in.", "access"),
     later("Rebuild file (guard.toml)", "built into Guard", Label::Advanced, "Writes a file that sets a new server up like this one. Recovery after a hack is a rebuild. Run sudo guard rebuild export > guard.toml from a terminal.", "terminal"),
     later("Compliance reports", "CIS, PCI DSS, SOC 2, ISO 27001", Label::Advanced, "Groups your results by area (who can log in, what the internet can reach, and so on) with the matching SOC 2 and ISO 27001 names. A guide, not an audit. On the History page.", "history"),

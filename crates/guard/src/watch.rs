@@ -220,6 +220,12 @@ pub fn once() -> (usize, Vec<String>) {
             Err(e) => failed.push(e),
         }
     }
+    if let Some(a) = crate::containerwatch::due(on("container")) {
+        match alerts::send(&cfg, &host, &a) {
+            Ok(()) => sent += 1,
+            Err(e) => failed.push(e),
+        }
+    }
     if let Some(a) = crate::updatecheck::due(on("guardupdate")) {
         match alerts::send(&cfg, &host, &a) {
             Ok(()) => sent += 1,
