@@ -203,6 +203,11 @@ enum Commands {
         #[arg(long, default_value_t = false)]
         peek: bool,
     },
+    /// `export` writes how this server is set up; `plan <file>` lists the steps for a new one. No secrets are stored.
+    Rebuild {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Harmless practice attacks that prove decoys and alerts work. Needs sudo.
     Drill,
     /// Web shell watch: `list`, `quarantine <path>`, `restore <name>`. Needs sudo.
@@ -447,6 +452,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Panic { args } => guard::panic::cli(&args),
         Commands::Keys { args } => guard::keys::cli(&args),
         Commands::Changes { peek } => guard::changes::cli(peek),
+        Commands::Rebuild { args } => guard::rebuild::cli(&args),
         Commands::Drill => guard::drill::cli(&[]),
         Commands::Outside { host } => guard::outside::cli(&[host], cli.json),
         Commands::Alerts { test } => guard::watch::alerts_cmd(test),
