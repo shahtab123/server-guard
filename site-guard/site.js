@@ -123,3 +123,12 @@
   const io = new IntersectionObserver((en) => en.forEach((e) => { if (e.isIntersecting) { links.forEach((a) => a.classList.remove("on")); map.get(e.target).classList.add("on"); } }), { rootMargin: "-40% 0px -55% 0px" });
   map.forEach((_, s) => io.observe(s));
 })();
+
+// What it does: tab viewer
+(() => {
+  const tabs = [...document.querySelectorAll(".wf-tabs button")], panes = [...document.querySelectorAll(".wf-pane")], t = document.getElementById("wf-t");
+  if (!tabs.length) return;
+  const names = ["guard check", "guard fix --plan", "guard undo", "guard watch", "guard drill", "guard outside"];
+  const pick = (i) => { tabs.forEach((b, k) => b.setAttribute("aria-selected", String(k === i))); panes.forEach((p, k) => { p.hidden = k !== i; }); t.textContent = names[i]; };
+  tabs.forEach((b, i) => { b.addEventListener("click", () => pick(i)); b.addEventListener("keydown", (e) => { if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); const n = (i + 1) % tabs.length; pick(n); tabs[n].focus(); } if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); const n = (i + tabs.length - 1) % tabs.length; pick(n); tabs[n].focus(); } }); });
+})();
