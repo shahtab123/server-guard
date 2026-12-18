@@ -568,3 +568,5 @@ AiSOC (github.com/beenuar/AiSOC, AGPL) is a large company security centre: Docke
 6. **Signed decoys (Advanced).** Fake credentials get a short signature, so a real hit on a decoy can be told from someone merely guessing the same text.
 
 Order: 1, 2, 4 and 5 first (small, no new add-on), then 3, then 6.
+
+Status (2026-12-19): all six are in. Item 5 is now a test that fails when a helper operation or add-on is missing from the docs. Item 6 is done by deriving every decoy secret from a root-only seed (`decoys::decoy_secrets`), so a key presented to the trap that matches one is a stolen decoy and a guessed one never matches.
