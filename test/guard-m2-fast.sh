@@ -1003,6 +1003,34 @@ KY
   grep -q '^KY OK' "$REPORT/keys.txt" || die "keys case failed"
 }
 
+case_outbound() {
+  cat >"$tmp/outbound-test.sh" <<'OB'
+#!/bin/bash
+set -u
+fail() { echo "OBFAIL: $*"; guard outbound off >/dev/null 2>&1; exit 1; }
+GW=$(ip route | awk '/^default/ {print $3; exit}'); [ -n "$GW" ] || fail "no gateway"
+[ "$(guard outbound status)" = off ] || fail "should start off"
+guard outbound on | grep -q "Outgoing lock is on" || fail "on"
+[ "$(guard outbound status)" = on ] || fail "status on"
+guard outbound on | grep -q "already on" || fail "double on accepted"
+# our own ssh session keeps working (this script is running over it) and a strange port is rejected
+timeout 3 bash -c "echo > /dev/tcp/$GW/4444" 2>/dev/null
+N=$(nft list table inet guard_outbound | grep -o 'packets [0-9]*' | awk '{print $2}' | tail -1)
+[ "${N:-0}" -ge 1 ] || fail "strange port was not rejected (counter ${N:-none})"
+# an ordinary port is not rejected by the lock
+BEFORE=$N; timeout 3 bash -c "echo > /dev/tcp/$GW/443" 2>/dev/null
+AFTER=$(nft list table inet guard_outbound | grep -o 'packets [0-9]*' | awk '{print $2}' | tail -1)
+[ "$AFTER" = "$BEFORE" ] || fail "port 443 was rejected"
+guard outbound off | grep -q "off" || fail "off"
+nft list table inet guard_outbound >/dev/null 2>&1 && fail "table left behind"
+guard outbound on 4444 | grep -q "plus TCP 4444" || fail "extra port"
+guard outbound off >/dev/null
+echo "OB OK"
+OB
+  run_remote "$tmp/outbound-test.sh" | tee "$REPORT/outbound.txt"
+  grep -q '^OB OK' "$REPORT/outbound.txt" || die "outbound case failed"
+}
+
 case_tools() {
   cat >"$tmp/tools-test.sh" <<'TL'
 #!/bin/bash
@@ -1050,6 +1078,7 @@ run_case ui case_ui
 run_case addon case_addon
 run_case watchsvc case_watchsvc
 run_case tools case_tools
+run_case outbound case_outbound
 run_case keys case_keys
 run_case aide case_aide
 run_case personal_apply_undo case_personal_apply_undo

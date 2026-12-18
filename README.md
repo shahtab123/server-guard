@@ -21,6 +21,7 @@
 - **Temporary SSH keys.** On the Access page, or with `sudo guard keys add <user> <hours> <public key>` gives someone access that stops by itself (sshd enforces the expiry; no port forwarding). `list`, `prune` and `revoke <id>` manage them.
 - **What changed since last time.** `sudo guard changes` shows what got better or worse since your last look, then remembers today as the new starting point (`--peek` skips saving).
 - **Rebuild file.** `sudo guard rebuild export > guard.toml` writes down how the server is set up (no passwords, keys or alert addresses). `guard rebuild plan guard.toml` lists the exact steps for a fresh server; it runs nothing.
+- **Outgoing lock.** `sudo guard outbound on` lets new outgoing connections use only ordinary ports (names, time, web, SSH) and rejects the rest, so a hacked program cannot phone home on a strange port. Button on the Emergency page. A reboot clears it.
 - **Locks down secret files.** `sudo guard secrets plan` lists `.env` files and keys other users can read; `lock` removes group and other access (content untouched), `restore` puts the old permissions back. Also in the web page under Fixes.
 - **Add-ons you install on request** (CrowdSec, a shared attacker blocklist; AIDE, which tells you when system files change). Nothing is bundled; an add-on that is off installs nothing and uses no memory.
 

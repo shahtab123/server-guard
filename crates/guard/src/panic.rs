@@ -18,7 +18,7 @@ use crate::sanitize;
 pub const EVIDENCE_DIR: &str = "/var/lib/guard/evidence";
 const SAFE_PATH: &str = "/usr/sbin:/usr/bin:/sbin:/bin";
 const TABLE: &str = "guard_panic";
-/// Changes every time the server is locked, so an old self-unlock timer cannotusage: guard panic evidence | lock <your-ip> [ssh-port] | undo | status a newer lock.
+/// Changes every time the server is locked, so an old self-unlock timer cannot undo a newer lock.
 const GEN_FILE: &str = "/var/lib/guard/panic-gen";
 
 
@@ -129,7 +129,7 @@ pub fn lock_rules(ip: IpAddr, port: u16) -> String {
     )
 }
 
-fn nft(script: Option<&str>, args: &[&str]) -> Result<(), String> {
+pub(crate) fn nft(script: Option<&str>, args: &[&str]) -> Result<(), String> {
     let path = find_tool("nft").ok_or("nft (the firewall tool) is not installed, so Guard cannot lock the server")?;
     let mut child = Command::new(path)
         .args(args)
