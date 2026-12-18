@@ -88,3 +88,22 @@
   const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.1 });
   document.querySelectorAll("[data-r]").forEach((el) => io.observe(el));
 })();
+
+// hero example card: click rows to pick, Fix applies, Undo reverts
+(() => {
+  const win = document.getElementById("win"); if (!win) return;
+  const rows = [...win.querySelectorAll(".find")], go = document.getElementById("go"), undo = document.getElementById("undo");
+  const fg = document.getElementById("rfg"), grade = document.getElementById("grade"), title = document.getElementById("wtitle"), sub = document.getElementById("wsub");
+  const picked = () => rows.filter((r) => r.getAttribute("aria-pressed") === "true").length;
+  const grades = ["C", "B", "B", "A"];
+  function paint(done) {
+    const n = picked();
+    go.textContent = done ? "Fixed" : n ? "Fix " + n + " selected" : "Pick something to fix"; go.disabled = done || !n;
+    if (done) { fg.style.strokeDashoffset = "20"; grade.textContent = "A"; title.textContent = "All clear"; sub.textContent = "Backup saved. You can undo this."; return; }
+    fg.style.strokeDashoffset = String(150 - n * 30 + (n === 3 ? 0 : 0)); grade.textContent = "C"; title.textContent = "3 problems found"; sub.textContent = n ? "Plan ready. Nothing changes until you press Fix." : "Pick what to fix. Nothing changes yet.";
+  }
+  rows.forEach((r) => r.addEventListener("click", () => { if (win.classList.contains("done")) return; r.setAttribute("aria-pressed", r.getAttribute("aria-pressed") === "true" ? "false" : "true"); paint(false); }));
+  go.addEventListener("click", () => { if (!picked()) return; win.classList.add("done"); undo.disabled = false; go.disabled = true; go.textContent = "Fixed"; rows.forEach((r) => r.setAttribute("aria-pressed", "true")); paint(true); });
+  undo.addEventListener("click", () => { win.classList.remove("done"); undo.disabled = true; go.disabled = false; paint(false); });
+  paint(false);
+})();
