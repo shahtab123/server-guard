@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "./vendor/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "./vendor/RoundedBoxGeometry.js";
+import { GLTFLoader } from "./vendor/loaders/GLTFLoader.js";
 
 const cv = document.getElementById("scene");
 const stage = document.getElementById("stage");
@@ -35,36 +36,37 @@ if (renderer) {
     { name: "Port 6379 open to the internet", bad: true, fixed: "Port closed" },
     { name: "Secret file readable by others", bad: true, fixed: "Locked to its owner" },
   ];
-  const slabGeo = new RoundedBoxGeometry(3.5, 0.52, 2.1, 6, 0.12);
-  const slabMat = new THREE.MeshPhysicalMaterial({ color: C.cream, roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.18 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x8a9a78, roughness: 0.5 });
-  const trayMat = new THREE.MeshPhysicalMaterial({ color: 0x3b4d2e, roughness: 0.45, clearcoat: 0.4 });
-  const units = UNITS.map((u) => {
-    const g = new THREE.Group(); tilt.add(g);
-    g.add(new THREE.Mesh(slabGeo, slabMat));
-    const panel = new THREE.Mesh(new RoundedBoxGeometry(3.25, 0.38, 0.06, 4, 0.025), new THREE.MeshPhysicalMaterial({ color: 0x1f2a16, roughness: 0.35, clearcoat: 0.6 })); panel.position.set(0, 0.0, 1.07); g.add(panel);
-    for (let k = 0; k < 7; k++) { const v = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.24, 0.02), darkMat); v.position.set(-1.45 + k * 0.1, 0.02, 1.1); g.add(v); }
-    [-0.25, 0.4].forEach((x) => { const t = new THREE.Mesh(new RoundedBoxGeometry(0.55, 0.26, 0.04, 4, 0.02), trayMat); t.position.set(x, 0.02, 1.1); g.add(t); });
-    const barMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: IDLE.clone(), emissiveIntensity: 1.0, roughness: 0.4 });
-    const bar = new THREE.Mesh(new RoundedBoxGeometry(2.9, 0.07, 0.03, 3, 0.015), barMat); bar.position.set(0, -0.17, 1.115); g.add(bar);
-    const ledMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: IDLE.clone(), emissiveIntensity: 1.6 });
-    const led = new THREE.Mesh(new THREE.SphereGeometry(0.075, 20, 20), ledMat); led.position.set(1.4, 0.05, 1.115); g.add(led);
-    const anchor = new THREE.Object3D(); anchor.position.set(1.8, 0, 0.6); g.add(anchor);
-    return { g, barMat, ledMat, anchor, bad: u.bad, mix: IDLE.clone() };
+  const units = [];
+  const FILES = ["computer-system", "computer-wide", "computer", "computer-screen", "computer-system"];
+  const loader = new GLTFLoader(), cache = {};
+  Promise.all([...new Set(FILES)].map((f) => loader.loadAsync("./vendor/models/" + f + ".glb").then((g) => { cache[f] = g.scene; }))).then(() => {
+    FILES.forEach((f, i) => {
+      const u = UNITS[i], proto = cache[f];
+      const box = new THREE.Box3().setFromObject(proto), size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
+      const k = 2.35 / Math.max(size.x, size.z * 0.9, size.y * 0.9), H = size.y * k;
+      const g = new THREE.Group(); tilt.add(g);
+      const m = proto.clone(true); m.scale.setScalar(k); m.position.set(-ctr.x * k, -box.min.y * k, -ctr.z * k); g.add(m);
+      const padMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: IDLE.clone(), emissiveIntensity: 1.0, roughness: 0.4 });
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 0.06, 48), padMat); pad.position.y = -0.03; g.add(pad);
+      const ledMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: IDLE.clone(), emissiveIntensity: 1.6 });
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.13, 24, 24), ledMat); led.position.set(0, H + 0.35, 0); g.add(led);
+      const anchor = new THREE.Object3D(); anchor.position.set(0, H + 0.35, 0); g.add(anchor);
+      g.position.set((i - 2) * 2.9, 0, 0);
+      units.push({ g, barMat: padMat, ledMat, anchor, bad: u.bad, mix: IDLE.clone() });
+    });
   });
-  units.forEach((u, i) => { u.g.position.y = (i - 2) * 0.82; });
 
   // scan plane
   const planeMat = new THREE.MeshBasicMaterial({ color: 0x55b02c, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false });
-  const plane = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.02, 3.0), planeMat); tilt.add(plane);
-  const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(4.6, 0.02, 3.0)), new THREE.LineBasicMaterial({ color: 0x3f8f22 })); plane.add(edge);
+  const plane = new THREE.Mesh(new THREE.BoxGeometry(0.03, 3.6, 3.4), planeMat); tilt.add(plane);
+  const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.03, 3.6, 3.4)), new THREE.LineBasicMaterial({ color: 0x3f8f22 })); plane.add(edge);
 
   // floor shadow
   const sc = document.createElement("canvas"); sc.width = sc.height = 128;
   const g2 = sc.getContext("2d"); const gr = g2.createRadialGradient(64, 64, 0, 64, 64, 64);
   gr.addColorStop(0, "rgba(27,36,20,.4)"); gr.addColorStop(1, "rgba(27,36,20,0)"); g2.fillStyle = gr; g2.fillRect(0, 0, 128, 128);
-  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(7, 5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false }));
-  shadow.rotation.x = -Math.PI / 2; shadow.position.y = -2.55; scene.add(shadow);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(17, 6), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = -0.05; scene.add(shadow);
 
   // labels
   const labs = UNITS.map(() => {
@@ -72,7 +74,7 @@ if (renderer) {
     el.innerHTML = "<i></i><span></span>"; stage.appendChild(el); return el;
   });
 
-  const T = 14, Y0 = -2.0, Y1 = 2.0;
+  const T = 14, Y0 = -6.4, Y1 = 6.4;
   const smooth = (x) => x * x * (3 - 2 * x);
   let perfT = 0;
   function setState(u, i, s) { // 0 idle, 1 scanned, 2 fixed
@@ -89,12 +91,12 @@ if (renderer) {
   function timeline(t) {
     const k = t % T;
     const py = k < 4.2 ? Y0 + (Y1 - Y0) * smooth(k / 4.2) : Y1;
-    plane.position.y = py;
+    plane.position.set(py, 1.6, 0);
     planeMat.opacity = k < 4.6 ? 0.2 : Math.max(0, 0.2 - (k - 4.6) * 0.15);
     edge.visible = k < 5;
     let issues = 0, fixedN = 0, scanned = 0;
     units.forEach((u, i) => {
-      const uy = (i - 2) * 0.82;
+      const uy = u.g.position.x;
       let s = 0;
       if (k < 12.5) {
         if (py >= uy - 0.1 && k >= 0.05) { s = 1; scanned++; }
@@ -115,7 +117,7 @@ if (renderer) {
     const w = cv.clientWidth, h = cv.clientHeight;
     renderer.setSize(w, h, false); camera.aspect = w / h;
     const narrow = camera.aspect < 1.1;
-    camera.position.set(0, narrow ? 3.2 : 2.6, narrow ? 17 : 13.4); camera.lookAt(0, -0.1, 0);
+    camera.position.set(0, narrow ? 5 : 4.4, narrow ? 26 : 15); camera.lookAt(0, 1.4, 0);
     camera.updateProjectionMatrix();
   }
   addEventListener("resize", resize); resize();
@@ -130,14 +132,14 @@ if (renderer) {
     units.forEach((u, i) => {
       u.anchor.getWorldPosition(v3); v3.project(camera);
       const x = (v3.x * 0.5 + 0.5) * w, y = (-v3.y * 0.5 + 0.5) * h;
-      labs[i].style.transform = `translate(${Math.round(x + 34)}px, ${Math.round(y - 18)}px)`;
+      labs[i].style.transform = `translate(${Math.round(x)}px, ${Math.round(y - 14 - (i % 2) * 46)}px) translate(-50%, -100%)`;
     });
   }
   function tick() {
     const now = performance.now(), dt = Math.min((now - last) / 1000, 0.05); last = now; t += dt; perfT = t;
     tx += (mx - tx) * 0.05; ty += (my - ty) * 0.05;
     if (!drag) { dragY += vel; vel *= 0.94; }
-    group.rotation.y = 0.62 + tx * 0.25 + dragY;
+    group.rotation.y = 0.12 + tx * 0.25 + dragY;
     group.rotation.x = ty * 0.06;
     group.position.y = Math.sin(t * 1.1) * 0.06;
     timeline(t);
