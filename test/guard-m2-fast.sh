@@ -1430,6 +1430,70 @@ TB
   grep -q '^TB OK' "$REPORT/trapblock.txt" || die "trapblock case failed"
 }
 
+case_watchalerts() {
+  cat >"$tmp/watchalerts-test.sh" <<'WA'
+#!/bin/bash
+set -u
+fail() { echo "WAFAIL: $*"; pkill -f /tmp/hook-server.py 2>/dev/null; exit 1; }
+export DEBIAN_FRONTEND=noninteractive
+command -v openssl >/dev/null || apt-get install -y -qq openssl >/dev/null 2>&1
+command -v docker >/dev/null || fail "docker is needed for this case"
+# a local https listener under a name the alert settings accept, trusted by the system
+echo "127.0.0.1 alerts.example.test" >> /etc/hosts
+openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/hook.key -out /tmp/hook.crt -days 2 -subj "/CN=alerts.example.test" -addext "subjectAltName=DNS:alerts.example.test" >/dev/null 2>&1 || fail "cert"
+cp /tmp/hook.crt /usr/local/share/ca-certificates/guard-hook-test.crt; update-ca-certificates >/dev/null 2>&1
+cat >/tmp/hook-server.py <<'PY'
+import http.server, ssl
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0)); b = self.rfile.read(n).decode()
+        open("/tmp/hook.log", "a").write(b + "\n"); self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b"99.9.9\n")
+    def log_message(self, *a): pass
+s = http.server.HTTPServer(("127.0.0.1", 8443), H)
+c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); c.load_cert_chain("/tmp/hook.crt", "/tmp/hook.key")
+s.socket = c.wrap_socket(s.socket, server_side=True); s.serve_forever()
+PY
+rm -f /tmp/hook.log; setsid python3 /tmp/hook-server.py >/dev/null 2>&1 &
+sleep 2
+mkdir -p /etc/guard
+printf 'purpose=\nchannel=webhook\ntarget=https://alerts.example.test:8443/hook\nchat=\nevents=container,regress,guardupdate,code\n' > /etc/guard/ui-settings
+curl -s https://alerts.example.test:8443/VERSION | grep -q 99.9.9 || fail "local listener not reachable over https"
+# turn the opt-in features on
+guard updatecheck on https://alerts.example.test:8443/VERSION | grep -q "is on" || fail "updatecheck on"
+mkdir -p /srv/wa && cat > /srv/wa/package-lock.json <<'JS'
+{"lockfileVersion":3,"packages":{"":{},"node_modules/lodash":{"version":"4.17.15"}}}
+JS
+guard codewatch on /srv/wa >/dev/null || fail "codewatch on"
+rm -f /var/lib/guard/codewatch/last /var/lib/guard/codewatch/known /var/lib/guard/containers.known /var/lib/guard/regress.state /var/lib/guard/regress-base.json
+# round 1: records the starting point; code watch and version notice speak because they have news
+guard watch --once >/dev/null 2>&1
+grep -q "newer Guard" /tmp/hook.log || { cat /tmp/hook.log; fail "version notice alert missing"; }
+grep -q "known vulnerability" /tmp/hook.log || { cat /tmp/hook.log; fail "code watch alert missing"; }
+grep -q "new container" /tmp/hook.log && fail "first container look must stay quiet"
+[ -s /var/lib/guard/containers.known ] || [ -e /var/lib/guard/containers.known ] || fail "container baseline not written"
+# round 2: a new container and a protection that stopped working
+docker rm -f guardwatchtest >/dev/null 2>&1; docker run -d --name guardwatchtest busybox sleep 300 >/dev/null 2>&1 || fail "could not start a container"
+touch /run/reboot-required; rm -f /var/lib/guard/regress.state
+: > /tmp/hook.log
+guard watch --once >/dev/null 2>&1
+grep -q "new container" /tmp/hook.log || { cat /tmp/hook.log; fail "new container alert missing"; }
+grep -q "guardwatchtest" /tmp/hook.log || fail "container name missing"
+grep -q "protection stopped" /tmp/hook.log || { cat /tmp/hook.log; fail "regression alert missing"; }
+# round 3: nothing new, nothing said
+: > /tmp/hook.log
+guard watch --once >/dev/null 2>&1
+[ ! -s /tmp/hook.log ] || { cat /tmp/hook.log; fail "repeat alerts"; }
+docker rm -f guardwatchtest >/dev/null 2>&1; rm -f /run/reboot-required
+guard updatecheck off >/dev/null; guard codewatch off >/dev/null
+pkill -f /tmp/hook-server.py
+echo "WA OK"
+WA
+  run_remote "$tmp/watchalerts-test.sh" | tee "$REPORT/watchalerts.txt"
+  grep -q '^WA OK' "$REPORT/watchalerts.txt" || die "watchalerts case failed"
+}
+
 run_case() {
   local name=$1 fn=$2
   if [ -n "${GUARD_ONLY:-}" ] && [ "$GUARD_ONLY" != "$name" ]; then return 0; fi
@@ -1452,6 +1516,7 @@ run_case basics case_basics
 run_case dockerports case_dockerports
 run_case updatecheck case_updatecheck
 run_case trapblock case_trapblock
+run_case watchalerts case_watchalerts
 run_case keys case_keys
 run_case aide case_aide
 run_case personal_apply_undo case_personal_apply_undo
