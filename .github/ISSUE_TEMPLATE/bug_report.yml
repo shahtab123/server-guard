@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         If this bug locked you out of a server, use the **Lockout report** template instead.
-        Security vulnerabilities go to https://github.com/bhimrazy/vps-ready/security/advisories/new.
+        Security vulnerabilities go to https://github.com/shahtab123/server-guard/security/advisories/new.
   - type: input
     id: version
     attributes:
