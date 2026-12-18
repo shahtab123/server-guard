@@ -833,6 +833,37 @@ curl -s -b $J $B/ | grep -q '1 address blocked' || fail "Overview tile does not 
 post "id=crowdsec&ip=203.0.113.50" /addon/unblock >/dev/null
 curl -s -b $J $B/monitor | grep -q '203.0.113.50' && fail "block still listed after Unblock"
 post "id=crowdsec&ip=not-an-ip" /addon/unblock | grep -q 'Not unblocked' || fail "bad ip accepted"
+# Updates page: step CrowdSec back one version, then update and go back through the UI.
+curl -s -b $J $B/updates | grep -q 'Linux updates' || fail "no Updates page"
+OLD=$(apt-cache madison crowdsec | awk 'NR==2{print $3}')
+NEW=$(dpkg-query -W -f='${Version}' crowdsec)
+if [ -n "$OLD" ] && [ "$OLD" != "$NEW" ]; then
+  apt-get install -y --allow-downgrades crowdsec=$OLD >/dev/null 2>&1 || fail "cannot step crowdsec back to $OLD"
+  [ "$(dpkg-query -W -f='${Version}' crowdsec)" = "$OLD" ] || fail "downgrade did not stick"
+  curl -s -b $J $B/updates | grep -q 'Update CrowdSec' || fail "Updates page does not offer the update"
+  run_job() { # action, word shown while working
+    plan=$(post "id=crowdsec&action=$1" /addon/plan)
+    H=$(echo "$plan" | sed -n 's/.*name="hash" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+    [ -n "$H" ] || { echo "$plan" | sed 's/<[^>]*>/ /g' | head; fail "no plan for $1"; }
+    [ "$(code_of -b $J -H "Origin: $B" -d "csrf=$CSRF&id=crowdsec&action=$1&hash=$H" $B/addon/run)" = 303 ] || fail "$1 did not start"
+    for i in $(seq 1 90); do
+      curl -s -b $J $B/addons > /tmp/ad-addons.html
+      grep -q "$2" /tmp/ad-addons.html || break
+      sleep 4
+    done
+  }
+  run_job update 'Updating'
+  [ "$(dpkg-query -W -f='${Version}' crowdsec)" = "$NEW" ] || { tail -15 /var/lib/guard/addons/crowdsec.log; fail "update did not reach $NEW (got $(dpkg-query -W -f='${Version}' crowdsec))"; }
+  systemctl is-active crowdsec >/dev/null || fail "crowdsec not running after update"
+  grep -q "crowdsec=$OLD" /var/lib/guard/addons/crowdsec.prev || fail "previous version not recorded"
+  curl -s -b $J $B/updates | grep -q 'Go back to that version' || fail "no go-back button"
+  run_job rollback 'Going back'
+  [ "$(dpkg-query -W -f='${Version}' crowdsec)" = "$OLD" ] || { tail -15 /var/lib/guard/addons/crowdsec.log; fail "rollback did not reach $OLD"; }
+  systemctl is-active crowdsec >/dev/null || fail "crowdsec not running after rollback"
+  echo "UPDATE+ROLLBACK OK $OLD <-> $NEW"
+else
+  echo "UPDATE+ROLLBACK SKIPPED: repository offers only $NEW"
+fi
 # Removal through the UI.
 plan=$(post "id=crowdsec&action=remove" /addon/plan)
 HASH=$(echo "$plan" | sed -n 's/.*name="hash" value="\([0-9a-f]*\)".*/\1/p' | head -1)

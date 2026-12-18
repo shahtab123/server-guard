@@ -230,7 +230,15 @@ impl App {
                     Err(e) => Response::html(200, pages::message("Not done", "/traps", &e, &shell)),
                 }
             }
-            ("GET", "/updates") => Response::html(200, pages::coming_later("Updates", "/updates", "New Guard versions, security fixes first, with a way to go back, will show here.", &shell)),
+            ("GET", "/updates") => {
+                let st = self.backend.call("updates_status", &[]).ok().and_then(|a| serde_json::from_str::<crate::updates::Status>(a.body.trim()).ok());
+                Response::html(200, pages::updates(st.as_ref(), req.query_value("refreshed").is_some(), &csrf, &shell))
+            }
+            ("POST", "/updates/refresh") => match self.backend.call("updates_refresh", &[]) {
+                Ok(a) if a.exit == 0 => Response::redirect("/updates?refreshed=1"),
+                Ok(a) => Response::html(200, pages::message("Not refreshed", "/updates", a.body.trim(), &shell)),
+                Err(e) => Response::html(200, pages::message("Not refreshed", "/updates", &e, &shell)),
+            },
             ("GET", "/history") => {
                 if shell.pending.is_some() {
                     return Response::html(200, pages::message("History", "/history", "A change is waiting for your confirm, so the history is locked for a moment. Confirm or wait for the timer, then open this page again.", &shell));

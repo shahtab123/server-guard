@@ -37,6 +37,10 @@ pub enum Action {
     Install,
     /// Take it away again.
     Remove,
+    /// Move an installed add-on to the newest version its repository offers.
+    Update,
+    /// Put back the versions that were installed before the last update.
+    Rollback,
 }
 
 impl Action {
@@ -46,6 +50,8 @@ impl Action {
         match s {
             "install" => Some(Self::Install),
             "remove" => Some(Self::Remove),
+            "update" => Some(Self::Update),
+            "rollback" => Some(Self::Rollback),
             _ => None,
         }
     }
@@ -56,8 +62,31 @@ impl Action {
         match self {
             Self::Install => "install",
             Self::Remove => "remove",
+            Self::Update => "update",
+            Self::Rollback => "rollback",
         }
     }
+}
+
+/// File holding `package=version` lines for the versions installed before the last update.
+fn prev_file(id: &str) -> PathBuf {
+    Path::new(DIR).join(format!("{id}.prev"))
+}
+
+/// A package name or version that is safe to hand to apt: letters, digits and `.+-:~` only.
+fn apt_word_ok(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 100 && !s.starts_with('-') && s.bytes().all(|b| b.is_ascii_alphanumeric() || b".+-:~".contains(&b))
+}
+
+/// Reads `package=version` lines, keeping only the packages this add-on owns.
+#[must_use]
+pub fn parse_prev(text: &str, allowed: &[&str]) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| {
+            let (p, v) = l.trim().split_once('=')?;
+            (allowed.contains(&p) && apt_word_ok(v)).then(|| format!("{p}={v}"))
+        })
+        .collect()
 }
 
 /// This server's distribution.
@@ -148,6 +177,13 @@ If you get blocked, open your hosting provider's web console and run: sudo cscli
 
 /// The exact steps for an add-on on this server, or why it cannot be done here.
 pub fn steps(id: &str, action: Action, os: &Os) -> Result<Vec<Step>, String> {
+    let installed = Path::new(installed_marker(id)).exists();
+    let prev = parse_prev(&std::fs::read_to_string(prev_file(id)).unwrap_or_default(), &CROWDSEC_PACKAGES);
+    steps_with(id, action, os, installed, &prev)
+}
+
+/// Same as `steps`, with the machine's state passed in.
+pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[String]) -> Result<Vec<Step>, String> {
     match id {
         "crowdsec" => {
             let family = match (os.id.as_str(), os.codename.as_str()) {
@@ -160,7 +196,30 @@ pub fn steps(id: &str, action: Action, os: &Os) -> Result<Vec<Step>, String> {
                     ))
                 }
             };
+            if matches!(action, Action::Update | Action::Rollback) && !installed {
+                return Err("CrowdSec is not installed, so there is nothing to update.".into());
+            }
             Ok(match action {
+                Action::Update => vec![
+                    apt(&["update"]),
+                    apt(&["install", "-y", "--only-upgrade", CROWDSEC_PACKAGES[0], CROWDSEC_PACKAGES[1]]),
+                    Step::Run { prog: "systemctl".into(), args: vec!["restart".into(), "crowdsec".into()] },
+                    Step::WaitFor { prog: "cscli".into(), args: vec!["lapi".into(), "status".into()], secs: 90 },
+                    Step::Run { prog: "systemctl".into(), args: vec!["restart".into(), "crowdsec-firewall-bouncer".into()] },
+                ],
+                Action::Rollback => {
+                    if prev.len() != CROWDSEC_PACKAGES.len() {
+                        return Err("No earlier version is recorded. Guard keeps it only after an update it ran itself.".into());
+                    }
+                    let mut args = vec!["install", "-y", "--allow-downgrades"];
+                    args.extend(prev.iter().map(String::as_str));
+                    vec![
+                        apt(&args),
+                        Step::Run { prog: "systemctl".into(), args: vec!["restart".into(), "crowdsec".into()] },
+                        Step::WaitFor { prog: "cscli".into(), args: vec!["lapi".into(), "status".into()], secs: 90 },
+                        Step::Run { prog: "systemctl".into(), args: vec!["restart".into(), "crowdsec-firewall-bouncer".into()] },
+                    ]
+                }
                 Action::Install => {
                     vec![
                         Step::Download { url: CROWDSEC_KEY_URL.into(), dest: CROWDSEC_KEY_FILE.into(), sha256: CROWDSEC_KEY_SHA256.into() },
@@ -202,6 +261,8 @@ pub fn plan_text(id: &str, action: Action, os: &Os) -> Result<String, String> {
         match action {
             Action::Install => "Install",
             Action::Remove => "Remove",
+            Action::Update => "Update",
+            Action::Rollback => "Go back to the earlier version of",
         },
         info.name,
         info.source,
@@ -402,7 +463,7 @@ pub fn run(id: &str, action: Action) -> anyhow::Result<u8> {
     }
     let os = parse_os_release(&std::fs::read_to_string("/etc/os-release").unwrap_or_default());
     let plan = steps(id, action, &os).map_err(anyhow::Error::msg)?;
-    if action == Action::Install && !Path::new("/run/systemd/system").exists() {
+    if action != Action::Remove && !Path::new("/run/systemd/system").exists() {
         anyhow::bail!("this server does not run systemd (a container, for example), so the add-on's services cannot start");
     }
     std::fs::create_dir_all(DIR)?;
@@ -418,6 +479,13 @@ pub fn run(id: &str, action: Action) -> anyhow::Result<u8> {
     let mut logf = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(log_path(id))?;
     log(&mut logf, &format!("{} {id}", action.word()));
     let mut outcome = Ok(());
+    if action == Action::Update {
+        // Remember what is installed now, so the owner can go back.
+        let versions = crate::updates::installed_versions(&CROWDSEC_PACKAGES);
+        if versions.len() == CROWDSEC_PACKAGES.len() {
+            write_file(&prev_file(id), &versions.join("\n"), 0o600)?;
+        }
+    }
     for (n, step) in plan.iter().enumerate() {
         log(&mut logf, &format!("step {}: {}", n + 1, step.describe()));
         let rw = std::fs::OpenOptions::new().append(true).open(log_path(id))?;
@@ -438,6 +506,9 @@ pub fn run(id: &str, action: Action) -> anyhow::Result<u8> {
     let _ = std::fs::remove_file(job_path(id));
     match outcome {
         Ok(()) => {
+            if action == Action::Rollback || action == Action::Remove {
+                let _ = std::fs::remove_file(prev_file(id));
+            }
             write_file(&result_path(id), "ok\n", 0o600)?;
             log(&mut logf, "done");
             Ok(0)
@@ -582,6 +653,27 @@ mod tests {
         assert!(matches!(&d[1], Step::Write { content, .. } if content.contains("/debian/ bookworm main")));
         let r = steps("crowdsec", Action::Remove, &os("debian", "bookworm")).unwrap();
         assert!(r.iter().any(|s| matches!(s, Step::Remove { path } if path.ends_with("crowdsec_crowdsec.list"))));
+    }
+
+    #[test]
+    fn update_and_rollback_steps_are_exact_and_need_an_install() {
+        let o = os("debian", "bookworm");
+        let u = steps_with("crowdsec", Action::Update, &o, true, &[]).unwrap();
+        assert!(matches!(&u[1], Step::Run { prog, args } if prog == "apt-get" && args.contains(&"--only-upgrade".to_owned()) && args.contains(&"crowdsec".to_owned())));
+        assert!(steps_with("crowdsec", Action::Update, &o, false, &[]).is_err(), "nothing to update");
+        let prev = vec!["crowdsec=1.6.2".to_owned(), "crowdsec-firewall-bouncer-nftables=0.0.30".to_owned()];
+        let r = steps_with("crowdsec", Action::Rollback, &o, true, &prev).unwrap();
+        assert!(matches!(&r[0], Step::Run { args, .. } if args.contains(&"--allow-downgrades".to_owned()) && args.contains(&"crowdsec=1.6.2".to_owned())));
+        assert!(steps_with("crowdsec", Action::Rollback, &o, true, &[]).unwrap_err().contains("No earlier version"));
+        assert_eq!(Action::parse("rollback"), Some(Action::Rollback));
+    }
+
+    #[test]
+    fn recorded_versions_must_be_safe_words_for_known_packages() {
+        let ok = parse_prev("crowdsec=1.6.2\ncrowdsec-firewall-bouncer-nftables=0.0.30+1\n", &CROWDSEC_PACKAGES);
+        assert_eq!(ok.len(), 2);
+        let bad = parse_prev("crowdsec=1.6; rm -rf /\nevil=1\ncrowdsec=--force\ncrowdsec=\n", &CROWDSEC_PACKAGES);
+        assert!(bad.is_empty(), "{bad:?}");
     }
 
     #[test]
