@@ -69,6 +69,7 @@ const NAV: &[(&str, &str, &str)] = &[
     ("/monitor", "Monitor", "activity"),
     ("/addons", "Add-ons", "puzzle"),
     ("/traps", "Traps", "target"),
+    ("/access", "Access", "shield"),
     ("/updates", "Updates", "refresh"),
     ("/history", "History", "history"),
     ("/settings", "Settings", "settings"),
@@ -1107,4 +1108,67 @@ pub fn secrets_review(plan: &str, hash: &str, restorable: usize, csrf: &str, she
 #[must_use]
 pub fn text_report(title: &str, back: &str, text: &str, shell: &Shell) -> String {
     layout(title, back, &format!("<div class=\"top\"><h1>{}</h1></div><div class=\"card\"><pre class=\"plan\">{}</pre><a class=\"btn ghost\" href=\"{back}\">Back</a></div>", esc(title), esc(text)), shell)
+}
+
+/// Temporary SSH keys: give access that ends by itself, and take it back.
+#[must_use]
+pub fn access(list: &str, csrf: &str, shell: &Shell) -> String {
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Access <small>keys that stop working by themselves</small></h1></div>\
+<p class=\"sub wide\">Give a helper, a contractor or an AI assistant a login that ends on its own. The server itself enforces the end time, even if Guard is off. \
+Port forwarding is not allowed for these keys. Paste the <b>public</b> key only (the <code>.pub</code> file).</p>",
+    );
+    b.push_str("<div class=\"card\"><h2>Give temporary access</h2><form method=\"post\" action=\"/access/add\">");
+    b.push_str(&csrf_field(csrf));
+    b.push_str("<div class=\"stack\"><label>Server user<input type=\"text\" name=\"user\" placeholder=\"admin\" maxlength=\"32\" required></label>\
+<label>Hours it lasts (1 to 720)<input type=\"number\" name=\"hours\" value=\"4\" min=\"1\" max=\"720\" required></label>\
+<label>Their public key<input type=\"text\" name=\"key\" placeholder=\"ssh-ed25519 AAAA...\" maxlength=\"4000\" required></label></div>\
+<button class=\"btn primary\" type=\"submit\">Give access</button></form><p class=\"sub\">Root is refused: use a normal admin user.</p></div>");
+    b.push_str("<div class=\"card\"><h2>Temporary keys now</h2>");
+    let rows: Vec<Vec<&str>> = list.lines().map(|l| l.split_whitespace().collect::<Vec<_>>()).filter(|f| f.len() >= 5 && f[0].len() == 8).collect();
+    if rows.is_empty() {
+        b.push_str("<p class=\"sub\">None.</p>");
+    }
+    for f in &rows {
+        let state = if f[1] == "expired" { "<span class=\"badge unk\">Expired</span>" } else { "<span class=\"badge rec\">Active</span>" };
+        b.push_str(&format!(
+            "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{state} <code>{}</code> <span class=\"dim\">{}</span></div><p class=\"sub\">Ends {} (server time, UTC) · {}</p></div><div class=\"fact\">{}</div></div>",
+            esc(f[0]),
+            esc(f[4..].join(" ").as_str()),
+            esc(&nice_stamp(f[3])),
+            esc(f.last().copied().unwrap_or("")),
+            button_form("/access/revoke", csrf, &[("id", f[0])], "Remove now", "ghost small")
+        ));
+    }
+    if rows.iter().any(|f| f[1] == "expired") {
+        b.push_str(&button_form("/access/prune", csrf, &[], "Clean up expired keys", "btn small"));
+    }
+    b.push_str("</div>");
+    layout("Access", "/access", &b, shell)
+}
+
+/// `20261218173000Z` as `2026-12-18 17:30`; anything else is returned unchanged.
+fn nice_stamp(s: &str) -> String {
+    let d = s.trim_end_matches('Z');
+    if d.len() == 14 && d.chars().all(|c| c.is_ascii_digit()) {
+        format!("{}-{}-{} {}:{}", &d[0..4], &d[4..6], &d[6..8], &d[8..10], &d[10..12])
+    } else {
+        s.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod access_tests {
+    use super::*;
+
+    #[test]
+    fn stamps_read_plainly_and_hostile_text_is_escaped() {
+        assert_eq!(nice_stamp("20261218173000Z"), "2026-12-18 17:30");
+        assert_eq!(nice_stamp("x"), "x");
+        let list = "0a1b2c3d  active   expires 20261218173000Z  /home/<script>alert(1)</script>/.ssh/authorized_keys\nNo temporary keys.\n";
+        let shell = Shell { fixes: None, pending: None, purpose: None, refresh: false };
+        let html = access(list, "tok", &shell);
+        assert!(!html.contains("<script>alert"), "path text must be escaped");
+        assert!(html.contains("2026-12-18 17:30") && html.contains("/access/revoke"));
+    }
 }

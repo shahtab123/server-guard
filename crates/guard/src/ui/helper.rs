@@ -231,6 +231,21 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
             }
             Ok(a)
         }
+        ("keys_list", []) => run_timed(exe, &["keys", "list"], 20, false),
+        ("keys_prune", []) => run_timed(exe, &["keys", "prune"], 20, false),
+        ("keys_revoke", [id]) if id.len() == 8 && id.chars().all(|c| c.is_ascii_hexdigit()) => run_timed(exe, &["keys", "revoke", id], 20, false),
+        ("keys_add", [user, hours, key])
+            if !user.is_empty()
+                && user.len() <= 32
+                && user.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
+                && user.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+                && hours.len() <= 3
+                && hours.chars().all(|c| c.is_ascii_digit())
+                && key.len() <= 4000
+                && !key.chars().any(char::is_control) =>
+        {
+            run_timed(exe, &["keys", "add", user, hours, key], 20, false)
+        }
         ("secrets_count", []) => run_timed(exe, &["secrets", "count"], 20, false),
         ("secrets_restore", []) => run_timed(exe, &["secrets", "restore"], 60, false),
         ("webshell_list", []) => run_timed(exe, &["webshell", "list"], 25, false),
