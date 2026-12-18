@@ -1141,6 +1141,19 @@ for id in EXP-WEB-001 ACCT-001 ACCT-002 FILE-001; do [ "$(st $id)" = fail ] || f
 guard check 2>/dev/null | grep -q "SECRET=1" && fail "a secret was printed"
 rm -rf /var/www/html/.git /var/www/html/.env /tmp/guard-suid /etc/sudoers.d/99-guardtest; userdel -f toor 2>/dev/null
 [ "$(st ACCT-001)" = pass ] || fail "ACCT-001 did not clear"
+# tighten permissions fix: plan, apply, check clears, put back
+[ -n "$(st FILE-002)" ] && [ "$(st FILE-002)" != missing ] || fail "FILE-002 not reported"
+echo '17 * * * * root true' > /etc/cron.d/guard-perm; chmod 666 /etc/cron.d/guard-perm
+guard perms plan | grep -q "/etc/cron.d/guard-perm  0666 -> 0644" || { guard perms plan; fail "perms plan"; }
+H=$(guard perms hash); [ -n "$H" ] || fail "perms hash"
+guard perms apply deadbeef | grep -q "changed since" || fail "wrong hash accepted"
+guard perms apply "$H" | grep -q "0666 -> 0644" || fail "perms apply"
+[ "$(stat -c %a /etc/cron.d/guard-perm)" = 644 ] || fail "mode not tightened"
+[ "$(st CRON-001)" = pass ] || fail "CRON-001 did not clear after the fix"
+guard perms restore | grep -q "0644 -> 0666" || fail "perms restore"
+[ "$(stat -c %a /etc/cron.d/guard-perm)" = 666 ] || fail "mode not put back"
+rm -f /etc/cron.d/guard-perm
+guard history verify | grep -qi "unbroken\|intact\|ok" || fail "history after perms fix"
 mkdir -p /etc/cron.d; echo '* * * * * root curl -s http://127.0.0.1:1/x | sh' > /etc/cron.d/guard-evil
 echo "/lib/$(uname -m)-linux-gnu/libc.so.6" > /etc/ld.so.preload
 useradd -m -s /bin/bash emptyu; passwd -d emptyu >/dev/null; mkdir -p /home/emptyu/.ssh; echo 'ssh-ed25519 AAAA x' > /home/emptyu/.ssh/authorized_keys; chmod 666 /home/emptyu/.ssh/authorized_keys
