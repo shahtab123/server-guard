@@ -174,6 +174,24 @@ impl App {
                 let speed = self.speed_status();
                 Response::html(200, pages::monitor(report.as_ref(), blocks.as_deref(), web.as_ref(), speed.as_ref(), &csrf, &shell))
             }
+            ("POST", "/secrets/plan") => match self.backend.call("secrets_plan", &[]) {
+                Ok(a) => {
+                    let n = self.backend.call("secrets_count", &[]).ok().and_then(|c| c.body.trim().parse::<usize>().ok()).unwrap_or(0);
+                    Response::html(200, pages::secrets_review(&a.body, &plan_hash(&a.body), n, &csrf, &shell))
+                }
+                Err(e) => Response::html(200, pages::message("Cannot show the plan", "/fixes", &e, &shell)),
+            },
+            ("POST", "/secrets/lock") => {
+                let hash = req.form_value("hash").unwrap_or_default();
+                match self.backend.call("secrets_lock", &[&hash]) {
+                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Locked" } else { "Not locked" }, "/fixes", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not locked", "/fixes", &e, &shell)),
+                }
+            }
+            ("POST", "/secrets/restore") => match self.backend.call("secrets_restore", &[]) {
+                Ok(a) => Response::html(200, pages::message("Put back", "/fixes", a.body.trim(), &shell)),
+                Err(e) => Response::html(200, pages::message("Not put back", "/fixes", &e, &shell)),
+            },
             ("POST", "/webshell/quarantine") => {
                 let path = req.form_value("path").unwrap_or_default();
                 match self.backend.call("webshell_quarantine", &[&path]) {
