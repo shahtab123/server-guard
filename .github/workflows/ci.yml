@@ -181,14 +181,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: x86_64-unknown-linux-musl, deb_arch: amd64, suffix: "" }
-          # A pre-release version, for the Debian ~ mapping.
-          - { target: aarch64-unknown-linux-musl, deb_arch: arm64, suffix: "-rc.1" }
+          - { target: x86_64-unknown-linux-musl, suffix: "" }
+          - { target: aarch64-unknown-linux-musl, suffix: "-rc.1" }
     env:
       # The same pin as release.yml.
       RUSTUP_TOOLCHAIN: 1.100.0
       TARGET: ${{ matrix.target }}
-      DEB_ARCH: ${{ matrix.deb_arch }}
       # Fixed build metadata, as the release sets it from the tag.
       SOURCE_DATE_EPOCH: "1795000000"
       VPS_READY_COMMIT: "000000000000"
@@ -212,14 +210,14 @@ jobs:
           mkdir -p "$other/src"
           git archive HEAD | tar -x -C "$other/src"
           CARGO_HOME="$other/cargo" "$other/src/scripts/release-build.sh" "$TARGET"
-          sha256sum "target/$TARGET/release/vps-ready" "$other/src/target/$TARGET/release/vps-ready" \
+          sha256sum "target/$TARGET/release/guard" "$other/src/target/$TARGET/release/guard" \
             | tee /dev/stderr | awk '{print $1}' | uniq | wc -l | grep -qx 1
       - name: Package
         env:
           SUFFIX: ${{ matrix.suffix }}
         run: |
-          VERSION="$(cargo pkgid -p vps-ready | sed 's/.*[#@]//')$SUFFIX" \
-            scripts/package.sh "$TARGET" "$DEB_ARCH"
+          VERSION="$(cargo pkgid -p guard | sed 's/.*[#@]//')$SUFFIX" \
+            scripts/package.sh "$TARGET"
           ls -l dist
 
   # The real static binary in systemd containers: real apt, systemd and

@@ -1,147 +1,43 @@
 # Supply chain and release
 
-A hardening tool that runs as root is an obvious target for a supply-chain attack, and the users who care most about security are the ones least willing to pipe a script into a shell. This page covers how a release is built, signed and checked.
+Guard runs as root, so a release has to be checkable. This page says how a release is built and signed, and how to check it. **There is no signed release yet**: the pipeline below is written but no version tag has been pushed, and it has not run.
+
+The engine under Guard is a fork of [vps-ready](https://github.com/bhimrazy/vps-ready) (see `NOTICE`). Guard has its own release pipeline and publishes nothing to crates.io: the `guard` crate has `publish = false`.
 
 ## Build
 
-- **Toolchain:** release builds use an exact Rust version, `RUSTUP_TOOLCHAIN` in `release.yml` (1.100.0 today), because a different compiler produces different bytes; development and most CI jobs use stable. Edition 2024.
-- **Targets:** `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl`. musl targets link **statically** by default, so the binary runs on Ubuntu, Debian, Rocky and Alpine without caring about the host's glibc. Both targets build on an x86_64 `ubuntu-24.04` runner, linked with `rust-lld` and the musl CRT bundled with the Rust target (see `.cargo/config.toml`), so no cross toolchain is needed. Later, maybe `armv7` and `riscv64`.
-- **Command:** `scripts/release-build.sh <target>`, which runs `cargo auditable build --release --locked --target <target>`. cargo-auditable (pinned) embeds the dependency list in the binary for vulnerability scanners. `--locked` makes the build fail if `Cargo.lock` would change, so CI builds exactly the dependency versions that were reviewed.
-- **Release profile** (in the workspace `Cargo.toml`):
-
-  ```toml
-  [profile.release]
-  lto = "fat"          # whole-program optimization: smaller, faster binary
-  codegen-units = 1    # slower build, better optimization, more deterministic output
-  panic = "abort"      # no unwinding tables; a panic ends the process
-  strip = true         # drop symbols; smaller artifact
-  ```
-
-  Why `panic = "abort"` is safe here: the engine never relies on `Drop` running during a panic to clean up. A crash mid-transaction is handled the same way as a power cut, by the on-disk journal and the dead-man timer ([the engine flow](design.md#engine-flow)).
-- **Reproducible builds** (the target). CI builds each release binary twice, from different paths and cargo homes, and fails if the hashes differ. That shows two builds match; it does not yet show that a published asset rebuilds to the same bytes. The steps:
-  1. `--locked` plus the pinned toolchain: same inputs, same compiler.
-  2. `SOURCE_DATE_EPOCH` set to the tag's commit timestamp, used for anything that would otherwise embed "now" (tarball mtimes, build metadata).
-  3. `--remap-path-prefix` for the checkout, cargo home and rustup paths, so absolute paths from the build machine don't leak into panic messages.
-  4. Deterministic archives: `tar --sort=name --mtime=@$SOURCE_DATE_EPOCH --owner=0 --group=0 --numeric-owner`, then `gzip -n`.
-  5. Planned: `make reproduce VERSION=v0.3.0`: it checks out the tag, builds both targets with the same toolchain in a container, and compares the SHA256 of each tarball with the published `checksums.txt`. Anyone can run it.
+- **Toolchain:** release builds use an exact Rust version, `RUSTUP_TOOLCHAIN` in `release.yml`, because a different compiler produces different bytes. CI rebuilds with the same pin (`ci.yml` checks they match).
+- **Targets:** `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl`. musl links **statically**, so one binary runs on Debian and Ubuntu without caring about the host's libc. Both build on an x86_64 `ubuntu-24.04` runner, linked with `rust-lld` and the musl CRT bundled with the Rust target (see `.cargo/config.toml`).
+- **Command:** `scripts/release-build.sh <target>` runs `cargo auditable build --release --locked --package guard --target <target>`. cargo-auditable (pinned and checksummed by `scripts/install-cargo-auditable.sh`) embeds the dependency list in the binary for vulnerability scanners. `--locked` fails the build if `Cargo.lock` would change. The script also checks that the binary is static, has the dependency list, and contains no build-machine path.
+- **Release profile** (workspace `Cargo.toml`): `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`, `strip = true`. A crash mid-change is handled like a power cut, by the on-disk journal and the lockout timer.
+- **Reproducible builds.** CI (`release-build` job) builds each binary twice, from different paths and cargo homes, and fails if the hashes differ. Inputs: `--locked`, the pinned compiler, `SOURCE_DATE_EPOCH` set to the tag's commit time, `--remap-path-prefix` for build paths, and deterministic archives (`tar --sort=name --mtime --owner=0 --group=0 --numeric-owner`, `gzip -n`). That shows two builds match; it does not yet show that a published file rebuilds to the same bytes.
 
 ## Release pipeline
 
-Hand-written in `.github/workflows/release.yml` and triggered by pushing a `v*` tag.
+Hand-written in `.github/workflows/release.yml`, triggered by pushing a `v*` tag. The tag must equal the `guard` crate version.
 
-```mermaid
-flowchart LR
-    tag["push tag v*<br/>(protected)"] --> build
-    subgraph build["build matrix"]
-        direction TB
-        x86["x86_64-unknown-linux-musl"]
-        arm["aarch64-unknown-linux-musl"]
-    end
-    build --> sums["checksums.txt<br/>(SHA256)"]
-    sbom["SBOM job<br/>(cargo-cyclonedx)"] --> sums
-    sums --> attest["attest<br/>(SLSA provenance + SBOM)"]
-    attest --> sign["cosign sign-blob<br/>(keyless)"]
-    sign --> draft["draft release<br/>+ install.sh"]
-    draft --> publish["publish<br/>(immutable)"]
-```
+1. **build** (one job per target): `release-build.sh`, then `package.sh`, which makes `guard-<version>-<target>.tar.gz`.
+2. **sbom** (its own read-only job): `cargo cyclonedx` writes `guard-<version>.cdx.json` (CycloneDX 1.5) from `Cargo.lock`.
+3. **release** (the `release` environment, `v*` tags only): writes `checksums.txt`, attests build provenance of the tarballs and SBOM, attests the SBOM against the tarballs, signs `checksums.txt` with cosign (keyless), and publishes the GitHub release. Assets go to a draft first, then it is published, so the release is complete before it becomes immutable. Tags such as `v0.9.0-rc.1` become pre-releases.
 
-Only the last two steps need `contents: write`, and they run in the `release` environment, which only `v*` tags can use. Only a repository admin can create a `v*` tag, so pushing the tag is the human approval: the release runs without a further click.
+Only the last job has `contents: write`, `id-token: write` and `attestations: write`. Actions are pinned by SHA and the default permission is none.
 
 ## What each release ships
 
-| Artifact | Purpose |
+| File | Purpose |
 |---|---|
-| `vps-ready-<ver>-<target>.tar.gz` | the static binary (plus LICENSE-APACHE, LICENSE-MIT, NOTICE, README, `man/` and `completions/` for bash, zsh and fish), one per target |
-| `checksums.txt` | SHA256 of everything |
-| `checksums.txt.sigstore.json` | **cosign keyless** signature bundle; signing the checksums covers all files |
-| GitHub artifact attestation | GitHub build-provenance attestation (SLSA Build L2 today; L3 needs the build in a reusable workflow, planned) |
-| `vps-ready-<ver>.cdx.json` | from v0.5: SBOM in **CycloneDX** 1.5 JSON, generated by `cargo-cyclonedx` (pinned) from `Cargo.lock`, and attested with `actions/attest` (subjects: the tarballs and `.deb` files) |
-| `vps-ready_<ver>_amd64.deb`, `_arm64.deb` | from v0.5, built with nFPM (pinned, checked against a SHA-256 pinned in the workflow) from the musl binaries: `/usr/bin/vps-ready`, the `vpsready` link, man pages, shell completions, a DEP-5 copyright file and a changelog, no maintainer scripts. Not signed on their own: `checksums.txt` and the attestation cover them. There is no apt repository: the `.deb` comes from the GitHub release |
-| `install.sh` | generated **per release** with the hashes embedded |
+| `guard-<ver>-<target>.tar.gz` | the static `guard` binary, `LICENSE-APACHE`, `LICENSE-MIT`, `NOTICE` (keeps the vps-ready credit) and `README.md`, one per target |
+| `guard-<ver>.cdx.json` | SBOM, CycloneDX 1.5 |
+| `checksums.txt` | SHA256 of the tarballs and the SBOM |
+| `checksums.txt.sigstore.json` | cosign keyless signature bundle for `checksums.txt` |
+| GitHub attestations | build provenance for each file, and the SBOM as a CycloneDX predicate of the tarballs |
 
-**Release hardening:**
-- Turn on GitHub **Immutable Releases** (assets and tags can't change after publishing). The workflow creates a draft, uploads everything, then publishes.
-- Pin all actions by SHA.
-- Default to `permissions: {}`, granting `id-token`/`attestations`/`contents: write` only to the jobs that need them.
-- Use `release` and `crates-io` environments limited to `v*` tags, plus tag rulesets: `v*` tags cannot be updated or deleted, and only repository admins can create them.
+There is no installer script, no `.deb`, no apt repository and no crates.io package. Install by downloading the tarball, verifying it ([SECURITY.md](../SECURITY.md#verifying-a-release)) and copying `guard` to `/usr/local/bin`.
 
-## Install paths, most trusted first
+## Before the first tag
 
-There is no apt repository. Outside crates.io, every install comes from the GitHub release: the tarball, the `.deb` or `install.sh`.
-
-1. **Manual verification:** the steps are in [SECURITY.md](../SECURITY.md#verifying-a-release). `cosign verify-blob` checks the signature on `checksums.txt` against the release workflow's exact identity for the tag, `sha256sum --check` checks each downloaded file against `checksums.txt`, and `gh attestation verify` with `--signer-workflow` and `--source-ref` checks the build provenance.
-2. **`install.sh`**, made "less bad":
-   - POSIX sh, about 220 lines, wrapped in `main(){…}; main "$@"` so a truncated download can't half-run.
-   - Attached to the immutable release, with the artifact hashes embedded.
-   - Verifies SHA256, and cosign/gh too if they're installed. A failed check stops the install unless `--skip-verify`; a gh that is not logged in is skipped; with no usable tool it says so and relies on the embedded hashes. `--prefix` must not be group- or other-writable.
-   - Has `--dry-run`.
-   - The README shows download, read, run; `curl | sh` is not documented.
-
-### Rust users / CI
-
-```sh
-cargo install vps-ready --locked   # compiles from source; add --version <version> for a pre-release
-```
-
-- **`cargo install --locked`** builds on your machine from the source published to crates.io. `--locked` uses the `Cargo.lock` shipped in the crate; without it, cargo resolves the newest semver-compatible dependencies, which nobody has reviewed. This path is **only as trustworthy as crates.io and that lockfile**. No cosign signature or SLSA attestation covers it. (Publishing from CI with crates.io trusted publishing, so there is no long-lived token to steal, narrows the gap.) For the full chain of trust, use the release tarball and verify it as above.
-
-### Publishing to crates.io
-
-- The `crates` job in `release.yml` publishes `sshd-config`, then `vps-ready` (which depends on it), then `vpsready`, with `cargo publish --workspace --locked` in the `crates-io` environment, using crates.io trusted publishing (no stored token).
-- Trusted publishing cannot create a crate, so each crate's first version (`0.1.0-alpha.1`) was published by hand from a clean `main` with a short-lived API token, without pushing a tag. Both crates are configured for trusted publishing (owner `bhimrazy`, repo `vps-ready`, workflow `release.yml`, environment `crates-io`) and have **trusted publishing only** turned on, so an API token can no longer publish them.
-- Pre-releases are tags such as `v0.1.0-alpha.2`: they go through the same workflow, become GitHub pre-releases, and `cargo install` skips them unless asked for with `--version`.
-- The version appears three times in the root `Cargo.toml`: `[workspace.package] version` and the `=` pins of `vps-ready` and `sshd-config` in `[workspace.dependencies]`. Bump all together.
-- `sshd-config` is published from v0.3.0 (it had `publish = false` before, and `vps-ready` depends on it). Trusted publishing cannot create it, and `cargo publish --workspace` refuses to start when any of its versions already exists on crates.io, so publishing `sshd-config` 0.3.0 by hand would make the tag's `crates` job fail. Before pushing the `v0.3.0` tag, once:
-  1. From a clean `main`, set the version to `0.3.0-alpha.1` locally (the `[workspace.package]` version and the `sshd-config` pin), run `cargo publish -p sshd-config --allow-dirty` with a short-lived API token, then discard the edit. This creates the crate; nothing depends on that pre-release.
-  2. Configure trusted publishing for `sshd-config` as for the other two (owner `bhimrazy`, repo `vps-ready`, workflow `release.yml`, environment `crates-io`), turn on **trusted publishing only**, and revoke the token.
-  3. Push the tag: the `crates` job then publishes `sshd-config` 0.3.0 before `vps-ready`.
-- The `crates` job publishes one crate at a time and skips a version that is already on crates.io, so if `vps-ready` uploads but `vpsready` fails, re-running the job (or the next tag) publishes only what is missing.
-
-## Manual checks before a release
-
-CI cannot join a tailnet, so before tagging a release that includes `net.tailscale`, the maintainer runs this on one fresh Debian 13 and one fresh Ubuntu 24.04 VM and pastes the result into the release PR:
-
-- [ ] Create a one-off, tagged, non-ephemeral auth key in the admin console. Copy it to `/root/tailscale-auth-key` with mode `0600`.
-- [ ] Apply a profile with `[modules."net.tailscale"] auth_key_file = "/root/tailscale-auth-key"`. The plan and the journal (`/var/lib/vps-ready/txn/<id>/`) show the path, never the key; `ps` during the apply shows `--auth-key=file:`.
-- [ ] `tailscale status --json`: `BackendState` is `Running`, `Self.TailscaleIPs` is set, and `Self.KeyExpiry` is absent (tagged key). `tailscale debug prefs` has `CorpDNS: false` and `RunSSH: false`.
-- [ ] `ssh admin@<tailnet address>` works from another device in the tailnet. Delete the key file.
-- [ ] Apply again: the plan has no changes.
-- [ ] `rollback --last`, then apply again with the key file deleted (the one-off key is spent): the plan brings the node up with `tailscale up --accept-dns=false` and no `--auth-key`, and it is `Running` again.
-- [ ] Close public SSH: from a login through `tailscale0`, apply `ssh_via = "tailscale0"` (or through the `private` profile's two steps) and confirm from a new login through `tailscale0`. `audit` shows `SSH-009` passing.
-- [ ] `sudo vps-ready rollback --last` from an SSH session through the tailnet shows the refusal ("this session comes through Tailscale") and changes nothing past it.
-- [ ] Reboot: `tailscaled` comes back and SSH through the tailnet works (and, with `ssh_via`, public SSH stays closed).
-- [ ] `rollback --last` until the start: the source, key and origin file are gone, `tailscale` is still installed, and the node is down but still logged in. Remove it from the tailnet with `sudo tailscale logout`.
-
-CI cannot use a real Cloudflare account either, so before tagging a release that includes `net.tunnel`, the maintainer runs this on one fresh Debian 13 and one fresh Ubuntu 24.04 VM and pastes the result into the release PR. The VM job checks the unit's credential with a placeholder token (see [Testing](design.md#secrets-never-reach-argv-the-plan-or-the-journal)), so this is the only check of a real connection and a site served through it. Use the wizard's hidden token prompt on one VM and a pre-saved token file on the other.
-
-- [ ] In the Cloudflare dashboard, create a remotely-managed tunnel on a test domain and add a published route from a test hostname to `http://127.0.0.1:80`. On the VM, run a known upstream: `echo hello > /tmp/hello.txt; cd /tmp && python3 -m http.server --bind 127.0.0.1 8080` (keep it running).
-- [ ] Token file: for the pre-saved case, `sudo install -d -m 0755 /etc/vps-ready`, then `sudo sh -c 'umask 077; cat > /etc/vps-ready/cloudflared-token'` and paste the token. For the wizard case, paste it at the hidden prompt.
-- [ ] Apply the `private` profile with Tailscale for SSH (or WireGuard) and the tunnel for the site `<hostname>` to `127.0.0.1:8080`, through `sudo vps-ready` or a profile file. Confirm from a new login, or the apply rolls back after 5 minutes. The plan and the journal show the token file's path, never the token; the apply waits for the first connection and passes.
-- [ ] `systemctl is-active vps-ready-cloudflared.service vps-ready-cloudflared-restart.path` prints `active` twice, and the tunnel shows healthy in the dashboard.
-- [ ] From outside the VM, `curl -s https://<hostname>/hello.txt` returns `hello`; the upstream's log shows the `GET`. Once, run `nc -l 127.0.0.1 8080` instead of the server and fetch the site: the request's `X-Forwarded-For` is your own address as seen from outside. `curl -sI http://<hostname>` redirects to `https`.
-- [ ] Ports, from outside: `nc -vz -w 5 <address> 80` and `443` fail. On the VM, `ss -tlnp` shows Caddy on loopback only, `ss -ulnp` shows no UDP 443, and `sudo nft list table inet vps_ready` has no `80` or `443`.
-- [ ] Close public SSH (step 2) from a login through `tailscale0`, then from outside: `nmap -Pn -p- <address>` shows no open port.
-- [ ] Apply again: the plan has no changes.
-- [ ] Reboot. `systemctl is-active vps-ready-cloudflared.service vps-ready-cloudflared-restart.path` is `active` twice, the hostname still serves `hello`, and the same `nmap` scan shows no open port.
-- [ ] Optional: `sudo apt-get install --reinstall cloudflared`. The connector's `MainPID` (`systemctl show -p MainPID vps-ready-cloudflared.service`) changes and the hostname still serves.
-- [ ] `rollback --last` until the start: the connector unit, the path unit, the restart service and `/etc/vps-ready/cloudflared-restart.sh`, the config, the repository, its key and the origin file are gone; `cloudflared` is still installed, the token file stays, and the hostname no longer serves. Delete the token file and the tunnel in the dashboard.
-
-## No self-update
-
-vps-ready never replaces itself or checks for updates ([why](design.md#foundations)). Upgrade with the `.deb`, `install.sh` or `cargo install`.
+In the repository settings: turn on immutable releases; create the `release` environment limited to `v*` tags; add tag rules so `v*` tags cannot be updated or deleted and only admins can create them. Then bump the version in the root `Cargo.toml` (the `[workspace.package]` version and the two `=` pins) and push the tag yourself. Nothing here pushes a tag.
 
 ## Repo hygiene
 
-- **Dependencies:** a short list (see [Repo layout](design.md#repo-layout)). Review every new crate with `cargo tree` (what does it pull in?) and `cargo tree -d` (duplicate versions). CI runs:
-  - `ci.yml`: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, `cargo doc`, an MSRV check, musl builds, the release build and packaging run twice to compare hashes, and `cargo deny check` (advisories from the RustSec database, licenses, banned crates and allowed sources, configured in `deny.toml`);
-  - `codeql.yml`: CodeQL analysis;
-  - `scorecard.yml`: OpenSSF Scorecard;
-  - `fuzz.yml`: the cargo-fuzz targets, weekly;
-  - `apt-keys.yml`: the embedded vendor apt keys against the vendors' published ones, weekly.
-  - Later, optionally: `cargo vet` or `cargo crev` to record who audited which dependency version.
-- **Dependabot:** `cargo` and `github-actions` ecosystems, grouped, weekly. Its `cooldown` option delays PRs for brand-new releases by a few days, which is when malicious versions usually get caught. Switch to Renovate only if we outgrow that.
-- **OpenSSF Scorecard** action plus the Best Practices badge.
-- **CODEOWNERS:** a single global owner line (`* @bhimrazy`), since there is one maintainer.
-- **Why the pipeline is hand-written** rather than generated is in [Decisions](design.md#foundations); a generator stays an option if installers or targets multiply.
-- **License:** MIT OR Apache-2.0 with DCO sign-off and no CLA ([why](design.md#foundations)).
-- **SECURITY.md:** GitHub private vulnerability reporting, supported versions, how to verify releases, and which channels are official (GitHub Releases, crates.io `vps-ready`, its alias `vpsready` and the `sshd-config` library from v0.3.0; there is no apt repository).
+CI runs `cargo fmt --check`, `clippy -D warnings`, tests, docs, an MSRV check, musl builds, the double release build, and `cargo deny check` (`deny.toml`); plus CodeQL, OpenSSF Scorecard and weekly fuzzing. Guard never replaces itself or checks for updates on its own (`guard updatecheck` only tells you when you turn it on).
