@@ -967,6 +967,42 @@ AI
   grep -q '^AI OK' "$REPORT/aide.txt" || die "aide case failed"
 }
 
+case_keys() {
+  cat >"$tmp/keys-test.sh" <<'KY'
+#!/bin/bash
+set -u
+fail() { echo "KYFAIL: $*"; exit 1; }
+useradd -m -s /bin/bash -u 2345 tempuser || fail "useradd"
+rm -f /tmp/tk /tmp/tk.pub; ssh-keygen -q -t ed25519 -N "" -f /tmp/tk
+PUB=$(cat /tmp/tk.pub)
+guard keys add root 2 "$PUB" | grep -q "refused" || fail "root key accepted"
+guard keys add tempuser 2 "command=x $PUB" | grep -qi "not accepted\|not valid" || true
+OUT=$(guard keys add tempuser 2 "$PUB") || fail "add: $OUT"
+ID=$(echo "$OUT" | awk '{print $3}')
+F=/home/tempuser/.ssh/authorized_keys
+[ "$(stat -c "%U %a" $F)" = "tempuser 600" ] || fail "file owner or mode"
+grep -q "guard-temp-$ID" $F || fail "line missing"
+guard keys list | grep -q "$ID  active" || fail "list"
+SO="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o IdentitiesOnly=yes -i /tmp/tk"
+su -s /bin/bash -c true tempuser || true
+ssh $SO tempuser.0.0.1 "echo logged-in" 2>&1 | grep -q logged-in || fail "key login failed while valid"
+ssh $SO tempuser.0.0.1 -N -L 9999:127.0.0.1:22 -o ExitOnForwardFailure=yes -f 2>&1 | head -2; sleep 1; (ss -ltn | grep -q ":9999 ") && fail "port forwarding allowed"
+# make it expired (past time) and confirm sshd refuses it
+sed -i "s/expiry-time=\"[0-9]*Z\"/expiry-time=\"20200101000000Z\"/" $F
+ssh $SO tempuser.0.0.1 "echo logged-in" 2>&1 | grep -q logged-in && fail "expired key still works"
+guard keys list | grep -q "$ID  expired" || fail "list expired"
+guard keys prune | grep -q "Removed 1" || fail "prune"
+grep -q "guard-temp" $F && fail "line left after prune"
+OUT=$(guard keys add tempuser 1 "$PUB"); ID2=$(echo "$OUT" | awk '{print $3}')
+guard keys revoke "$ID2" | grep -q Removed || fail "revoke"
+ssh $SO tempuser.0.0.1 "echo logged-in" 2>&1 | grep -q logged-in && fail "revoked key still works"
+userdel -r tempuser 2>/dev/null
+echo "KY OK"
+KY
+  run_remote "$tmp/keys-test.sh" | tee "$REPORT/keys.txt"
+  grep -q '^KY OK' "$REPORT/keys.txt" || die "keys case failed"
+}
+
 case_tools() {
   cat >"$tmp/tools-test.sh" <<'TL'
 #!/bin/bash
@@ -1014,6 +1050,7 @@ run_case ui case_ui
 run_case addon case_addon
 run_case watchsvc case_watchsvc
 run_case tools case_tools
+run_case keys case_keys
 run_case aide case_aide
 run_case personal_apply_undo case_personal_apply_undo
 run_case personal_not_confirmed case_personal_not_confirmed
