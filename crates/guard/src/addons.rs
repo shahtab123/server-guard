@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::sanitize;
 
 /// Add-ons Guard knows how to install.
-pub const IDS: &[&str] = &["crowdsec", "aide", "caddy"];
+pub const IDS: &[&str] = &["crowdsec", "aide", "caddy", "restic"];
 /// Where job files, logs and results live.
 pub const DIR: &str = "/var/lib/guard/addons";
 
@@ -185,6 +185,13 @@ whatever is there now counts as normal. Ordinary updates will show up as changes
 The name must already point to this server in DNS and the firewall must allow ports 80 and 443, or the certificate cannot be issued. \
 Guard replaces the default Caddy web page with an empty setup so nothing is shown until you add a site.",
         }),
+        "restic" => Some(Info {
+            name: "Encrypted backups (restic)",
+            source: "your distribution's own package archive (nothing is added to your package sources)",
+            risks: "restic makes encrypted, de-duplicated backups to a folder on this machine, such as a second disk or a mounted share. Nothing is sent anywhere else. \
+The backups are only as safe as the place they are stored: a backup folder on the same disk does not protect you from a dead disk or from someone who gets full control of this server. \
+Guard keeps the password in a root-only file; keep a copy of it away from this server, because without it the backups cannot be read.",
+        }),
         _ => None,
     }
 }
@@ -294,6 +301,17 @@ pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[St
                 ],
                 Action::Remove => vec![apt(&["remove", "--purge", "-y", "caddy"])],
                 Action::Update | Action::Rollback => return Err("Caddy comes from your distribution, so it updates with your normal system updates.".into()),
+            })
+        }
+        "restic" => {
+            let ok = matches!((os.id.as_str(), os.codename.as_str()), ("debian", "bookworm" | "trixie") | ("ubuntu", "jammy" | "noble"));
+            if !ok {
+                return Err(format!("Guard installs backups on Debian 12 or 13 and Ubuntu 22.04 or 24.04. This server is {}.", if os.pretty.is_empty() { "not recognised" } else { &os.pretty }));
+            }
+            Ok(match action {
+                Action::Install => vec![apt(&["update"]), apt(&["install", "-y", "restic"])],
+                Action::Remove => vec![apt(&["remove", "--purge", "-y", "restic"])],
+                Action::Update | Action::Rollback => return Err("restic comes from your distribution, so it updates with your normal system updates.".into()),
             })
         }
         _ => Err("Guard does not know that add-on.".into()),
@@ -444,6 +462,7 @@ fn installed_marker(id: &str) -> &'static str {
         "crowdsec" => "/usr/bin/cscli",
         "aide" => "/usr/bin/aide",
         "caddy" => "/usr/bin/caddy",
+        "restic" => "/usr/bin/restic",
         _ => "/nonexistent",
     }
 }

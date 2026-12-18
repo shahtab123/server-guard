@@ -636,7 +636,7 @@ fn proven_html(st: &crate::decoys::Status) -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let age = crate::changes::age_words(now.saturating_sub(st.drill_at));
     let mut h = format!(
-        "<p class=\"sub\">Last practice attack: {age} ago. <b>{}</b> worked, <b>{}</b> failed, <b>{}</b> not tried (not tried proves nothing).</p>",
+        "<p class=\"sub\">Last practice attack: {age}. <b>{}</b> worked, <b>{}</b> failed, <b>{}</b> not tried (not tried proves nothing).</p>",
         count("pass"),
         count("fail"),
         count("skip")
@@ -832,9 +832,9 @@ const CATALOG: &[Item] = &[
     later("Tighten scheduled jobs and SSH key lists", "built into Guard", Label::Optional, "Finds cron files and authorized_keys lists that other users can edit, and removes that right. You see the list first and can put it all back.", "perms"),
     now("Hardened network settings", Label::Optional, "Safer kernel network settings against spoofing and redirects.", "kernel.sysctl"),
     later("Alerts to your phone", "ntfy, Telegram, webhook", Label::Optional, "Tells you about a new login, a new open port, a full disk or high CPU. Choose where in Settings, then run sudo guard watch.", "settings"),
-    later("Backups with a test restore", "restic", Label::Optional, "Encrypted backups to a place you choose, and a scheduled check that they really restore.", "Later"),
     later("Fake-secret decoys", "built into Guard", Label::Optional, "Fake keys and files that raise an alarm the moment someone touches them. Set up on the Traps page.", "traps"),
     addon("Easy HTTPS for your app", "Caddy", Label::Optional, "Puts your website or app on a real https address and keeps the certificate renewed by itself. You add one name and the port your app uses. Needs the name to point at this server.", "caddy"),
+    addon("Encrypted backups", "restic", Label::Must, "Backs up your files to a folder on this machine, encrypted, and proves every week that a file can really be restored. A backup you never tested is only a hope. Needs a second disk or mounted share to be worth much.", "restic"),
     addon("File change check", "AIDE", Label::Optional, "Takes a snapshot of your system files and tells you which ones changed since, so a hidden change cannot go unseen. It only reports. The first snapshot takes a few minutes.", "aide"),
     later("Web shell watch", "built into Guard", Label::Optional, "Warns when a web server starts a shell, or a script appears in an upload folder or changes. Results show on Monitor, where you can quarantine a file and restore it. Turn on its phone alert in Settings; the watcher must be running.", "settings"),
     later("Secret and AI-setup scan", "safe-anything", Label::Optional, "Finds leaked keys and risky AI assistant setups. Reports only, edits nothing.", "Milestone 3"),
@@ -1078,6 +1078,11 @@ fn addon_cell(id: &str, v: &View, csrf: &str, extra: &mut String) -> (String, St
             }
             (String::from("<span class=\"you\">Please wait. This page updates by itself.</span>"), format!(" <span class=\"st mute\">{word}</span>"))
         }
+        "installed" if id == "restic" => {
+            let mut btns = String::from("<a class=\"btn small\" href=\"/backup\">Manage backups</a>");
+            btns.push_str(&button_form("/addon/plan", csrf, &[("id", id), ("action", "remove")], "Remove", "ghost small"));
+            (btns, " <span class=\"st ok\">On</span>".to_owned())
+        }
         "installed" if id == "caddy" => {
             let mut btns = String::from("<a class=\"btn small\" href=\"/https\">Manage sites</a>");
             btns.push_str(&button_form("/addon/plan", csrf, &[("id", id), ("action", "remove")], "Remove", "ghost small"));
@@ -1276,4 +1281,53 @@ pub fn https_page(list: &str, installed: bool, csrf: &str, shell: &Shell) -> Str
     }
     b.push_str("</div>");
     layout("Easy HTTPS", "/addons", &b, shell)
+}
+
+/// Backups: set up, run, test restore, schedule.
+#[must_use]
+pub fn backup_page(status: &str, installed: bool, csrf: &str, shell: &Shell) -> String {
+    let mut b = String::from("<div class=\"top\"><h1>Backups <small>encrypted, and proven to restore</small></h1></div>");
+    if !installed {
+        b.push_str("<div class=\"card\"><p>The backup add-on is not installed yet.</p><a class=\"btn\" href=\"/addons\">Open Add-ons</a></div>");
+        return layout("Backups", "/addons", &b, shell);
+    }
+    if status.trim() == "not set up" || status.trim().is_empty() {
+        b.push_str("<p class=\"sub wide\">Backups go to a folder on this machine, so choose a second disk or a mounted share. A backup on the same disk does not survive a dead disk. Guard makes the password itself and keeps it in a root-only file.</p>");
+        b.push_str("<div class=\"card\"><h2>Set up backups</h2><form method=\"post\" action=\"/backup/setup\">");
+        b.push_str(&csrf_field(csrf));
+        b.push_str("<div class=\"stack\"><label>Backup folder<input type=\"text\" name=\"repo\" placeholder=\"/mnt/backup/guard\" maxlength=\"200\" required></label>\
+<label>What to back up (one full path per line)<textarea name=\"sources\" rows=\"3\" placeholder=\"/etc&#10;/var/www&#10;/home\" required></textarea></label></div>\
+<button class=\"btn primary\" type=\"submit\">Set up backups</button></form></div>");
+        return layout("Backups", "/addons", &b, shell);
+    }
+    let get = |k: &str| status.lines().find_map(|l| l.strip_prefix(&format!("{k} "))).unwrap_or("").to_owned();
+    b.push_str(&format!("<div class=\"card\"><h2>Where</h2><p><code>{}</code></p><p class=\"sub\">Backs up: <code>{}</code></p></div>", esc(&get("repo")), esc(&get("sources"))));
+    let line = |k: &str, label: &str| {
+        let v = get(k);
+        let (cls, text) = if v == "never" || v.is_empty() {
+            ("bad", "Never".to_owned())
+        } else if v.contains(" ok") {
+            ("ok", v.clone())
+        } else {
+            ("bad", v.clone())
+        };
+        format!("<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{label}</div><p class=\"sub\">{}</p></div><div class=\"fact\"><span class=\"pill {cls}\">{}</span></div></div>", esc(&text), if cls == "ok" { "Good" } else { "Needs attention" })
+    };
+    b.push_str("<div class=\"card\"><h2>Last runs</h2>");
+    b.push_str(&line("backup", "Backup"));
+    b.push_str(&line("test", "Test restore"));
+    b.push_str("<p class=\"sub\">A backup counts only once a test restore has passed.</p></div>");
+    b.push_str("<div class=\"card\"><h2>Do it now</h2><div class=\"row\">");
+    b.push_str(&button_form("/backup/run", csrf, &[], "Back up now", "btn"));
+    b.push_str(&button_form("/backup/test", csrf, &[], "Test restore now", "ghost"));
+    b.push_str("</div></div><div class=\"card\"><h2>Every night</h2>");
+    if get("schedule") == "on" {
+        b.push_str("<p><span class=\"pill ok\">On</span> A backup at night, a test restore once a week.</p>");
+        b.push_str(&button_form("/backup/schedule-off", csrf, &[], "Turn off", "ghost"));
+    } else {
+        b.push_str("<p class=\"sub\">Off. Turn it on so backups happen without you.</p>");
+        b.push_str(&button_form("/backup/schedule-on", csrf, &[], "Turn on", "btn"));
+    }
+    b.push_str("</div>");
+    layout("Backups", "/addons", &b, shell)
 }

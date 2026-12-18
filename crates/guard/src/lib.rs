@@ -38,6 +38,8 @@ pub mod webroot;
 pub mod chain;
 pub mod https;
 pub mod outbound;
+pub mod regress;
+pub mod backup;
 pub mod permfix;
 pub mod auditlog;
 pub mod rebuild;
