@@ -33,10 +33,30 @@ const MAX_DEPTH: u32 = 6;
 #[derive(Debug, Default)]
 struct WalkState {
     hits: BTreeSet<String>,
+    /// The same files with their exact paths (for the fix; `hits` is cleaned for display).
+    raw: BTreeSet<PathBuf>,
     walked: usize,
     errors: usize,
     /// Depth, entry, or hit cap was reached before the tree was finished.
     limited: bool,
+}
+
+/// The exact paths of over-exposed secret-like files, for the fix, and whether the scan stopped early.
+#[must_use]
+pub fn overexposed_paths(fs: &dyn Fs) -> (Vec<PathBuf>, bool) {
+    let mut state = WalkState::default();
+    for root in SCAN_ROOTS {
+        let path = Path::new(root);
+        if !fs.exists(path) {
+            continue;
+        }
+        walk(fs, path, 0, &mut state);
+        if state.hits.len() >= MAX_HITS || state.walked >= MAX_WALK {
+            state.limited = true;
+            break;
+        }
+    }
+    (state.raw.into_iter().collect(), state.limited)
 }
 
 /// Finds over-exposed secret-like files. Distro-default ownership (for example
@@ -191,6 +211,7 @@ fn walk(fs: &dyn Fs, dir: &Path, depth: u32, state: &mut WalkState) {
             }
             FileKind::File => {
                 if is_secret_name(&name) && is_overexposed(&path, &meta) {
+                    state.raw.insert(path.clone());
                     state
                         .hits
                         .insert(sanitize::clean(&path.display().to_string()));

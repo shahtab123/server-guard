@@ -14,6 +14,8 @@
 - **Cannot lock you out.** A change to SSH or the firewall is reverted after 5 minutes unless you confirm from a new SSH login (`guard confirm`). The timer survives a reboot.
 - **Keeps watching.** `guard watch` tells you about a new login, a new open port, a full disk, high CPU, a web shell, a touched decoy file, or a service account running commands at machine speed. Alerts go to ntfy, Telegram or a webhook you choose.
 - **Fake-secret decoys and a fake AI service** that raise an alarm when scanners or attackers touch them.
+- **See it from outside.** `guard outside <server>`, run on your own computer, lists the ports a stranger can reach and flags risky ones.
+- **Practice attacks.** `sudo guard drill` plants throwaway decoys, touches them and checks Guard noticed, then sends a practice alert. Nothing real is touched.
 - **Add-ons you install on request** (for example CrowdSec, a shared attacker blocklist). Nothing is bundled; an add-on that is off installs nothing and uses no memory.
 
 Every item is marked **Must** (leaving it open is a clear risk), **Optional** (worth it on most servers) or **Advanced** (for people who know what they are changing), so a beginner can start with Must and an expert can go further.

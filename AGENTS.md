@@ -19,6 +19,7 @@ do not. Ask the owner to give you the `guard-agent` account instead.
    they confirm from a new login.
 5. Stop. The owner runs `sudo guard apply --module <id>` in their own terminal, or presses Apply in the Guard web page
    (`sudo guard ui`, opened through an SSH tunnel).
+5b. Optional, from the owner's own computer: `guard outside <server>` lists the ports a stranger can reach. It only connects to the one server named, so use it only on the owner's servers.
 6. After the owner says it is done, run `guard check --json` again and report what is fixed and what is left.
 
 Use `guard report --json` for a full written report.
