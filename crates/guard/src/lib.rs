@@ -26,6 +26,7 @@ pub mod addons;
 pub mod alerts;
 pub mod root;
 pub mod ui;
+pub mod decoys;
 pub mod watch;
 pub mod webshell;
 pub mod untrusted;

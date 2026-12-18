@@ -149,6 +149,17 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Decoys: `plant`, `remove`, `status`, `ai-on`, `ai-off`. Needs sudo.
+    Decoys {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Internal: the fake AI service, started by `guard watch` without privileges.
+    #[command(hide = true)]
+    TrapServe {
+        #[arg(long)]
+        port: u16,
+    },
     /// Web shell watch: `list`, `quarantine <path>`, `restore <name>`. Needs sudo.
     Webshell {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -380,6 +391,8 @@ fn run() -> anyhow::Result<u8> {
             }
         }
         Commands::Addon { args } => guard::addons::cli(&args),
+        Commands::Decoys { args } => guard::decoys::cli(&args),
+        Commands::TrapServe { port } => guard::decoys::serve(port),
         Commands::Webshell { args } => guard::webshell::cli(&args),
         Commands::Alerts { test } => guard::watch::alerts_cmd(test),
         Commands::Setup { plan, config } => {

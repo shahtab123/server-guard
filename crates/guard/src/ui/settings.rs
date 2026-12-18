@@ -13,6 +13,7 @@ pub const EVENTS: &[(&str, &str)] = &[
     ("disk", "Disk almost full"),
     ("cpu", "CPU stuck high"),
     ("webshell", "A possible web shell, or new scripts in a web folder"),
+    ("decoy", "A decoy file touched, or the fake AI service used"),
 ];
 
 /// Channels alerts can go to.
