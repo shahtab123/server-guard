@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OwnInternet Guard: check, fix, undo and watch a Linux server</title>
+<meta name="description" content="Open-source Linux server security. Check a server, fix only what you choose, undo it, and keep watching. No account, no telemetry, no self-update.">
+<style>
+:root{--bg:#fff;--ink:#14181f;--mute:#5b6573;--line:#e3e7ee;--acc:#1f5eff;--ok:#12805c;--card:#f6f8fb}
+*{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);background:var(--bg)}
+a{color:var(--acc)}.w{max-width:960px;margin:0 auto;padding:0 20px}
+header{border-bottom:1px solid var(--line)}header .w{display:flex;justify-content:space-between;align-items:center;height:56px}
+header b{font-size:17px}nav a{margin-left:18px;text-decoration:none;color:var(--mute)}
+.hero{padding:64px 0 40px}.hero h1{font-size:clamp(30px,5vw,46px);line-height:1.15;margin:0 0 16px}
+.hero p{font-size:19px;color:var(--mute);max-width:660px}
+.btn{display:inline-block;background:var(--acc);color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;margin:8px 8px 0 0}
+.btn.g{background:#fff;color:var(--ink);border:1px solid var(--line)}
+img.shot{width:100%;border:1px solid var(--line);border-radius:10px;margin:24px 0}
+h2{font-size:26px;margin:48px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}.card h3{margin:0 0 6px;font-size:17px}.card p{margin:0;color:var(--mute);font-size:15px}
+pre{background:#10151d;color:#e8edf5;padding:16px;border-radius:10px;overflow:auto;font-size:14px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;margin-right:6px}
+.must{background:#fde8e8;color:#a31616}.opt{background:#e6efff;color:#1b4fc4}.adv{background:#efe8fd;color:#5b2bb0}
+footer{border-top:1px solid var(--line);margin-top:56px;padding:24px 0;color:var(--mute);font-size:14px}
+</style>
+</head>
+<body>
+<header><div class="w"><b>OwnInternet Guard</b><nav><a href="#what">What it does</a><a href="#levels">Levels</a><a href="#start">Start</a><a href="#ai">For AI assistants</a></nav></div></header>
+<main class="w">
+<section class="hero">
+<h1>Check a Linux server. Fix what you choose. Undo it. Keep watching.</h1>
+<p>One small program written in Rust, with its own web page on the server. No account, no telemetry and no self-update: nothing leaves your server unless you set up an alert channel.</p>
+<a class="btn" href="#start">Build it from source</a><a class="btn g" href="../README.md">Read the README</a>
+<img class="shot" src="shots/overview-desktop.png" alt="Guard overview page showing a score out of 100 and findings">
+</section>
+
+<h2 id="what">What it does</h2>
+<div class="grid">
+<div class="card"><h3>Checks, never changes</h3><p><code>guard check</code> reads the server and gives a score out of 100, every finding explained in plain words.</p></div>
+<div class="card"><h3>Fixes only what you pick</h3><p>See the exact changes first. Everything it touches is backed up and <code>guard undo</code> puts it back.</p></div>
+<div class="card"><h3>Cannot lock you out</h3><p>SSH and firewall changes revert after 5 minutes unless you confirm from a new login.</p></div>
+<div class="card"><h3>Keeps watching</h3><p>New logins, open ports, web shells, touched decoy files and machine-speed activity, sent to ntfy, Telegram or a webhook you choose.</p></div>
+<div class="card"><h3>Traps for AI-era attacks</h3><p>Fake secrets and a fake AI service raise an alarm when scanners read them. Traps only watch; the optional trap block only refuses new connections.</p></div>
+<div class="card"><h3>Practice attacks</h3><p><code>guard drill</code> plants throwaway decoys and proves Guard noticed. Nothing real is touched.</p></div>
+</div>
+<img class="shot" src="shots/traps-desktop.png" alt="Guard traps page showing which protections were proven to fire">
+
+<h2 id="levels">Pick your level</h2>
+<p>Every check and add-on is labelled, so you can start with what every server needs and add more only if you want it.</p>
+<p><span class="tag must">Must</span> What every server needs: updates, SSH, firewall, exposed services.</p>
+<p><span class="tag opt">Optional</span> Worth it for most servers: backups, file-change checks, an Apache web firewall, easy HTTPS.</p>
+<p><span class="tag adv">Advanced</span> For experts: hardware SSH keys, outgoing lock, audit-log watch.</p>
+<img class="shot" src="shots/addons-desktop.png" alt="Guard add-ons page with Must, Optional and Advanced labels">
+
+<h2>Add-ons are installed on click, never bundled</h2>
+<p>CrowdSec, AIDE, Caddy, restic and the Apache web firewall (ModSecurity with the OWASP rules) are installed by Guard from your distribution only when you press the button. You review the exact commands first, and every one can be removed.</p>
+
+<h2 id="start">Start</h2>
+<p>Guard is at v0.8 with no release yet. Build it from source on Debian 12/13 or Ubuntu 22.04/24.04 with systemd.</p>
+<pre>git clone &lt;this repository&gt;
+cd server-guard
+cargo build --release
+sudo ./target/release/guard check
+sudo ./target/release/guard ui</pre>
+
+<h2 id="ai">For AI assistants</h2>
+<p>Guard is built to be driven by tools such as Claude Code. <code>guard mcp</code> exposes read-only checks, and the repository has <code>AGENTS.md</code>, <code>llms.txt</code> and a skill. Agents can read and plan, but commands that change the server need a person to approve them.</p>
+
+<h2>Built on vps-ready</h2>
+<p>The check engine is a fork of vps-ready by Bhim Raj Yadav. Dual licensed MIT or Apache-2.0.</p>
+</main>
+<footer><div class="w">OwnInternet Guard. No telemetry, no account, no self-update.</div></footer>
+</body>
+</html>
