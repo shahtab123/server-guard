@@ -53,23 +53,44 @@
 </header>
 
 <main>
-<section class="sec" id="what"><div class="wrap">
-  <p class="k" data-r>What it does</p>
-  <h2 data-r>Four jobs. Done carefully.</h2>
-  <p class="lead" data-r>Guard looks at your server the way an attacker would, tells you in plain words what is wrong, and only touches what you pick.</p>
-  <div class="bento">
-    <article class="card c1" data-r><h3>Check</h3><p><code>guard check</code> reads the server and scores it out of 100. Open databases, exposed AI tools, readable keys and ways attackers stay are named in plain words.</p>
-      <div class="art"><svg class="ring" viewBox="0 0 130 130" aria-hidden="true"><circle cx="65" cy="65" r="54" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="12"/><circle cx="65" cy="65" r="54" fill="none" stroke="#D98E3B" stroke-width="12" stroke-linecap="round" stroke-dasharray="340" stroke-dashoffset="85" transform="rotate(-90 65 65)"/><text x="65" y="76" text-anchor="middle">75</text></svg></div></article>
-    <article class="card c2" data-r><h3>Fix, with a plan first</h3><p>You read the exact changes before anything happens. Everything touched is backed up, and Guard re-checks afterwards and says "confirmed" or "did not take effect".</p>
-      <div class="art"><div class="diff"><span class="m">/etc/ssh/sshd_config</span><br><span class="d">- PasswordAuthentication yes</span><br><span class="a">+ PasswordAuthentication no</span></div></div></article>
-    <article class="card c3" data-r><h3>Undo</h3><p><code>guard undo</code> restores the previous state. A risky SSH or firewall change reverts by itself after 5 minutes unless you confirm.</p>
-      <div class="art"><div class="tl"><b></b><i></i><b class="x"></b><i></i><b></b></div><div class="tl-l"><span>before</span><span>apply</span><span>5 min</span></div></div></article>
-    <article class="card c4" data-r><h3>Watch</h3><p>New logins, new open ports, web shells and machine-speed activity reach your phone through ntfy, Telegram or a webhook.</p>
-      <div class="art"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#4F7A2E" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></div></article>
-    <article class="card c5" data-r><h3>Traps</h3><p>Fake secrets and a fake AI service raise an alarm when scanners touch them. <code>guard drill</code> proves the alarm works.</p>
-      <div class="art"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#1B2414" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.200" fill="#1B2414"/></svg></div></article>
-    <article class="card c6" data-r><div><h3>Look from outside</h3><p><code>guard outside &lt;server&gt;</code>, run on your own computer, lists the ports a stranger can reach, and flags the risky ones.</p></div><div class="diff" style="min-width:260px"><span class="a">22/tcp&nbsp;&nbsp;open&nbsp;&nbsp;ssh</span><br><span class="a">443/tcp&nbsp;open&nbsp;https</span><br><span class="d">6379/tcp open&nbsp;redis &larr; risky</span></div></article>
+<section class="sec wk" id="what"><div class="wk-in">
+  <div class="wk-head" data-r>
+    <p class="wk-k">What it does</p>
+    <h2>Four jobs, <em>done carefully.</em></h2>
+    <p>Guard looks at your server the way an attacker would, tells you in plain words what is wrong, and only touches what you pick.</p>
   </div>
+  <ol class="wk-list">
+    <li class="wk-row" data-r>
+      <span class="wk-n">01</span>
+      <div class="wk-t"><h3>Check</h3><p><code>guard check</code> reads the server and scores it out of 100. Open databases, exposed AI tools, readable keys and ways attackers stay are named in plain words.</p></div>
+      <div class="wk-v"><div class="v-score"><b>75</b><span>/100</span><i><u style="width:75%"></u></i></div></div>
+    </li>
+    <li class="wk-row" data-r>
+      <span class="wk-n">02</span>
+      <div class="wk-t"><h3>Fix, with a plan first</h3><p>You read the exact changes before anything happens. Everything touched is backed up, and Guard re-checks afterwards and says "confirmed" or "did not take effect".</p></div>
+      <div class="wk-v"><div class="v-diff"><small>/etc/ssh/sshd_config</small><span class="d">- PasswordAuthentication yes</span><span class="a">+ PasswordAuthentication no</span></div></div>
+    </li>
+    <li class="wk-row" data-r>
+      <span class="wk-n">03</span>
+      <div class="wk-t"><h3>Undo</h3><p><code>guard undo</code> restores the previous state. A risky SSH or firewall change reverts by itself after 5 minutes unless you confirm.</p></div>
+      <div class="wk-v"><div class="v-tl"><i></i><i></i><i class="x"></i><i></i><i></i></div><div class="v-tl-l"><span>before</span><span>apply</span><span>5 min</span></div></div>
+    </li>
+    <li class="wk-row" data-r>
+      <span class="wk-n">04</span>
+      <div class="wk-t"><h3>Watch</h3><p>New logins, new open ports, web shells and machine-speed activity reach your phone through ntfy, Telegram or a webhook.</p></div>
+      <div class="wk-v"><div class="v-alert"><b>Alert</b>New login for root from a new address</div></div>
+    </li>
+    <li class="wk-row" data-r>
+      <span class="wk-n">05</span>
+      <div class="wk-t"><h3>Traps</h3><p>Fake secrets and a fake AI service raise an alarm when scanners touch them. <code>guard drill</code> proves the alarm works.</p></div>
+      <div class="wk-v"><div class="v-alert warn"><b>Trap</b>Someone opened the fake .env file</div></div>
+    </li>
+    <li class="wk-row" data-r>
+      <span class="wk-n">06</span>
+      <div class="wk-t"><h3>Look from outside</h3><p><code>guard outside &lt;server&gt;</code>, run on your own computer, lists the ports a stranger can reach, and flags the risky ones.</p></div>
+      <div class="wk-v"><div class="v-diff"><span class="a">22/tcp&nbsp;&nbsp;open&nbsp;&nbsp;ssh</span><span class="a">443/tcp&nbsp;open&nbsp;https</span><span class="d">6379/tcp open&nbsp;redis, risky</span></div></div>
+    </li>
+  </ol>
 </div></section>
 
 <section class="sec" id="install" style="background:var(--surface);border-block:1px solid var(--line)"><div class="wrap">
