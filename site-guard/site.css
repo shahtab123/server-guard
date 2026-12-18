@@ -419,3 +419,18 @@ footer.ft{background:#fff3ea;color:#6f5e58;padding:56px 0 48px;border-top:1px so
 .bn-check,.bn-fix,.bn-undo,.bn-watch,.bn-drill,.bn-out{grid-column:1;grid-row:auto}
 .bn-grid article{padding:22px 20px 24px}.bn-score b{font-size:76px}
 }
+/* What it does: compact on phones */
+@media(max-width:900px){
+.bn-grid{gap:10px}
+.bn-grid article{padding:18px 18px 20px;border-radius:18px}
+.bn-grid code{margin-bottom:10px;font-size:12px;padding:4px 9px}
+.bn-grid h3{font-size:18px;margin-bottom:6px}
+.bn-grid p{font-size:14.5px;line-height:1.5}
+.bn-score{margin:16px 0 10px}.bn-score b{font-size:58px}.bn-score span{font-size:15px}
+.bn-find{gap:6px}.bn-find li{padding:9px 12px;font-size:13.5px;border-radius:10px}
+.bn-diff{margin-top:14px;padding:11px 13px;font-size:11.5px;line-height:1.7;overflow-x:auto}
+.bn-diff span{white-space:nowrap}
+.bn-watch,.bn-drill,.bn-out{background:transparent!important;border:0!important;border-top:1px solid #f1ddcf!important;border-radius:0!important;padding:16px 2px!important;box-shadow:none!important;transform:none!important}
+.bn-watch{margin-top:8px}
+.bn-note,.bn-ports{display:none}
+}
