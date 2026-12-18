@@ -555,3 +555,16 @@ That is Shield 1. Everything else waits on Home until the owner wants it.
 - One main button per screen.
 - No score out of 100 without its meaning: show "3 things to fix" first.
 - Test: a person who has never managed a server finishes the first run without help. If not, change the screen.
+
+## 24. Ideas taken from AiSOC (2026-12-18)
+
+AiSOC (github.com/beenuar/AiSOC, AGPL) is a large company security centre: Docker, Kafka, Postgres and a local model. It does not fit a single small server, so nothing is copied. Only these ideas are kept, all without AI and all light. Ideas that need a model (autonomy levels, scoring alerts by AI, scrubbing prompts) were left out on purpose.
+
+1. **Read it back after a fix.** After Apply, run only the checks for what was changed and say "confirmed" or "did not take effect" per item. Never report "done" because a command exited 0. When nothing was changed (preview, nothing to do) the word is "simulated", not "done".
+2. **Tamper-evident history.** Each line of the add-on and fix history carries a hash of the line before it. `guard history verify` says "unbroken" or names the first line that was altered or removed. Detects edits after a break-in; cannot stop root from rewriting the whole file, and the page says so.
+3. **Audit-log watch (Optional).** Watch `/var/log/audit/audit.log` with no extra program when auditd is installed: remember the read position (written safely), start over after log rotation, ignore half-written lines, cap what is read per round. Alert on programs run from `/tmp`, `/dev/shm` or a web user's folder. Sits beside the web-shell watch.
+4. **Proven-to-fire counts.** On the Traps page show "checks that exist" and "checks proven to fire in the drill" as two numbers, never added together. `guard drill` is the proof.
+5. **Docs checked against code.** Already done for command names (agent_docs test); extend it to the counts quoted in the README (number of checks, add-ons, helper operations).
+6. **Signed decoys (Advanced).** Fake credentials get a short signature, so a real hit on a decoy can be told from someone merely guessing the same text.
+
+Order: 1, 2, 4 and 5 first (small, no new add-on), then 3, then 6.
