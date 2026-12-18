@@ -829,6 +829,7 @@ const CATALOG: &[Item] = &[
     now("Close open databases and admin panels", Label::Must, "Closes database and admin ports the internet can reach with the firewall. Check from your own computer with guard outside.", "firewall.inbound"),
     later("Fix flaws being attacked right now", "CISA KEV list", Label::Must, "Flags installed software with a flaw attackers are using this week. Pending security updates show on the Updates page.", "updates"),
     later("Protect secrets and .env files", "built into Guard", Label::Must, "Finds passwords and keys other users on the server can read and locks them to their owner. You see the list first and can put it all back.", "secrets"),
+    later("Tighten scheduled jobs and SSH key lists", "built into Guard", Label::Optional, "Finds cron files and authorized_keys lists that other users can edit, and removes that right. You see the list first and can put it all back.", "perms"),
     now("Hardened network settings", Label::Optional, "Safer kernel network settings against spoofing and redirects.", "kernel.sysctl"),
     later("Alerts to your phone", "ntfy, Telegram, webhook", Label::Optional, "Tells you about a new login, a new open port, a full disk or high CPU. Choose where in Settings, then run sudo guard watch.", "settings"),
     later("Backups with a test restore", "restic", Label::Optional, "Encrypted backups to a place you choose, and a scheduled check that they really restore.", "Later"),
@@ -893,7 +894,7 @@ An add-on that is off installs nothing and uses no memory.</p>",
         (Label::Advanced, "For people who know what they are changing."),
     ] {
         let items: Vec<&Item> = CATALOG.iter().filter(|i| i.label == label).collect();
-        let ready = items.iter().filter(|i| i.module.is_some() || i.addon.is_some() || i.when == "settings" || i.when == "traps" || i.when == "secrets" || i.when == "updates").count();
+        let ready = items.iter().filter(|i| i.module.is_some() || i.addon.is_some() || i.when == "settings" || i.when == "traps" || i.when == "secrets" || i.when == "perms" || i.when == "updates").count();
         b.push_str(&format!(
             "<div class=\"card\"><div class=\"chead\"><h2>{} <span class=\"count\">{}</span></h2><span class=\"sub\">{blurb} {ready} can be turned on today.</span></div>",
             label.as_str(),
@@ -917,6 +918,7 @@ An add-on that is off installs nothing and uses no memory.</p>",
                 }
                 (None, None) if i.when == "settings" => ("<a class=\"btn ghost small\" href=\"/settings\">Set up in Settings</a>".to_owned(), String::new()),
                 (None, None) if i.when == "secrets" => (button_form("/secrets/plan", csrf, &[], "Review fix", "primary small"), String::new()),
+                (None, None) if i.when == "perms" => (button_form("/perms/plan", csrf, &[], "Review fix", "primary small"), String::new()),
                 (None, None) if i.when == "updates" => ("<a class=\"btn ghost small\" href=\"/updates\">Open Updates</a>".to_owned(), String::new()),
                 (None, None) if i.when == "traps" => ("<a class=\"btn ghost small\" href=\"/traps\">Set up in Traps</a>".to_owned(), String::new()),
                 (None, None) => (format!("<span class=\"you\">Not available yet · {}</span>", esc(i.when)), String::new()),
@@ -1154,6 +1156,26 @@ pub fn secrets_review(plan: &str, hash: &str, restorable: usize, csrf: &str, she
     }
     b.push_str("<a class=\"btn ghost\" href=\"/fixes\">Back</a></div>");
     layout("Protect secret files", "/fixes", &b, shell)
+}
+
+/// Review screen for tightening scheduled-job and SSH key-list permissions.
+#[must_use]
+pub fn perms_review(plan: &str, hash: &str, restorable: usize, csrf: &str, shell: &Shell) -> String {
+    let mut b = format!(
+        "<div class=\"top\"><h1>Tighten scheduled jobs and SSH key lists</h1></div>\
+<div class=\"card\"><h2>Exactly what will change</h2><p class=\"sub\">Nothing has happened yet. Only permissions change; no file is read, moved or edited.</p><pre class=\"plan\">{}</pre>\
+<h4>What might break</h4><p>A program that edits one of these files while running as a different user will be refused. That is the point, but if you rely on it, press Put back.</p></div>",
+        esc(plan)
+    );
+    b.push_str("<div class=\"row\">");
+    if !plan.starts_with("Nothing to tighten") {
+        b.push_str(&button_form("/perms/apply", csrf, &[("hash", hash)], "Tighten these", "primary"));
+    }
+    if restorable > 0 {
+        b.push_str(&button_form("/perms/restore", csrf, &[], &format!("Put back {restorable} change(s)"), "ghost"));
+    }
+    b.push_str("<a class=\"btn ghost\" href=\"/fixes\">Back</a></div>");
+    layout("Tighten permissions", "/fixes", &b, shell)
 }
 
 /// A page that shows a block of text from the server (always escaped), with a way back.

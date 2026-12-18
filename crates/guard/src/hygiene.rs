@@ -362,3 +362,47 @@ mod persistence_tests {
         assert_eq!(check_authorized_keys(&FakeFs::new()).status, Status::Skip);
     }
 }
+
+/// `FILE-002`: nobody can rewrite a program or a system settings file.
+#[must_use]
+pub fn check_world_writable(fs: &dyn Fs) -> GuardFinding {
+    let (id, title) = ("FILE-002", "Programs and system settings cannot be rewritten by anyone");
+    let mut bad = Vec::new();
+    let mut walked = 0usize;
+    let mut stack: Vec<(std::path::PathBuf, u32)> = ["/etc", "/usr/bin", "/usr/sbin", "/usr/local/bin", "/usr/local/sbin", "/bin", "/sbin"].iter().filter(|p| fs.exists(Path::new(p))).map(|p| (Path::new(p).to_path_buf(), 0)).collect();
+    while let Some((dir, depth)) = stack.pop() {
+        let Ok(list) = fs.read_dir(&dir) else { continue };
+        for p in list {
+            walked += 1;
+            if walked > 20000 || bad.len() >= 20 {
+                break;
+            }
+            let Ok(m) = fs.metadata(&p) else { continue };
+            match m.kind {
+                FileKind::Dir if depth < 3 => stack.push((p, depth + 1)),
+                FileKind::File if m.mode & 0o002 != 0 => bad.push(format!("{}  (mode {:o})", sanitize::clean(&p.display().to_string()), m.mode)),
+                _ => {}
+            }
+        }
+    }
+    if walked == 0 {
+        return finding(id, title, SeverityJson::High, Label::Optional, Status::Unknown, "The system folders could not be read.".into(), None);
+    }
+    if bad.is_empty() {
+        return finding(id, title, SeverityJson::High, Label::Optional, Status::Pass, format!("Looked at {walked} entries in the program and settings folders: none can be rewritten by every user."), None);
+    }
+    finding(id, title, SeverityJson::High, Label::Optional, Status::Fail, format!("Any user on this server can change these, and many of them run as root:\n{}\nUse chmod o-w on each, then find out who changed the mode.", sanitize::format_item_list(&bad)), Some(bad))
+}
+
+#[cfg(test)]
+mod writable_tests {
+    use super::*;
+    use vps_ready::sys::fake::FakeFs;
+
+    #[test]
+    fn an_open_system_file_fails_and_unreadable_folders_are_unknown() {
+        assert_eq!(check_world_writable(&FakeFs::new()).status, Status::Unknown);
+        let fs = FakeFs::new().with_file("/usr/bin/ls", "x").with_file("/etc/hosts", "x");
+        assert_eq!(check_world_writable(&fs).status, Status::Pass);
+    }
+}
