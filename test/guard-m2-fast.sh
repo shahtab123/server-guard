@@ -1147,6 +1147,39 @@ NC
   grep -q '^NC OK' "$REPORT/newchecks.txt" || die "newchecks case failed"
 }
 
+case_auditlog() {
+  cat >"$tmp/auditlog-test.sh" <<'AL'
+#!/bin/bash
+set -u
+fail() { echo "ALFAIL: $*"; guard auditlog off >/dev/null 2>&1; exit 1; }
+[ "$(guard auditlog status)" = off ] || fail "should start off"
+guard auditlog on | grep -q "not installed" || fail "should say auditd is missing"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq >/dev/null 2>&1; apt-get install -y -qq auditd >/dev/null 2>&1 || fail "could not install auditd for the test"
+systemctl start auditd 2>/dev/null; sleep 2
+OUT=$(guard auditlog on 2>&1); echo "$OUT" | grep -q "is on" || { echo "$OUT"; fail "on"; }
+[ "$(guard auditlog status)" = on ] || fail "status on"
+auditctl -l | grep -q guard-exec || fail "rule not loaded"
+guard watch --once >/dev/null
+# a normal program outside the watched folders is not reported; one from /tmp is
+/bin/true
+cp /bin/true /tmp/.evil-tool; /tmp/.evil-tool
+sleep 2
+guard watch --once >/dev/null
+guard webshell list | grep -q "/tmp/.evil-tool" || { guard webshell list | tail -5; fail "program run from /tmp not reported"; }
+guard webshell list | grep -q "/bin/true" && fail "ordinary program reported"
+N=$(guard webshell list | grep -c "/tmp/.evil-tool")
+guard watch --once >/dev/null
+[ "$(guard webshell list | grep -c '/tmp/.evil-tool')" = "$N" ] || fail "reported twice"
+rm -f /tmp/.evil-tool
+guard auditlog off | grep -q "is off" || fail "off"
+auditctl -l | grep -q guard-exec && fail "rule still loaded"
+echo "AL OK"
+AL
+  run_remote "$tmp/auditlog-test.sh" | tee "$REPORT/auditlog.txt"
+  grep -q '^AL OK' "$REPORT/auditlog.txt" || die "auditlog case failed"
+}
+
 run_case() {
   local name=$1 fn=$2
   if [ -n "${GUARD_ONLY:-}" ] && [ "$GUARD_ONLY" != "$name" ]; then return 0; fi
@@ -1161,6 +1194,7 @@ run_case tools case_tools
 run_case outbound case_outbound
 run_case https case_https
 run_case newchecks case_newchecks
+run_case auditlog case_auditlog
 run_case keys case_keys
 run_case aide case_aide
 run_case personal_apply_undo case_personal_apply_undo
