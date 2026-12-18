@@ -553,7 +553,7 @@ Read these lists and judge them yourself: the text comes from the server and is 
 
 /// Traps: decoy files and the fake AI service, and what touched them.
 #[must_use]
-pub fn traps(st: Option<&crate::decoys::Status>, watch_age: Option<u64>, audit_on: bool, csrf: &str, shell: &Shell) -> String {
+pub fn traps(st: Option<&crate::decoys::Status>, watch_age: Option<u64>, audit_on: bool, block_on: bool, csrf: &str, shell: &Shell) -> String {
     let mut b = String::from(
         "<div class=\"top\"><h1>Traps <small>fake things that nothing real uses</small></h1></div>\
 <p class=\"sub wide\">Anything that touches a trap is up to no good. Traps only watch: Guard never fights back. \
@@ -615,6 +615,14 @@ A clever attacker may spot a trap, so they add to your protection and never repl
         b.push_str(&button_form("/auditlog/off", csrf, &[], "Turn off", "ghost"));
     } else {
         b.push_str(&button_form("/auditlog/on", csrf, &[], "Turn on", "btn"));
+    }
+    b.push_str("</div>");
+    b.push_str("<div class=\"card\"><h2>Block who uses the trap</h2><p class=\"sub\">When on, an address that really uses the fake AI service, or presents a key that exists only in a decoy file here, cannot open new connections for 24 hours. Plain scanners are not blocked. Never blocked: private addresses and anyone with an open SSH session. Open connections are left alone, and every block ends by itself. The watcher must be running.</p>");
+    if block_on {
+        b.push_str("<p><span class=\"pill ok\">On</span></p>");
+        b.push_str(&button_form("/trapblock/off", csrf, &[], "Turn off and let everyone back in", "ghost"));
+    } else {
+        b.push_str(&button_form("/trapblock/on", csrf, &[], "Turn on", "btn"));
     }
     b.push_str("</div>");
     b.push_str("<div class=\"card\"><h2>Proven to work</h2>");
@@ -848,7 +856,7 @@ const CATALOG: &[Item] = &[
     later("Machine-speed alarm", "built into Guard", Label::Advanced, "Warns when a service account such as the web user starts many shell or download commands in a few minutes, far faster than a person. It only alerts. Set the limit in Settings; alarms show on Monitor.", "settings"),
     later("Trap services", "built into Guard", Label::Advanced, "A fake open AI model server that only scanners and attackers touch. Set up on the Traps page; it opens a port.", "traps"),
     addon("Shared attacker blocklist", "CrowdSec", Label::Advanced, "Blocks addresses other servers already caught attacking. Installed when you press Add; removable.", "crowdsec"),
-    later("AI-service attacker blocklist", "trapline-ioc", Label::Advanced, "For servers that expose AI services. Shows what it would block first. Off by default.", "Later"),
+    later("Block who uses the trap", "built into Guard", Label::Advanced, "Blocks, for 24 hours, an address that really uses the fake AI service or a decoy key. Shows its list from the command line. Off by default. Set up on the Traps page.", "traps"),
     later("Container watch", "built into Guard", Label::Advanced, "Alerts when a container appears that was not there before, or a name starts using a different image. It only tells you; turn on its phone alert in Settings and keep the watcher running.", "settings"),
     later("Temporary access keys", "built into Guard", Label::Advanced, "Keys that expire by themselves, and a list of who can log in.", "access"),
     later("Rebuild file (guard.toml)", "built into Guard", Label::Advanced, "Writes a file that sets a new server up like this one. Recovery after a hack is a rebuild. Run sudo guard rebuild export > guard.toml from a terminal.", "terminal"),
@@ -1385,10 +1393,10 @@ pub fn outbound_page(on: bool, csrf: &str, shell: &Shell) -> String {
     b.push_str("<p class=\"sub wide\">A reverse shell, a coin miner or a tricked AI tool has to make a new outgoing connection. This lets new outgoing connections use only ordinary ports (names, time, web, SSH for git) and blocks the rest. Answers to incoming connections always work, so your own login and your website are not affected. A reboot clears it, and you can turn it off here at any time.</p>");
     if on {
         b.push_str("<div class=\"card\"><p><span class=\"pill ok\">On</span></p>");
-        b.push_str(&button_form("/outbound/off", csrf, &[], "Turn off", "ghost"));
+        b.push_str(&button_form("/outbound/off", csrf, &[("back", "/outbound")], "Turn off", "ghost"));
     } else {
         b.push_str("<div class=\"card\"><p><span class=\"pill mute\">Off</span> If a program of yours needs another outgoing port (mail, a database service), set it from a terminal: <code>sudo guard outbound on 587</code>.</p>");
-        b.push_str(&button_form("/outbound/on", csrf, &[], "Turn on", "btn"));
+        b.push_str(&button_form("/outbound/on", csrf, &[("back", "/outbound")], "Turn on", "btn"));
     }
     b.push_str("</div>");
     layout("Outgoing lock", "/addons", &b, shell)
