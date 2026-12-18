@@ -58,6 +58,9 @@ fn url() -> Option<String> {
 }
 
 fn fetch(url: &str) -> Result<String, String> {
+    if let Some(m) = crate::offline::refusal("look for a newer version") {
+        return Err(m);
+    }
     let curl = ["/usr/bin/curl", "/bin/curl"].into_iter().find(|p| Path::new(p).exists()).ok_or("curl is not installed. Install it with: apt install curl")?;
     let out = Command::new(curl)
         .args(["--silent", "--show-error", "--fail", "--location", "--max-redirs", "3", "--max-filesize", "1000", "--proto", "=https", "--proto-redir", "=https", "--tlsv1.2", "--max-time", "20", url])

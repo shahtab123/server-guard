@@ -24,22 +24,30 @@ pub struct Candidate {
     pub mode: u32,
     /// Device and inode, so it can be recognised again.
     pub id: (u64, u64),
+    /// Permission bits this fix takes away (group and others write for the built-in fix).
+    pub drop: u32,
 }
 
 impl Candidate {
-    /// Permission bits after the fix: group and others lose the right to write.
+    /// Permission bits after the fix.
     #[must_use]
     pub fn new_mode(&self) -> u32 {
-        self.mode & !0o022
+        self.mode & !self.drop
     }
 }
 
 fn inspect(path: &Path) -> Option<Candidate> {
+    inspect_dropping(path, 0o022)
+}
+
+/// Like `inspect`, for a fix that takes away the given permission bits.
+#[must_use]
+pub fn inspect_dropping(path: &Path, drop: u32) -> Option<Candidate> {
     let md = std::fs::symlink_metadata(path).ok()?;
     if !(md.is_file() || md.is_dir()) {
         return None;
     }
-    Some(Candidate { path: path.to_owned(), mode: md.mode() & 0o7777, id: (md.dev(), md.ino()) })
+    Some(Candidate { path: path.to_owned(), mode: md.mode() & 0o7777, id: (md.dev(), md.ino()), drop })
 }
 
 /// The ones in `paths` that others can currently write.

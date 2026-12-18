@@ -259,6 +259,16 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Signed community fix packs: `plan <file>`, `apply <file> <hash>`, `restore`. Needs sudo.
+    Fixpack {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Offline mode, no network connection of Guard's own: `on`, `off`, `status`.
+    Offline {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Encrypted backups with a test restore: `status`, `setup <folder> <what>...`, `run`, `test`, `auto`, `schedule on|off`. Needs sudo.
     Backup {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -525,6 +535,8 @@ fn run() -> anyhow::Result<u8> {
         Commands::Fleet { args } => guard::fleet::cli(&args),
         Commands::Backup { args } => guard::backup::cli(&args),
         Commands::Perms { args } => guard::permfix::cli(&args),
+        Commands::Fixpack { args } => guard::fixpack::cli(&args),
+        Commands::Offline { args } => guard::offline::cli(&args),
         Commands::Auditlog { args } => guard::auditlog::cli(&args),
         Commands::Https { args } => guard::https::cli(&args),
         Commands::Drill => guard::drill::cli(&[]),

@@ -414,6 +414,9 @@ fn write_file(path: &Path, text: &str, mode: u32) -> std::io::Result<()> {
 fn do_step(step: &Step, logf: &std::fs::File) -> Result<(), String> {
     match step {
         Step::Download { url, dest, sha256 } => {
+            if let Some(m) = crate::offline::refusal("download anything") {
+                return Err(m);
+            }
             let curl = find_tool("curl").ok_or("curl is not installed. Install it with: apt install curl")?;
             let tmp = format!("{dest}.guard-tmp");
             let _ = std::fs::remove_file(&tmp);
