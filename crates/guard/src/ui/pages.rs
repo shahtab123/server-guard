@@ -768,14 +768,14 @@ const CATALOG: &[Item] = &[
     now("Automatic security updates", Label::Must, "Installs Linux security updates by itself.", "updates.auto"),
     now("Admin account", Label::Must, "Sets up a normal admin user so you do not log in as root.", "user.admin"),
     now("Block password guessing", Label::Must, "Bans addresses that fail to log in again and again.", "ssh.bruteforce"),
-    later("Close open databases and admin panels", "built into Guard", Label::Must, "Finds a database or admin page the whole internet can reach and closes it. Today Guard only tells you.", "Milestone 3"),
-    later("Fix flaws being attacked right now", "CISA KEV list", Label::Must, "Flags installed software with a flaw attackers are using this week.", "Milestone 3"),
+    now("Close open databases and admin panels", Label::Must, "Closes database and admin ports the internet can reach with the firewall. Check from your own computer with guard outside.", "firewall.inbound"),
+    later("Fix flaws being attacked right now", "CISA KEV list", Label::Must, "Flags installed software with a flaw attackers are using this week. Pending security updates show on the Updates page.", "updates"),
     later("Protect secrets and .env files", "built into Guard", Label::Must, "Finds passwords and keys other users on the server can read and locks them to their owner. You see the list first and can put it all back.", "secrets"),
     now("Hardened network settings", Label::Optional, "Safer kernel network settings against spoofing and redirects.", "kernel.sysctl"),
     later("Alerts to your phone", "ntfy, Telegram, webhook", Label::Optional, "Tells you about a new login, a new open port, a full disk or high CPU. Choose where in Settings, then run sudo guard watch.", "settings"),
     later("Backups with a test restore", "restic", Label::Optional, "Encrypted backups to a place you choose, and a scheduled check that they really restore.", "Later"),
     later("Fake-secret decoys", "built into Guard", Label::Optional, "Fake keys and files that raise an alarm the moment someone touches them. Set up on the Traps page.", "traps"),
-    later("File change check", "AIDE", Label::Optional, "Tells you when a system file changes that should not.", "Later"),
+    addon("File change check", "AIDE", Label::Optional, "Takes a snapshot of your system files and tells you which ones changed since, so a hidden change cannot go unseen. It only reports. The first snapshot takes a few minutes.", "aide"),
     later("Web shell watch", "built into Guard", Label::Optional, "Warns when a web server starts a shell, or a script appears in an upload folder or changes. Results show on Monitor, where you can quarantine a file and restore it. Turn on its phone alert in Settings; the watcher must be running.", "settings"),
     later("Secret and AI-setup scan", "safe-anything", Label::Optional, "Finds leaked keys and risky AI assistant setups. Reports only, edits nothing.", "Milestone 3"),
     later("Code watch", "OSV", Label::Optional, "Warns when a package your apps use gets a known vulnerability.", "Later"),
@@ -834,7 +834,7 @@ An add-on that is off installs nothing and uses no memory.</p>",
         (Label::Advanced, "For people who know what they are changing."),
     ] {
         let items: Vec<&Item> = CATALOG.iter().filter(|i| i.label == label).collect();
-        let ready = items.iter().filter(|i| i.module.is_some() || i.addon.is_some() || i.when == "settings" || i.when == "traps" || i.when == "secrets").count();
+        let ready = items.iter().filter(|i| i.module.is_some() || i.addon.is_some() || i.when == "settings" || i.when == "traps" || i.when == "secrets" || i.when == "updates").count();
         b.push_str(&format!(
             "<div class=\"card\"><div class=\"chead\"><h2>{} <span class=\"count\">{}</span></h2><span class=\"sub\">{blurb} {ready} can be turned on today.</span></div>",
             label.as_str(),
@@ -858,6 +858,7 @@ An add-on that is off installs nothing and uses no memory.</p>",
                 }
                 (None, None) if i.when == "settings" => ("<a class=\"btn ghost small\" href=\"/settings\">Set up in Settings</a>".to_owned(), String::new()),
                 (None, None) if i.when == "secrets" => (button_form("/secrets/plan", csrf, &[], "Review fix", "primary small"), String::new()),
+                (None, None) if i.when == "updates" => ("<a class=\"btn ghost small\" href=\"/updates\">Open Updates</a>".to_owned(), String::new()),
                 (None, None) if i.when == "traps" => ("<a class=\"btn ghost small\" href=\"/traps\">Set up in Traps</a>".to_owned(), String::new()),
                 (None, None) => (format!("<span class=\"you\">Not available yet · {}</span>", esc(i.when)), String::new()),
             };
@@ -1016,6 +1017,12 @@ fn addon_cell(id: &str, v: &View, csrf: &str, extra: &mut String) -> (String, St
             }
             (String::from("<span class=\"you\">Please wait. This page updates by itself.</span>"), format!(" <span class=\"st mute\">{word}</span>"))
         }
+        "installed" if id == "aide" => {
+            let mut btns = button_form("/aide/check", csrf, &[], "Check files now", "btn small");
+            btns.push_str(&button_form("/aide/accept", csrf, &[], "Accept changes", "ghost small"));
+            btns.push_str(&button_form("/addon/plan", csrf, &[("id", id), ("action", "remove")], "Remove", "ghost small"));
+            (btns, " <span class=\"st ok\">On</span>".to_owned())
+        }
         "installed" => (
             button_form("/addon/plan", csrf, &[("id", id), ("action", "remove")], "Remove", "ghost small"),
             " <span class=\"st ok\">On</span>".to_owned(),
@@ -1083,4 +1090,10 @@ pub fn secrets_review(plan: &str, hash: &str, restorable: usize, csrf: &str, she
     }
     b.push_str("<a class=\"btn ghost\" href=\"/fixes\">Back</a></div>");
     layout("Protect secret files", "/fixes", &b, shell)
+}
+
+/// A page that shows a block of text from the server (always escaped), with a way back.
+#[must_use]
+pub fn text_report(title: &str, back: &str, text: &str, shell: &Shell) -> String {
+    layout(title, back, &format!("<div class=\"top\"><h1>{}</h1></div><div class=\"card\"><pre class=\"plan\">{}</pre><a class=\"btn ghost\" href=\"{back}\">Back</a></div>", esc(title), esc(text)), shell)
 }
