@@ -78,8 +78,11 @@ Settings has the text an owner pastes into an AI assistant. It is the same text 
 
 ## Screenshots
 
-Taken from a throwaway Linux container, not a real server (so some checks there read "Could not check"). Overview, Fixes and Monitor are not shown: in a container they show missing tools instead of a real server, and Monitor lists the host's ports. Retake them from a VM.
+Taken from a throwaway Ubuntu 24.04 virtual machine (real systemd and sshd, nothing fixed yet), with `scripts/shots-vm.sh`. A machine name that appeared in an SSH key comment was replaced before the capture. Add-ons is cut off at the bottom of its list.
 
+![Overview](screenshots/overview-desktop.png)
+![Fixes](screenshots/fixes-desktop.png)
+![Monitor](screenshots/monitor-desktop.png)
 ![Add-ons](screenshots/addons-desktop.png)
 ![Traps](screenshots/traps-desktop.png)
 ![Updates](screenshots/updates-desktop.png)
