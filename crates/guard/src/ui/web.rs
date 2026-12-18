@@ -182,6 +182,30 @@ impl App {
                 Ok(a) => Response::html(200, pages::text_report("Accept changes", "/addons", a.body.trim(), &shell)),
                 Err(e) => Response::html(200, pages::message("Not accepted", "/addons", &e, &shell)),
             },
+            ("GET", "/access") => {
+                let list = self.backend.call("keys_list", &[]).map(|a| a.body).unwrap_or_default();
+                Response::html(200, pages::access(&list, &csrf, &shell))
+            }
+            ("POST", "/access/add") => {
+                let (u, h, k) = (req.form_value("user").unwrap_or_default(), req.form_value("hours").unwrap_or_default(), req.form_value("key").unwrap_or_default());
+                match self.backend.call("keys_add", &[u.trim(), h.trim(), k.trim()]) {
+                    Ok(a) if a.exit == 0 => Response::html(200, pages::message("Access given", "/access", a.body.trim(), &shell)),
+                    Ok(a) => Response::html(200, pages::message("Not added", "/access", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not added", "/access", &e, &shell)),
+                }
+            }
+            ("POST", "/access/revoke") => {
+                let id = req.form_value("id").unwrap_or_default();
+                match self.backend.call("keys_revoke", &[&id]) {
+                    Ok(a) if a.exit == 0 => Response::redirect("/access"),
+                    Ok(a) => Response::html(200, pages::message("Not removed", "/access", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not removed", "/access", &e, &shell)),
+                }
+            }
+            ("POST", "/access/prune") => match self.backend.call("keys_prune", &[]) {
+                Ok(_) => Response::redirect("/access"),
+                Err(e) => Response::html(200, pages::message("Not cleaned", "/access", &e, &shell)),
+            },
             ("POST", "/drill/run") => match self.backend.call("drill", &[]) {
                 Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Practice attack: all good" } else { "Practice attack: something failed" }, "/traps", a.body.trim(), &shell)),
                 Err(e) => Response::html(200, pages::message("Practice attack did not run", "/traps", &e, &shell)),
