@@ -908,11 +908,97 @@ pub fn alert_test_result(ok: bool, text: &str, shell: &Shell) -> String {
     )
 }
 
+/// Updates: Guard's version, Linux packages waiting (security first), and add-on versions.
+#[must_use]
+pub fn updates(st: Option<&crate::updates::Status>, refreshed: bool, csrf: &str, shell: &Shell) -> String {
+    let mut b = String::from("<div class=\"top\"><h1>Updates <small>what is out of date, security fixes first</small></h1></div>");
+    if refreshed {
+        b.push_str("<p class=\"banner okb\" role=\"status\">The package lists were refreshed.</p>");
+    }
+    let Some(st) = st else {
+        b.push_str("<div class=\"card\"><p class=\"sub\">Guard could not read the update state just now. Try again in a moment.</p></div>");
+        return layout("Updates", "/updates", &b, shell);
+    };
+    b.push_str(&format!(
+        "<div class=\"card\"><h2>Guard <small>version {}</small></h2><p class=\"sub\">Guard never updates itself and never looks for new versions on its own, so nothing leaves this server. You install a new release yourself: download it, check its checksum, and replace the program file.</p></div>",
+        esc(&st.guard)
+    ));
+    b.push_str("<div class=\"card\"><h2>Linux updates</h2>");
+    if !st.apt {
+        b.push_str("<p class=\"sub\">This server does not use apt (Debian or Ubuntu), so Guard cannot list its updates here.</p>");
+    } else {
+        let sec = st.pending.iter().filter(|p| p.security).count();
+        let other = st.pending.len() - sec;
+        if st.reboot {
+            b.push_str("<p class=\"note bad\">A restart is needed to finish updates that are already installed.</p>");
+        }
+        if st.pending.is_empty() {
+            b.push_str("<p class=\"sub\">Everything the package lists know about is installed.</p>");
+        } else {
+            b.push_str(&format!(
+                "<p class=\"sub\"><span class=\"pill {}\">{sec} security</span> <span class=\"pill mute\">{other} other</span> waiting{}</p>",
+                if sec > 0 { "bad" } else { "mute" },
+                if st.truncated { " (first 200 shown)" } else { "" }
+            ));
+            for p in st.pending.iter().take(25) {
+                b.push_str(&format!(
+                    "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\"><span class=\"pill {}\">{}</span> <code>{}</code></div><p class=\"sub\">{} to {}</p></div></div>",
+                    if p.security { "bad" } else { "mute" },
+                    if p.security { "Security" } else { "Update" },
+                    esc(&p.name),
+                    if p.from.is_empty() { "new".to_owned() } else { esc(&p.from) },
+                    esc(&p.to)
+                ));
+            }
+            if st.pending.len() > 25 {
+                b.push_str(&format!("<p class=\"sub\">and {} more.</p>", st.pending.len() - 25));
+            }
+        }
+        let age = match st.list_age_days {
+            Some(0) => "The package lists were refreshed today.".to_owned(),
+            Some(d) => format!("The package lists were refreshed {d} day(s) ago."),
+            None => "It is not known when the package lists were last refreshed.".to_owned(),
+        };
+        b.push_str(&format!(
+            "<p class=\"sub\">{age} Linux security updates should install by themselves: turn that on under Fixes (Automatic security updates). Refreshing asks your Linux distribution's own servers, as any update check does, and sends nothing else.</p>"
+        ));
+        b.push_str(&button_form("/updates/refresh", csrf, &[], "Check for new updates", "ghost"));
+    }
+    b.push_str("</div>");
+    if let Some(c) = &st.crowdsec {
+        b.push_str(&format!(
+            "<div class=\"card\"><h2>CrowdSec <small>add-on</small></h2><p class=\"sub\">Installed version {}. Newest in its repository: {}.</p>",
+            if c.installed.is_empty() { "unknown".to_owned() } else { esc(&c.installed) },
+            if c.candidate.is_empty() { "unknown (refresh the lists first)".to_owned() } else { esc(&c.candidate) }
+        ));
+        let mut btns = String::new();
+        if !c.candidate.is_empty() && c.candidate != c.installed {
+            btns.push_str(&button_form("/addon/plan", csrf, &[("id", "crowdsec"), ("action", "update")], "Update CrowdSec", "primary small"));
+        } else if !c.installed.is_empty() {
+            b.push_str("<p class=\"sub\">Up to date.</p>");
+        }
+        if !c.previous.is_empty() {
+            b.push_str(&format!("<p class=\"sub\">Before the last update: {}.</p>", esc(&c.previous.join(", "))));
+            btns.push_str(&button_form("/addon/plan", csrf, &[("id", "crowdsec"), ("action", "rollback")], "Go back to that version", "ghost small"));
+        }
+        if !btns.is_empty() {
+            b.push_str(&format!("<div class=\"row\">{btns}</div>"));
+        }
+        b.push_str("</div>");
+    }
+    layout("Updates", "/updates", &b, shell)
+}
+
 /// Right-hand cell, state chip and any extra lines for an installable add-on.
 fn addon_cell(id: &str, v: &View, csrf: &str, extra: &mut String) -> (String, String) {
     match v.state.as_str() {
         "working" => {
-            let word = if v.action == "remove" { "Removing…" } else { "Installing…" };
+            let word = match v.action.as_str() {
+                "remove" => "Removing…",
+                "update" => "Updating…",
+                "rollback" => "Going back…",
+                _ => "Installing…",
+            };
             if !v.log.is_empty() {
                 extra.push_str(&format!("<pre class=\"plan joblog\">{}</pre>", esc(&v.log)));
             }
@@ -949,7 +1035,12 @@ fn addon_cell(id: &str, v: &View, csrf: &str, extra: &mut String) -> (String, St
 /// Review of an add-on install or removal: exact steps, then the button.
 #[must_use]
 pub fn addon_review(id: &str, action: &str, plan: &str, hash: &str, csrf: &str, shell: &Shell) -> String {
-    let go = if action == "remove" { "Remove it now" } else { "Install it now" };
+    let go = match action {
+        "remove" => "Remove it now",
+        "update" => "Update it now",
+        "rollback" => "Go back now",
+        _ => "Install it now",
+    };
     let mut b = format!(
         "<div class=\"top\"><h1>Review <small>{}</small></h1></div>\
 <div class=\"card\"><h2>Exactly what will run</h2><p class=\"sub\">Nothing has happened yet. Guard runs these steps one after another and stops at the first problem.</p><pre class=\"plan\">{}</pre></div>",
