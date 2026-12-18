@@ -450,6 +450,9 @@ fn read_visits(out: std::process::ChildStdout) {
         let Some(finding) = on_hit(&line, &mut seen, now_secs()) else { continue };
         webshell::record(std::slice::from_ref(&finding), Path::new(TRAP_FINDINGS));
         if finding.urgent {
+            if let Some(ip) = line.split('\t').next().and_then(|s| s.parse::<IpAddr>().ok()) {
+                crate::trapblock::block(ip);
+            }
             crate::watch::send_event_alert("decoy", "Fake AI service used", &format!("{}: {}", finding.target, finding.reason));
         }
     }
