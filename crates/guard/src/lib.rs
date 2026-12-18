@@ -41,6 +41,7 @@ pub mod outbound;
 pub mod containerwatch;
 pub mod trapblock;
 pub mod fleet;
+pub mod webfw;
 pub mod updatecheck;
 pub mod codewatch;
 pub mod areas;
