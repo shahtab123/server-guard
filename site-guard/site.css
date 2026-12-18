@@ -102,13 +102,13 @@ footer b{color:#fff;font-size:22px;letter-spacing:-.03em;display:block;margin-bo
 @media(prefers-reduced-motion:reduce){[data-r]{opacity:1;transform:none;transition:none}html{scroll-behavior:auto}.stp,.tool{transition:none}}
 
 /* ===== hero v6: sorbet palette, serif headline, left text + right product card ===== */
-.hero{--h-bg:#FFF2E8;--h-ink:#221B3A;--h-coral:#FF5E4D;--h-violet:#6A4CFF;--h-mint:#1FBF8F;--h-card:#fff;--h-line:#EBDCCF;position:relative;overflow:hidden;background:var(--h-bg);color:var(--h-ink)}
+.hero{--h-bg:#FFF2E8;--h-ink:#221B3A;--h-coral:#FF5E4D;--h-violet:#221B3A;--h-mint:#1FBF8F;--h-card:#fff;--h-line:#EBDCCF;position:relative;overflow:hidden;background:var(--h-bg);color:var(--h-ink)}
 .hero::before,.hero::after{content:"";position:absolute;border-radius:50%;filter:blur(70px);pointer-events:none}
 .hero::before{width:520px;height:520px;left:-140px;top:-60px;background:rgba(255,94,77,.28)}
-.hero::after{width:560px;height:560px;right:-160px;top:120px;background:rgba(106,76,255,.22)}
+.hero::after{width:560px;height:560px;right:-160px;top:120px;background:rgba(255,190,120,.4)}
 .hero-in{position:relative;z-index:1;max-width:1240px;margin:0 auto;padding:150px 28px 100px;display:grid;grid-template-columns:1.02fr 1fr;gap:56px;align-items:center}
 .pill{display:inline-flex;align-items:center;gap:9px;font:600 13px var(--sans);padding:8px 16px 8px 10px;border-radius:999px;background:var(--h-card);border:1px solid var(--h-line);color:var(--h-ink)}
-.pill b{background:var(--h-violet);color:#fff;font-weight:650;padding:3px 10px;border-radius:999px;font-size:12px}
+.pill b{background:var(--h-coral);color:#fff;font-weight:650;padding:3px 10px;border-radius:999px;font-size:12px}
 .hero h1{font:400 clamp(44px,6vw,92px)/.96 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;letter-spacing:-.035em;margin:26px 0 24px;color:var(--h-ink)}
 .hero h1 em{font-style:italic;color:var(--h-coral)}
 .hero p.s{font:400 clamp(17px,1.5vw,21px)/1.5 var(--sans);color:#5b5472;margin:0 0 30px;max-width:540px}
@@ -126,7 +126,7 @@ footer b{color:#fff;font-size:22px;letter-spacing:-.03em;display:block;margin-bo
 .ring{width:86px;height:86px;flex:none;position:relative}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
 .ring circle{fill:none;stroke-width:9;stroke-linecap:round}
-.ring .bg{stroke:#F3E4D8}.ring .fg{stroke:var(--h-violet);stroke-dasharray:226;stroke-dashoffset:226;animation:fill 9s ease-in-out infinite}
+.ring .bg{stroke:#F3E4D8}.ring .fg{stroke:var(--h-coral);stroke-dasharray:226;stroke-dashoffset:226;animation:fill 9s ease-in-out infinite}
 .ring b{position:absolute;inset:0;display:grid;place-items:center;font:400 34px "Iowan Old Style",Georgia,serif}
 .sc-row h3{margin:0 0 3px;font:700 19px var(--sans);letter-spacing:-.02em}.sc-row p{margin:0;font-size:14px;color:#6d6683}
 .find{display:flex;align-items:center;gap:13px;padding:14px 4px;border-bottom:1px solid #F3E4D8}
