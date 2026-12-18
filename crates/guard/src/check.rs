@@ -108,6 +108,8 @@ pub fn run_check_with_facts(
     findings.push(secrets::check(fs));
     findings.push(crate::webroot::check_files(fs));
     findings.push(crate::webroot::check_tokens(fs));
+    findings.push(crate::webroot::check_listing(fs));
+    findings.push(crate::webroot::check_tls(fs));
     findings.push(crate::containers::check(runner));
     findings.push(crate::containers::check_ports(fs, runner));
     findings.push(crate::basics::check_supported(fs));
