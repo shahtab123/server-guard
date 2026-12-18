@@ -213,6 +213,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Easy https for your app: `list`, `add <domain> <port>`, `remove <domain>`. Needs sudo.
+    Https {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Harmless practice attacks that prove decoys and alerts work. Needs sudo.
     Drill,
     /// Web shell watch: `list`, `quarantine <path>`, `restore <name>`. Needs sudo.
@@ -459,6 +464,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Changes { peek } => guard::changes::cli(peek),
         Commands::Rebuild { args } => guard::rebuild::cli(&args),
         Commands::Outbound { args } => guard::outbound::cli(&args),
+        Commands::Https { args } => guard::https::cli(&args),
         Commands::Drill => guard::drill::cli(&[]),
         Commands::Outside { host } => guard::outside::cli(&[host], cli.json),
         Commands::Alerts { test } => guard::watch::alerts_cmd(test),

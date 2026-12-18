@@ -235,6 +235,9 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
             }
             Ok(a)
         }
+        ("https_list", []) => run_timed(exe, &["https", "list"], 20, false),
+        ("https_remove", [d]) if crate::https::valid_domain(d) => run_timed(exe, &["https", "remove", d], 40, false),
+        ("https_add", [d, p]) if crate::https::valid_domain(d) && p.parse::<u16>().is_ok_and(crate::https::valid_port) => run_timed(exe, &["https", "add", d, p], 60, false),
         ("keys_list", []) => run_timed(exe, &["keys", "list"], 20, false),
         ("keys_prune", []) => run_timed(exe, &["keys", "prune"], 20, false),
         ("keys_revoke", [id]) if id.len() == 8 && id.chars().all(|c| c.is_ascii_hexdigit()) => run_timed(exe, &["keys", "revoke", id], 20, false),

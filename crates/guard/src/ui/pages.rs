@@ -796,6 +796,7 @@ const CATALOG: &[Item] = &[
     later("Alerts to your phone", "ntfy, Telegram, webhook", Label::Optional, "Tells you about a new login, a new open port, a full disk or high CPU. Choose where in Settings, then run sudo guard watch.", "settings"),
     later("Backups with a test restore", "restic", Label::Optional, "Encrypted backups to a place you choose, and a scheduled check that they really restore.", "Later"),
     later("Fake-secret decoys", "built into Guard", Label::Optional, "Fake keys and files that raise an alarm the moment someone touches them. Set up on the Traps page.", "traps"),
+    addon("Easy HTTPS for your app", "Caddy", Label::Optional, "Puts your website or app on a real https address and keeps the certificate renewed by itself. You add one name and the port your app uses. Needs the name to point at this server.", "caddy"),
     addon("File change check", "AIDE", Label::Optional, "Takes a snapshot of your system files and tells you which ones changed since, so a hidden change cannot go unseen. It only reports. The first snapshot takes a few minutes.", "aide"),
     later("Web shell watch", "built into Guard", Label::Optional, "Warns when a web server starts a shell, or a script appears in an upload folder or changes. Results show on Monitor, where you can quarantine a file and restore it. Turn on its phone alert in Settings; the watcher must be running.", "settings"),
     later("Secret and AI-setup scan", "safe-anything", Label::Optional, "Finds leaked keys and risky AI assistant setups. Reports only, edits nothing.", "Milestone 3"),
@@ -1038,6 +1039,11 @@ fn addon_cell(id: &str, v: &View, csrf: &str, extra: &mut String) -> (String, St
             }
             (String::from("<span class=\"you\">Please wait. This page updates by itself.</span>"), format!(" <span class=\"st mute\">{word}</span>"))
         }
+        "installed" if id == "caddy" => {
+            let mut btns = String::from("<a class=\"btn small\" href=\"/https\">Manage sites</a>");
+            btns.push_str(&button_form("/addon/plan", csrf, &[("id", id), ("action", "remove")], "Remove", "ghost small"));
+            (btns, " <span class=\"st ok\">On</span>".to_owned())
+        }
         "installed" if id == "aide" => {
             let mut btns = button_form("/aide/check", csrf, &[], "Check files now", "btn small");
             btns.push_str(&button_form("/aide/accept", csrf, &[], "Accept changes", "ghost small"));
@@ -1180,4 +1186,35 @@ mod access_tests {
         assert!(!html.contains("<script>alert"), "path text must be escaped");
         assert!(html.contains("2026-12-18 17:30") && html.contains("/access/revoke"));
     }
+}
+
+/// Easy HTTPS: the sites Guard set up, and a form to add one.
+#[must_use]
+pub fn https_page(list: &str, installed: bool, csrf: &str, shell: &Shell) -> String {
+    let mut b = String::from("<div class=\"top\"><h1>Easy HTTPS <small>your app on a real https address</small></h1></div>");
+    if !installed {
+        b.push_str("<div class=\"card\"><p>Easy HTTPS is not installed yet.</p><a class=\"btn\" href=\"/addons\">Open Add-ons</a></div>");
+        return layout("Easy HTTPS", "/addons", &b, shell);
+    }
+    b.push_str("<p class=\"sub wide\">Visitors reach your app through Caddy, which gets and renews the certificate. Before adding a name: it must point to this server in DNS, and the firewall must allow ports 80 and 443. The app itself keeps listening only on this server.</p>");
+    b.push_str("<div class=\"card\"><h2>Add a site</h2><form method=\"post\" action=\"/https/add\">");
+    b.push_str(&csrf_field(csrf));
+    b.push_str("<div class=\"stack\"><label>Name<input type=\"text\" name=\"domain\" placeholder=\"app.example.com\" maxlength=\"253\" required></label>\
+<label>Port your app listens on<input type=\"number\" name=\"port\" placeholder=\"3000\" min=\"1\" max=\"65535\" required></label></div>\
+<button class=\"btn primary\" type=\"submit\">Add site</button></form></div>");
+    b.push_str("<div class=\"card\"><h2>Your sites</h2>");
+    let sites: Vec<(&str, &str)> = list.lines().filter_map(|l| l.split_once("  ->  127.0.0.1:")).collect();
+    if sites.is_empty() {
+        b.push_str("<p class=\"sub\">None yet.</p>");
+    }
+    for (d, p) in sites {
+        b.push_str(&format!(
+            "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\"><code>https://{}</code></div><p class=\"sub\">passes visitors to your app on port {}</p></div><div class=\"fact\">{}</div></div>",
+            esc(d),
+            esc(p),
+            button_form("/https/remove", csrf, &[("domain", d)], "Remove", "ghost small")
+        ));
+    }
+    b.push_str("</div>");
+    layout("Easy HTTPS", "/addons", &b, shell)
 }

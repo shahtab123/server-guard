@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::sanitize;
 
 /// Add-ons Guard knows how to install.
-pub const IDS: &[&str] = &["crowdsec", "aide"];
+pub const IDS: &[&str] = &["crowdsec", "aide", "caddy"];
 /// Where job files, logs and results live.
 pub const DIR: &str = "/var/lib/guard/addons";
 
@@ -178,6 +178,13 @@ If you get blocked, open your hosting provider's web console and run: sudo cscli
 The first snapshot reads the whole disk and can take several minutes of heavy disk use. Install it only while you believe the server is clean: \
 whatever is there now counts as normal. Ordinary updates will show up as changes until you press Accept changes.",
         }),
+        "caddy" => Some(Info {
+            name: "Easy HTTPS (Caddy)",
+            source: "your distribution's own package archive (nothing is added to your package sources)",
+            risks: "Caddy listens on ports 80 and 443 and gets a free certificate for each name you add, then passes visitors to your app on this server. \
+The name must already point to this server in DNS and the firewall must allow ports 80 and 443, or the certificate cannot be issued. \
+Guard replaces the default Caddy web page with an empty setup so nothing is shown until you add a site.",
+        }),
         _ => None,
     }
 }
@@ -269,6 +276,23 @@ pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[St
                 ],
                 Action::Remove => vec![apt(&["remove", "--purge", "-y", "aide", "aide-common"])],
                 Action::Update | Action::Rollback => return Err("AIDE comes from your distribution, so it updates with your normal system updates.".into()),
+            })
+        }
+        "caddy" => {
+            let ok = matches!((os.id.as_str(), os.codename.as_str()), ("debian", "bookworm" | "trixie") | ("ubuntu", "noble"));
+            if !ok {
+                return Err(format!("Guard installs Easy HTTPS on Debian 12 or 13 and Ubuntu 24.04. This server is {}.", if os.pretty.is_empty() { "not recognised" } else { &os.pretty }));
+            }
+            Ok(match action {
+                Action::Install => vec![
+                    apt(&["update"]),
+                    apt(&["install", "-y", "caddy"]),
+                    Step::Run { prog: "mkdir".into(), args: vec!["-p".into(), "/etc/caddy/conf.d".into()] },
+                    Step::Write { path: "/etc/caddy/Caddyfile".into(), content: "# Managed by Guard. Sites live in /etc/caddy/conf.d (guard https add ...).\nimport /etc/caddy/conf.d/*\n".into() },
+                    Step::Run { prog: "systemctl".into(), args: vec!["restart".into(), "caddy".into()] },
+                ],
+                Action::Remove => vec![apt(&["remove", "--purge", "-y", "caddy"])],
+                Action::Update | Action::Rollback => return Err("Caddy comes from your distribution, so it updates with your normal system updates.".into()),
             })
         }
         _ => Err("Guard does not know that add-on.".into()),
@@ -418,6 +442,7 @@ fn installed_marker(id: &str) -> &'static str {
     match id {
         "crowdsec" => "/usr/bin/cscli",
         "aide" => "/usr/bin/aide",
+        "caddy" => "/usr/bin/caddy",
         _ => "/nonexistent",
     }
 }
@@ -758,6 +783,16 @@ mod tests {
 
     fn os(id: &str, codename: &str) -> Os {
         Os { id: id.into(), codename: codename.into(), pretty: format!("{id} {codename}") }
+    }
+
+    #[test]
+    fn caddy_steps_replace_the_default_page_and_refuse_other_systems() {
+        let i = steps("caddy", Action::Install, &os("ubuntu", "noble")).unwrap();
+        assert!(i.iter().any(|s| matches!(s, Step::Write { path, content } if path == "/etc/caddy/Caddyfile" && content.contains("import /etc/caddy/conf.d/*"))));
+        assert!(!i.iter().any(|s| matches!(s, Step::Download { .. })), "distro archive only");
+        assert!(steps("caddy", Action::Install, &os("ubuntu", "jammy")).is_err());
+        assert!(steps("caddy", Action::Update, &os("debian", "bookworm")).is_err());
+        assert!(steps("caddy", Action::Remove, &os("debian", "trixie")).unwrap().iter().any(|s| matches!(s, Step::Run { args, .. } if args.contains(&"caddy".to_owned()))));
     }
 
     #[test]
