@@ -313,11 +313,38 @@ pub fn answer(method: &str, path: &str, seed: &str) -> (u16, &'static str, Strin
     }
 }
 
-fn hit_line(ip: IpAddr, method: &str, path: &str, ua: &str, used: bool) -> String {
-    format!("{ip}\t{method}\t{path}\t{ua}\t{}", u8::from(used))
+fn hit_line(ip: IpAddr, method: &str, path: &str, ua: &str, used: bool, stolen: bool) -> String {
+    format!("{ip}\t{method}\t{path}\t{ua}\t{}\t{}", u8::from(used || stolen), u8::from(stolen))
 }
 
-fn handle(mut s: TcpStream, seed: &str) {
+/// Every password or key a decoy file on this server holds (long runs of letters and digits, never the file names).
+/// A visitor who presents one of these got it from a decoy file here: nobody else has them.
+#[must_use]
+pub fn decoy_secrets(seed: &str) -> Vec<String> {
+    let mut out = std::collections::BTreeSet::new();
+    for path in DEFAULT_PATHS {
+        for line in content(path, seed).lines() {
+            if line.starts_with("-----") {
+                continue;
+            }
+            for run in line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '+' || c == '/')) {
+                if run.len() >= 14 && run.bytes().any(|b| b.is_ascii_digit()) {
+                    out.insert(run.to_owned());
+                }
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+/// True when the start of a request carries one of the decoy secrets.
+#[must_use]
+pub fn carries_secret(request: &[u8], secrets: &[String]) -> bool {
+    let text = String::from_utf8_lossy(request);
+    secrets.iter().any(|s| text.contains(s.as_str()))
+}
+
+fn handle(mut s: TcpStream, seed: &str, secrets: &[String]) {
     let _ = s.set_read_timeout(Some(Duration::from_secs(3)));
     let _ = s.set_write_timeout(Some(Duration::from_secs(3)));
     let Ok(peer) = s.peer_addr() else { return };
@@ -337,9 +364,9 @@ fn handle(mut s: TcpStream, seed: &str) {
             if m != "HEAD" {
                 let _ = s.write_all(body.as_bytes());
             }
-            hit_line(peer.ip(), &m, &p, &ua, is_use(&m, &p))
+            hit_line(peer.ip(), &m, &p, &ua, is_use(&m, &p), carries_secret(&buf, secrets))
         }
-        None => hit_line(peer.ip(), "-", "(not a web request)", "", false),
+        None => hit_line(peer.ip(), "-", "(not a web request)", "", false, carries_secret(&buf, secrets)),
     };
     if writeln!(std::io::stdout(), "{line}").and_then(|()| std::io::stdout().flush()).is_err() {
         std::process::exit(1);
@@ -350,6 +377,7 @@ fn handle(mut s: TcpStream, seed: &str) {
 pub fn serve(port: u16) -> anyhow::Result<u8> {
     let listener = TcpListener::bind(("0.0.0.0", port))?;
     let seed = seed();
+    let secrets = Arc::new(decoy_secrets(&seed));
     let live = Arc::new(AtomicUsize::new(0));
     for conn in listener.incoming() {
         let Ok(s) = conn else { continue };
@@ -357,9 +385,9 @@ pub fn serve(port: u16) -> anyhow::Result<u8> {
             continue;
         }
         live.fetch_add(1, Ordering::SeqCst);
-        let (live2, seed2) = (Arc::clone(&live), seed.clone());
+        let (live2, seed2, secrets2) = (Arc::clone(&live), seed.clone(), Arc::clone(&secrets));
         std::thread::spawn(move || {
-            handle(s, &seed2);
+            handle(s, &seed2, &secrets2);
             live2.fetch_sub(1, Ordering::SeqCst);
         });
     }
@@ -369,9 +397,14 @@ pub fn serve(port: u16) -> anyhow::Result<u8> {
 /// Turns one visit line into a finding, unless the same visit was reported a moment ago.
 pub fn on_hit(line: &str, seen: &mut BTreeMap<String, u64>, now: u64) -> Option<Finding> {
     let f: Vec<&str> = line.split('\t').collect();
-    let [ip, method, path, ua, used] = f.as_slice() else { return None };
+    let (ip, method, path, ua, used, stolen) = match f.as_slice() {
+        [ip, method, path, ua, used] => (ip, method, path, ua, used, &"0"),
+        [ip, method, path, ua, used, stolen] => (ip, method, path, ua, used, stolen),
+        _ => return None,
+    };
     ip.parse::<IpAddr>().ok()?;
-    let used = *used == "1";
+    let stolen = *stolen == "1";
+    let used = *used == "1" || stolen;
     let key = format!("{ip} {method} {path}");
     let quiet = if used { USE_QUIET_SECS } else { PROBE_QUIET_SECS };
     if seen.get(&key).is_some_and(|t| now.saturating_sub(*t) < quiet) {
@@ -385,7 +418,7 @@ pub fn on_hit(line: &str, seen: &mut BTreeMap<String, u64>, now: u64) -> Option<
     Some(Finding {
         kind: "trap".into(),
         target: sanitize::clean(&key),
-        reason: if used { format!("someone tried to use the fake AI service ({ua})") } else { format!("a scanner looked at the fake AI service ({ua})") },
+        reason: if stolen { format!("someone presented a password or key that exists only in a decoy file on this server, so they read it from here ({ua})") } else if used { format!("someone tried to use the fake AI service ({ua})") } else { format!("a scanner looked at the fake AI service ({ua})") },
         urgent: used,
     })
 }
@@ -675,7 +708,7 @@ mod tests {
         let addr = l.local_addr().unwrap();
         let t = std::thread::spawn(move || {
             let (s, _) = l.accept().unwrap();
-            handle(s, "s");
+            handle(s, "s", &[]);
         });
         let mut c = TcpStream::connect(addr).unwrap();
         c.write_all(b"GET /api/tags HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
@@ -683,5 +716,32 @@ mod tests {
         c.read_to_string(&mut reply).unwrap();
         assert!(reply.starts_with("HTTP/1.1 200") && reply.contains("\"models\""), "{reply}");
         t.join().unwrap();
+    }
+}
+
+#[cfg(test)]
+mod stolen_tests {
+    use super::*;
+
+    #[test]
+    fn a_secret_from_a_decoy_file_is_recognised_and_a_guess_is_not() {
+        let secrets = decoy_secrets("seed-one");
+        assert!(secrets.len() >= 6, "{secrets:?}");
+        let key = content("/root/.aws/credentials.bak", "seed-one");
+        let secret = key.lines().find(|l| l.starts_with("aws_secret_access_key")).unwrap().rsplit(' ').next().unwrap().to_owned();
+        let req = format!("GET /api/tags HTTP/1.1\r\nAuthorization: Bearer {secret}\r\n\r\n");
+        assert!(carries_secret(req.as_bytes(), &secrets));
+        assert!(!carries_secret(b"GET /api/tags HTTP/1.1\r\nAuthorization: Bearer sk-abcdefghijklmnop1234\r\n\r\n", &secrets));
+        assert!(!decoy_secrets("seed-two").iter().any(|s| secrets.contains(s)), "another server has other secrets");
+    }
+
+    #[test]
+    fn a_stolen_secret_is_urgent_even_on_a_plain_page_view() {
+        let mut seen = BTreeMap::new();
+        let line = hit_line("203.0.113.9".parse().unwrap(), "GET", "/api/tags", "curl/8", false, true);
+        let f = on_hit(&line, &mut seen, 100).unwrap();
+        assert!(f.urgent && f.reason.contains("only in a decoy file"));
+        let calm = hit_line("203.0.113.9".parse().unwrap(), "GET", "/", "curl/8", false, false);
+        assert!(!on_hit(&calm, &mut BTreeMap::new(), 100).unwrap().urgent);
     }
 }
