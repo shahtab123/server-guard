@@ -182,6 +182,26 @@ impl App {
                 Ok(a) => Response::html(200, pages::text_report("Accept changes", "/addons", a.body.trim(), &shell)),
                 Err(e) => Response::html(200, pages::message("Not accepted", "/addons", &e, &shell)),
             },
+            ("GET", "/https") => {
+                let installed = self.backend.call("addon_status", &["caddy"]).is_ok_and(|a| a.body.contains("installed"));
+                let list = self.backend.call("https_list", &[]).map(|a| a.body).unwrap_or_default();
+                Response::html(200, pages::https_page(&list, installed, &csrf, &shell))
+            }
+            ("POST", "/https/add") => {
+                let (d, p) = (req.form_value("domain").unwrap_or_default(), req.form_value("port").unwrap_or_default());
+                match self.backend.call("https_add", &[d.trim(), p.trim()]) {
+                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Site added" } else { "Not added" }, "/https", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not added", "/https", &e, &shell)),
+                }
+            }
+            ("POST", "/https/remove") => {
+                let d = req.form_value("domain").unwrap_or_default();
+                match self.backend.call("https_remove", &[&d]) {
+                    Ok(a) if a.exit == 0 => Response::redirect("/https"),
+                    Ok(a) => Response::html(200, pages::message("Not removed", "/https", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not removed", "/https", &e, &shell)),
+                }
+            }
             ("GET", "/access") => {
                 let list = self.backend.call("keys_list", &[]).map(|a| a.body).unwrap_or_default();
                 Response::html(200, pages::access(&list, &csrf, &shell))
