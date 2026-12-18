@@ -187,6 +187,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// If you think the server is hacked: `evidence`, `lock <your-ip> [ssh-port]`, `undo`. Needs sudo.
+    Panic {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Harmless practice attacks that prove decoys and alerts work. Needs sudo.
     Drill,
     /// Web shell watch: `list`, `quarantine <path>`, `restore <name>`. Needs sudo.
@@ -428,6 +433,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::TrapServe { port } => guard::decoys::serve(port),
         Commands::Webshell { args } => guard::webshell::cli(&args),
         Commands::Secrets { args } => guard::secretfix::cli(&args),
+        Commands::Panic { args } => guard::panic::cli(&args),
         Commands::Drill => guard::drill::cli(&[]),
         Commands::Outside { host } => guard::outside::cli(&[host], cli.json),
         Commands::Alerts { test } => guard::watch::alerts_cmd(test),
