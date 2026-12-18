@@ -174,6 +174,10 @@ impl App {
                 let speed = self.speed_status();
                 Response::html(200, pages::monitor(report.as_ref(), blocks.as_deref(), web.as_ref(), speed.as_ref(), &csrf, &shell))
             }
+            ("POST", "/drill/run") => match self.backend.call("drill", &[]) {
+                Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Practice attack: all good" } else { "Practice attack: something failed" }, "/traps", a.body.trim(), &shell)),
+                Err(e) => Response::html(200, pages::message("Practice attack did not run", "/traps", &e, &shell)),
+            },
             ("POST", "/secrets/plan") => match self.backend.call("secrets_plan", &[]) {
                 Ok(a) => {
                     let n = self.backend.call("secrets_count", &[]).ok().and_then(|c| c.body.trim().parse::<usize>().ok()).unwrap_or(0);

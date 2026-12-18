@@ -608,6 +608,9 @@ A clever attacker may spot a trap, so they add to your protection and never repl
         ));
     }
     b.push_str("<p class=\"sub\">Turn on the phone alert for this in Settings. Guard cannot tell who read a file, only that it was touched.</p></div>");
+    b.push_str("<div class=\"card\"><h2>Practice attack</h2><p class=\"sub\">Checks that Guard notices a touched decoy and that your alert reaches you. It uses throwaway files and touches nothing real. A practice alert is sent if you set up a channel.</p>");
+    b.push_str(&button_form("/drill/run", csrf, &[], "Run practice attack", "btn"));
+    b.push_str("</div>");
     layout("Traps", "/traps", &b, shell)
 }
 
@@ -778,7 +781,7 @@ const CATALOG: &[Item] = &[
     later("Code watch", "OSV", Label::Optional, "Warns when a package your apps use gets a known vulnerability.", "Later"),
     later("Web app protection", "BunkerWeb, SafeLine, Anubis", Label::Optional, "Filters attacks and scraper bots in front of your website.", "Later"),
     later("Easy HTTPS and app hosting", "Docker, Caddy", Label::Optional, "Runs your apps with automatic HTTPS and a deploy user.", "Later"),
-    later("Practice attacks (guard drill)", "Atomic Red Team", Label::Optional, "Harmless tests that prove your alerts, bans and decoys really work.", "Milestone 3"),
+    later("Practice attacks (guard drill)", "built into Guard", Label::Optional, "Harmless tests that prove your decoys and alerts really work. Run it from Traps or with sudo guard drill.", "traps"),
     later("Hide SSH behind a private network", "WireGuard, Tailscale", Label::Advanced, "Closes SSH to the internet so only your private network can reach it.", "Later"),
     later("Hardware or passkey SSH keys", "FIDO2", Label::Advanced, "Your login key lives on a physical device and cannot be copied.", "Later"),
     later("Lock outgoing traffic", "built into Guard", Label::Advanced, "Only allowed programs can talk out, which stops many hacks from phoning home.", "Later"),

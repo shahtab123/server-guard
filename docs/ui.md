@@ -34,6 +34,7 @@ Each operation maps to one fixed `guard` command. Arguments are checked first: m
 | `speed_status`, `speed_set` | `guard speed status`, `set <count> <minutes>` |
 | `decoys_status`, `decoys_do` | `guard decoys status`, `plant`, `remove`, `ai-on`, `ai-off` |
 | `webshell_list`, `webshell_quarantine`, `webshell_restore` | `guard webshell ...` |
+| `drill` | `guard drill` |
 | `secrets_plan`, `secrets_lock`, `secrets_restore`, `secrets_count` | `guard secrets plan`, `lock <hash>`, `restore`, `count` |
 
 There is no operation for `confirm`. The page can never confirm a change.

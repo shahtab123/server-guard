@@ -219,6 +219,7 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         ("decoys_do", [action]) if ["plant", "remove", "ai-on", "ai-off"].contains(action) => run_timed(exe, &["decoys", action], 25, false),
         ("secrets_plan", []) => run_timed(exe, &["secrets", "plan"], 60, false),
         ("secrets_lock", [hash]) if !hash.is_empty() && hash.chars().all(|c| c.is_ascii_hexdigit()) => run_timed(exe, &["secrets", "lock", hash], 60, false),
+        ("drill", []) => run_timed(exe, &["drill"], 90, false),
         ("secrets_count", []) => run_timed(exe, &["secrets", "count"], 20, false),
         ("secrets_restore", []) => run_timed(exe, &["secrets", "restore"], 60, false),
         ("webshell_list", []) => run_timed(exe, &["webshell", "list"], 25, false),
