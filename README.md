@@ -97,7 +97,7 @@ Give the assistant the `guard-agent` account, not root: an assistant with root o
 
 ## Not done yet
 
-Honest list: no release or install script yet; Guard has no signed binaries; closing open databases, the exposed-flaw list, secret scan, file-change check, backups, code watch and web-app protection are listed as "not available yet"; the page is English only; delivery to the real ntfy and Telegram services and use by a real AI assistant have not been tried (delivery is tested against a local stand-in over real TLS). The plan is in [PLAN.md](PLAN.md).
+Honest list: no release or install script yet; Guard has no signed binaries; backups, code watch, web-app protection, easy HTTPS hosting, a private network for SSH, an outgoing-traffic lock, container watch and compliance reports are listed as "not available yet"; the page is English only; delivery to the real ntfy and Telegram services and use by a real AI assistant have not been tried (delivery is tested against a local stand-in over real TLS). The plan is in [PLAN.md](PLAN.md).
 
 ## Built on vps-ready
 
