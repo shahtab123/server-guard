@@ -707,10 +707,18 @@ pub fn settings(version: &str, port: u16, s: &Settings, csrf: &str, saved: bool,
     }
     b.push_str("</div>");
     b.push_str(&format!(
+        "<div class=\"card\"><div class=\"chead\"><h2>Use an AI assistant</h2></div>\
+<p class=\"sub\">Paste this into Claude Code, Codex, Cursor or another assistant. It can look and plan; you approve every change yourself. \
+Give it the <code>guard-agent</code> account, not root: an assistant with root can bypass every approval.</p>\
+<pre id=\"assistant-text\">{}</pre>\
+<button class=\"btn small\" type=\"button\" data-copy=\"assistant-text\">Copy the text</button> <span class=\"sub\" id=\"assistant-text-done\"></span></div>",
+        esc(&crate::agent::ASSISTANT_PROMPT.replace('\n', " "))
+    ));
+    b.push_str(&format!(
         "<div class=\"card\"><h2>About</h2><dl><dt>Version</dt><dd>{}</dd>\
 <dt>Address</dt><dd>127.0.0.1:{port} (this server only)</dd>\
 <dt>Web process</dt><dd>unprivileged user, no root</dd>\
-<dt>Levels, assistant access, language</dt><dd>Coming later</dd></dl></div>",
+<dt>Levels, language</dt><dd>Coming later</dd></dl></div>",
         esc(version)
     ));
     layout("Settings", "/settings", &b, shell)
