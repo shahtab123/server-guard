@@ -1,0 +1,9 @@
+# OwnInternet Guard
+
+> Check a Linux server, plan fixes, and apply them safely. AI assistants may read and plan; the owner approves every change.
+
+## For assistants
+
+- [AGENTS.md](AGENTS.md): the safe order, what needs the owner, what to do when something fails
+- [Skill: guard-server-security](skills/guard-server-security/SKILL.md): the same steps as a skill file
+- [Plan](PLAN.md): what Guard is and the rules it follows
