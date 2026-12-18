@@ -53,18 +53,44 @@
 </header>
 
 <main>
-<section class="sec wx" id="what"><div class="wx-in">
-  <div class="wx-head" data-r>
-    <h2>Six commands.<br><em>That's the whole tool.</em></h2>
+<section class="sec cm" id="what"><div class="cm-in">
+  <div class="cm-head" data-r>
+    <p class="cm-k">What it does</p>
+    <h2>Six commands. <em>That's the whole tool.</em></h2>
     <p>Guard reads your server, explains each problem in plain words, and changes only what you approve. Every change is planned first, backed up, and undoable.</p>
   </div>
-  <div class="wx-grid">
-    <article data-r><small>01 · Find</small><h3>guard check</h3><p>Scores the server out of 100. Open databases, exposed AI tools and readable keys, in plain words.</p></article>
-    <article data-r><small>02 · Fix</small><h3>guard fix</h3><p>Shows the exact change first. A risky SSH or firewall edit reverts itself in 5 minutes unless you confirm.</p></article>
-    <article data-r><small>03 · Reverse</small><h3>guard undo</h3><p>Everything touched was backed up. One command restores the previous state.</p></article>
-    <article data-r><small>04 · Watch</small><h3>guard watch</h3><p>New logins, open ports and web shells reach your phone by ntfy, Telegram or webhook.</p></article>
-    <article data-r><small>05 · Trap</small><h3>guard drill</h3><p>Fake secrets and a fake AI service raise an alarm when scanners touch them. The drill proves it works.</p></article>
-    <article data-r><small>06 · Outside</small><h3>guard outside</h3><p>Run on your own computer. Lists the ports a stranger can reach and flags the risky ones.</p></article>
+
+  <div class="cm-loop" data-r>
+    <p class="cm-tag">The safe loop <span>look, change, undo</span></p>
+    <ol class="cm-steps">
+      <li>
+        <div class="cm-vis"><b class="cm-score">62</b><span><i></i><i></i><i></i></span></div>
+        <code>guard check</code>
+        <h3>Find the problems</h3>
+        <p>Scores the server out of 100. Open databases, exposed AI tools and readable keys, in plain words.</p>
+      </li>
+      <li>
+        <div class="cm-vis cm-diff"><span class="d">- PasswordAuthentication yes</span><span class="a">+ PasswordAuthentication no</span></div>
+        <code>guard fix</code>
+        <h3>See the change, then approve</h3>
+        <p>Shows the exact change first. A risky SSH or firewall edit reverts itself in 5 minutes unless you confirm.</p>
+      </li>
+      <li>
+        <div class="cm-vis cm-undo"><span>restored from backup</span><b>OK</b></div>
+        <code>guard undo</code>
+        <h3>Take it back</h3>
+        <p>Everything touched was backed up. One command restores the previous state.</p>
+      </li>
+    </ol>
+  </div>
+
+  <div class="cm-more" data-r>
+    <p class="cm-tag">Always watching <span>and testing</span></p>
+    <ul>
+      <li><code>guard watch</code><h3>Alerts on your phone</h3><p>New logins, open ports and web shells reach your phone by ntfy, Telegram or webhook.</p></li>
+      <li><code>guard drill</code><h3>Traps that prove they work</h3><p>Fake secrets and a fake AI service raise an alarm when scanners touch them. The drill proves it works.</p></li>
+      <li><code>guard outside</code><h3>See what a stranger sees</h3><p>Run on your own computer. Lists the ports a stranger can reach and flags the risky ones.</p></li>
+    </ul>
   </div>
 </div></section>
 
