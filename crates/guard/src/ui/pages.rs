@@ -838,14 +838,13 @@ const CATALOG: &[Item] = &[
     addon("Encrypted backups", "restic", Label::Must, "Backs up your files to a folder on this machine, encrypted, and proves every week that a file can really be restored. A backup you never tested is only a hope. Needs a second disk or mounted share to be worth much.", "restic"),
     addon("File change check", "AIDE", Label::Optional, "Takes a snapshot of your system files and tells you which ones changed since, so a hidden change cannot go unseen. It only reports. The first snapshot takes a few minutes.", "aide"),
     later("Web shell watch", "built into Guard", Label::Optional, "Warns when a web server starts a shell, or a script appears in an upload folder or changes. Results show on Monitor, where you can quarantine a file and restore it. Turn on its phone alert in Settings; the watcher must be running.", "settings"),
-    later("Secret and AI-setup scan", "safe-anything", Label::Optional, "Finds leaked keys and risky AI assistant setups. Reports only, edits nothing.", "Milestone 3"),
+    later("Secret and AI-setup scan", "built into Guard", Label::Optional, "Finds leaked keys and risky AI assistant setups, then tightens file permissions with an undo. Shown on Fixes.", "secrets"),
     later("Code watch", "OSV (api.osv.dev)", Label::Optional, "Warns when a package your project uses gets a known vulnerability. Off until you choose folders; sends only package names and versions, once a day. Set up on the Code watch page.", "code"),
     later("Web app protection", "BunkerWeb, SafeLine, Anubis", Label::Optional, "Filters attacks and scraper bots in front of your website.", "Later"),
-    later("Easy HTTPS and app hosting", "Docker, Caddy", Label::Optional, "Runs your apps with automatic HTTPS and a deploy user.", "Later"),
     later("Practice attacks (guard drill)", "built into Guard", Label::Optional, "Harmless tests that prove your decoys and alerts really work. Run it from Traps or with sudo guard drill.", "traps"),
-    later("Hide SSH behind a private network", "WireGuard, Tailscale", Label::Advanced, "Closes SSH to the internet so only your private network can reach it.", "Later"),
+    later("Hide SSH behind a private network", "WireGuard, Tailscale", Label::Advanced, "Closes SSH to the internet so only your private network can reach it. It needs a login to your private network and is done in two steps from a terminal, so you cannot lock yourself out; see docs/design.md, private access.", "terminal"),
     later("Hardware or passkey SSH keys", "FIDO2", Label::Advanced, "Your login key lives on a physical device and cannot be copied.", "Later"),
-    later("Lock outgoing traffic", "built into Guard", Label::Advanced, "Only allowed programs can talk out, which stops many hacks from phoning home.", "Later"),
+    later("Lock outgoing traffic", "built into Guard", Label::Advanced, "Only allowed programs can talk out, which stops many hacks from phoning home.", "outbound"),
     later("Machine-speed alarm", "built into Guard", Label::Advanced, "Warns when a service account such as the web user starts many shell or download commands in a few minutes, far faster than a person. It only alerts. Set the limit in Settings; alarms show on Monitor.", "settings"),
     later("Trap services", "built into Guard", Label::Advanced, "A fake open AI model server that only scanners and attackers touch. Set up on the Traps page; it opens a port.", "traps"),
     addon("Shared attacker blocklist", "CrowdSec", Label::Advanced, "Blocks addresses other servers already caught attacking. Installed when you press Add; removable.", "crowdsec"),
@@ -895,7 +894,7 @@ An add-on that is off installs nothing and uses no memory.</p>",
         (Label::Advanced, "For people who know what they are changing."),
     ] {
         let items: Vec<&Item> = CATALOG.iter().filter(|i| i.label == label).collect();
-        let ready = items.iter().filter(|i| i.module.is_some() || i.addon.is_some() || i.when == "settings" || i.when == "traps" || i.when == "secrets" || i.when == "perms" || i.when == "code" || i.when == "updates").count();
+        let ready = items.iter().filter(|i| i.module.is_some() || i.addon.is_some() || i.when == "settings" || i.when == "traps" || i.when == "secrets" || i.when == "perms" || i.when == "code" || i.when == "outbound" || i.when == "updates").count();
         b.push_str(&format!(
             "<div class=\"card\"><div class=\"chead\"><h2>{} <span class=\"count\">{}</span></h2><span class=\"sub\">{blurb} {ready} can be turned on today.</span></div>",
             label.as_str(),
@@ -921,6 +920,8 @@ An add-on that is off installs nothing and uses no memory.</p>",
                 (None, None) if i.when == "secrets" => (button_form("/secrets/plan", csrf, &[], "Review fix", "primary small"), String::new()),
                 (None, None) if i.when == "perms" => (button_form("/perms/plan", csrf, &[], "Review fix", "primary small"), String::new()),
                 (None, None) if i.when == "updates" => ("<a class=\"btn ghost small\" href=\"/updates\">Open Updates</a>".to_owned(), String::new()),
+                (None, None) if i.when == "outbound" => ("<a class=\"btn ghost small\" href=\"/outbound\">Open Outgoing lock</a>".to_owned(), String::new()),
+                (None, None) if i.when == "terminal" => ("<span class=\"you\">Set up from a terminal</span>".to_owned(), String::new()),
                 (None, None) if i.when == "code" => ("<a class=\"btn ghost small\" href=\"/code\">Set up Code watch</a>".to_owned(), String::new()),
                 (None, None) if i.when == "traps" => ("<a class=\"btn ghost small\" href=\"/traps\">Set up in Traps</a>".to_owned(), String::new()),
                 (None, None) => (format!("<span class=\"you\">Not available yet · {}</span>", esc(i.when)), String::new()),
@@ -1373,4 +1374,20 @@ pub fn updatecheck_page(status: &str, csrf: &str, shell: &Shell) -> String {
         b.push_str("<div class=\"stack\"><label>Address of the version file (https)<input type=\"text\" name=\"address\" placeholder=\"https://example.org/guard/VERSION\" maxlength=\"200\" required></label></div><button class=\"btn primary\" type=\"submit\">Turn on</button></form></div>");
     }
     layout("Version notice", "/updates", &b, shell)
+}
+
+/// Outgoing lock: on or off.
+#[must_use]
+pub fn outbound_page(on: bool, csrf: &str, shell: &Shell) -> String {
+    let mut b = String::from("<div class=\"top\"><h1>Outgoing lock <small>stop a hacked program from phoning home</small></h1></div>");
+    b.push_str("<p class=\"sub wide\">A reverse shell, a coin miner or a tricked AI tool has to make a new outgoing connection. This lets new outgoing connections use only ordinary ports (names, time, web, SSH for git) and blocks the rest. Answers to incoming connections always work, so your own login and your website are not affected. A reboot clears it, and you can turn it off here at any time.</p>");
+    if on {
+        b.push_str("<div class=\"card\"><p><span class=\"pill ok\">On</span></p>");
+        b.push_str(&button_form("/outbound/off", csrf, &[], "Turn off", "ghost"));
+    } else {
+        b.push_str("<div class=\"card\"><p><span class=\"pill mute\">Off</span> If a program of yours needs another outgoing port (mail, a database service), set it from a terminal: <code>sudo guard outbound on 587</code>.</p>");
+        b.push_str(&button_form("/outbound/on", csrf, &[], "Turn on", "btn"));
+    }
+    b.push_str("</div>");
+    layout("Outgoing lock", "/addons", &b, shell)
 }
