@@ -30,7 +30,7 @@ Every item is marked **Must** (leaving it open is a clear risk), **Optional** (w
 | Add-ons | What can be turned on, with a label on each row |
 | Traps | Decoy files and the fake AI service |
 | Updates | What is out of date, with update and go-back for add-ons |
-| History | Fixes Guard applied, with undo |
+| History | Fixes Guard applied, with undo, and add-on installs, updates and removals |
 | Settings | Server purpose, alerts, limits, the watcher service, assistant text |
 
 It runs as two parts: a small root helper that does only a fixed list of operations, and an unprivileged web process with strict page rules, a one-time login link and request-forgery protection. Text that comes from the server is always shown as plain text. See [docs/ui.md](docs/ui.md) with screenshots of every screen.

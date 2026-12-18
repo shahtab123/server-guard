@@ -57,7 +57,7 @@ There is no operation for `confirm`. The page can never confirm a change.
 | **Add-ons** | The full catalog with Must / Optional / Advanced badges. Built-in protections turn on with a reviewed plan; CrowdSec is installed, updated, rolled back and removed by the add-on installer. Add-ons are never bundled. |
 | **Traps** | Decoy files and the fake AI service: plant, remove, turn the fake service on or off, see what touched them. |
 | **Updates** | Linux updates waiting (security first), "Check for new updates", CrowdSec update and "Go back to that version". Guard's own version is shown; Guard never updates itself. |
-| **History** | Past changes and what they did. |
+| **History** | Past changes and what they did, then add-on installs, updates, go-backs and removals (newest first). Same text as `guard history`. |
 | **Settings** | Server purpose, alerts (ntfy, Telegram, webhook, which events), machine-speed limit, watcher as a systemd service, **Use an AI assistant** (the paste text with a Copy button), About. |
 | **Emergency** | Rescue sheet and "Undo the last change". |
 

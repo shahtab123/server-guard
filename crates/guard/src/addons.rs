@@ -458,6 +458,32 @@ pub fn status(id: &str) -> View {
     status_in(Path::new(DIR), id, Path::new(installed_marker(id)).exists(), Path::new("/run/systemd/system").exists(), &os)
 }
 
+/// Where finished add-on jobs are listed, one line each.
+pub const HISTORY_FILE: &str = "/var/lib/guard/addons/history.log";
+
+/// One history line for a finished job.
+#[must_use]
+pub fn history_line(unix: u64, id: &str, action: Action, outcome: &Result<(), String>) -> String {
+    let what = match outcome {
+        Ok(()) => "done".to_owned(),
+        Err(e) => format!("failed ({})", e.lines().next().unwrap_or("").chars().take(120).collect::<String>()),
+    };
+    format!("{}  {} {id}: {what}", crate::rescue::format_unix(unix), action.word())
+}
+
+/// Adds a finished job to the history file (root only; a write error is ignored).
+fn record_history(id: &str, action: Action, outcome: &Result<(), String>) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let line = history_line(now, id, action, outcome);
+    let _ = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(HISTORY_FILE).and_then(|mut f| writeln!(f, "{line}"));
+}
+
+/// The last add-on changes, newest first, from the history file text.
+#[must_use]
+pub fn history_text(file: &str, max: usize) -> String {
+    file.lines().rev().filter(|l| !l.trim().is_empty()).take(max).map(str::to_owned).collect::<Vec<_>>().join("\n")
+}
+
 /// Runs the add-on job to the end. Writes a log and a result file. Needs root.
 pub fn run(id: &str, action: Action) -> anyhow::Result<u8> {
     if !crate::root::running_as_root() {
@@ -506,6 +532,7 @@ pub fn run(id: &str, action: Action) -> anyhow::Result<u8> {
         }
     }
     let _ = std::fs::remove_file(job_path(id));
+    record_history(id, action, &outcome);
     match outcome {
         Ok(()) => {
             if action == Action::Rollback || action == Action::Remove {
@@ -676,6 +703,20 @@ mod tests {
         assert_eq!(ok.len(), 2);
         let bad = parse_prev("crowdsec=1.6; rm -rf /\nevil=1\ncrowdsec=--force\ncrowdsec=\n", &CROWDSEC_PACKAGES);
         assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    #[test]
+    fn history_lines_are_short_and_newest_first() {
+        let a = history_line(0, "crowdsec", Action::Install, &Ok(()));
+        assert_eq!(a, "1970-01-01 00:00:00 UTC  install crowdsec: done");
+        let b = history_line(86400, "crowdsec", Action::Update, &Err("apt failed\nsecond line".into()));
+        assert_eq!(b, "1970-01-02 00:00:00 UTC  update crowdsec: failed (apt failed)");
+        let long = history_line(0, "crowdsec", Action::Remove, &Err("x".repeat(500)));
+        assert!(long.len() < 200);
+        let text = format!("{a}\n\n{b}\n");
+        assert_eq!(history_text(&text, 10).lines().collect::<Vec<_>>(), vec![b.as_str(), a.as_str()]);
+        assert_eq!(history_text(&text, 1), b);
+        assert_eq!(history_text("", 5), "");
     }
 
     #[test]

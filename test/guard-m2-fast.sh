@@ -895,6 +895,12 @@ which cscli >/dev/null 2>&1 && fail "cscli still present after remove"
 [ -e /etc/apt/sources.list.d/crowdsec_crowdsec.list ] && fail "repo file left behind"
 [ -e /usr/share/keyrings/crowdsec.asc ] && fail "key left behind"
 grep -q 'Not installed' /tmp/ad-addons.html || fail "row not back to Not installed"
+# History lists every add-on change, on the page and on the command line.
+curl -s -b $J $B/history > /tmp/ad-history.html
+for w in "install crowdsec: done" "update crowdsec: done" "rollback crowdsec: done" "remove crowdsec: done"; do
+  grep -q "$w" /tmp/ad-history.html || fail "history page lacks: $w"
+  guard history | grep -q "$w" || fail "guard history lacks: $w"
+done
 kill $(pgrep -f 'guard ui') 2>/dev/null || true
 echo "ADDON OK"
 AD
