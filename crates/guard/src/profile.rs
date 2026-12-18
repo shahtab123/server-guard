@@ -12,7 +12,7 @@ pub fn findings_cleared_by(module_id: &str) -> &'static [&'static str] {
         "ssh.server" => &[
             "SSH-001", "SSH-002", "SSH-003", "SSH-004", "SSH-005", "SSH-006", "SSH-007",
         ],
-        "firewall.inbound" => &["FW-001", "FW-002", "FW-003", "EXP-DB-001", "EXP-ADMIN-001"],
+        "firewall.inbound" => &["FW-001", "FW-002", "FW-003", "EXP-DB-001", "EXP-ADMIN-001", "EXP-AI-001"],
         "updates.auto" => &["UPD-001", "UPD-002"],
         "kernel.sysctl" => &[
             "KRN-001", "KRN-002", "KRN-003", "KRN-004", "KRN-005", "NET-001", "NET-002",

@@ -239,6 +239,10 @@ fn is_secret_name(name: &str) -> bool {
     {
         return true;
     }
+    // Files where people and AI tools keep logins in plain text.
+    if matches!(lower.as_str(), ".claude.json" | "mcp.json" | ".npmrc" | ".pypirc" | ".git-credentials" | ".netrc" | ".pgpass" | ".my.cnf") {
+        return true;
+    }
     if lower.ends_with(".key") || lower.ends_with(".p12") || lower.ends_with(".pfx") {
         return true;
     }
@@ -331,6 +335,14 @@ mod tests {
         assert!(!is_secret_name("fullchain.pem"));
         assert!(!is_secret_name("cert.pem"));
         assert!(!is_secret_name("site.crt"));
+    }
+
+    #[test]
+    fn recognises_files_where_logins_are_kept_in_plain_text() {
+        for n in [".claude.json", "mcp.json", ".npmrc", ".netrc", ".git-credentials", ".pgpass"] {
+            assert!(is_secret_name(n), "{n}");
+        }
+        assert!(!is_secret_name("package.json"));
     }
 
     #[test]

@@ -45,6 +45,31 @@ pub(crate) const ADMIN_PORTS: &[(u16, &str)] = &[
     (9091, "Cockpit / Transmission"),
 ];
 
+/// Self-hosted AI tools that have no login of their own.
+pub(crate) const AI_PORTS: &[(u16, &str)] = &[
+    (11434, "Ollama (AI model server)"),
+    (8188, "ComfyUI"),
+    (7860, "Gradio or Stable Diffusion web UI"),
+    (1234, "LM Studio server"),
+    (8888, "Jupyter notebook"),
+    (6006, "TensorBoard"),
+    (5678, "n8n workflows"),
+    (8265, "Ray dashboard"),
+];
+
+/// Checks for AI tools reachable from the internet.
+#[must_use]
+pub fn check_ai_services(facts: &Facts) -> GuardFinding {
+    open_ports_finding(
+        "EXP-AI-001",
+        "AI tools are not open to the network",
+        "Self-hosted AI tools such as Ollama, Jupyter or ComfyUI usually have no login. Anyone who finds one can run models, read files or run code on your server. \
+         Bind them to 127.0.0.1 or put them behind a private network.",
+        facts,
+        AI_PORTS,
+    )
+}
+
 /// Checks for databases reachable from the internet.
 #[must_use]
 pub fn check_databases(facts: &Facts) -> GuardFinding {
