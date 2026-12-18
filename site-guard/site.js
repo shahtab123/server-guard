@@ -38,20 +38,20 @@
   const LABEL = { must: "Must", optional: "Optional", advanced: "Advanced" };
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const grid = document.getElementById("grid");
-  grid.innerHTML = TOOLS.map(([n, l, d, s]) => `<article class="tool" data-l="${l}" data-s="${esc((n + " " + d + " " + s).toLowerCase())}"><span class="badge ${l}">${LABEL[l]}</span><h3>${esc(n)}</h3><p>${esc(d)}</p><span class="src">${esc(s)}</span></article>`).join("");
+  grid.innerHTML = TOOLS.map(([n, l, d, s]) => `<article class="tl" data-l="${l}" data-s="${esc((n + " " + d + " " + s).toLowerCase())}"><span class="lb ${l}">${LABEL[l]}</span><div><h3>${esc(n)}</h3><p>${esc(d)}</p><span class="src">${esc(s)}</span></div></article>`).join("");
   document.getElementById("count").textContent = TOOLS.length;
 
   let level = "all", text = "";
   function apply() {
     let shown = 0;
-    grid.querySelectorAll(".tool").forEach((t) => {
+    grid.querySelectorAll(".tl").forEach((t) => {
       const ok = (level === "all" || t.dataset.l === level) && (!text || t.dataset.s.includes(text));
       t.classList.toggle("hide", !ok); if (ok) shown++;
     });
     document.getElementById("none").style.display = shown ? "none" : "block";
   }
-  document.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => {
-    document.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  document.querySelectorAll(".tchip").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(".tchip").forEach((x) => x.setAttribute("aria-pressed", x === b));
     level = b.dataset.f; apply();
   }));
   document.getElementById("q").addEventListener("input", (e) => { text = e.target.value.trim().toLowerCase(); apply(); });
