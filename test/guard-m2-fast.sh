@@ -1097,6 +1097,18 @@ nft list table inet guard_panic >/dev/null || fail "table missing"
 guard panic lock "$ME" 22 | grep -q "already locked" || fail "double lock"
 guard panic undo | grep -q Unlocked || fail "undo"
 nft list table inet guard_panic >/dev/null 2>&1 && fail "table left behind"
+# tamper-evident history
+mkdir -p /srv/guardtest2; echo K=1 > /srv/guardtest2/.env; chmod 644 /srv/guardtest2/.env
+H=$(guard secrets hash); guard secrets lock "$H" >/dev/null; guard secrets restore >/dev/null; rm -rf /srv/guardtest2
+guard history verify | tee /dev/stderr | grep -q "History is unbroken" || { cat /var/lib/guard/addons/history.log; fail "history should verify"; }
+cp /var/lib/guard/addons/history.log /root/h.bak
+sed -i '1s/^/x/' /var/lib/guard/addons/history.log
+guard history verify | grep -q "History was changed" || fail "edit not found"
+cp /root/h.bak /var/lib/guard/addons/history.log
+guard history verify | grep -q "unbroken" || fail "restored history should verify"
+head -n -1 /root/h.bak > /var/lib/guard/addons/history.log
+guard history verify | grep -q "History was changed" || fail "cut end not found"
+cp /root/h.bak /var/lib/guard/addons/history.log
 echo "TL OK"
 TL
   run_remote "$tmp/tools-test.sh" | tee "$REPORT/tools.txt"
