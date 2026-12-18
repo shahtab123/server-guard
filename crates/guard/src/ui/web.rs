@@ -260,6 +260,18 @@ impl App {
                     Err(e) => Response::html(200, pages::message("Not changed", "/traps", &e, &shell)),
                 }
             }
+            ("GET", "/webfw") => {
+                let st = self.backend.call("webfw_status", &[]).map(|a| a.body).unwrap_or_default();
+                let recent = self.backend.call("webfw_recent", &[]).map(|a| a.body).unwrap_or_default();
+                Response::html(200, pages::webfw_page(&st, &recent, &csrf, &shell))
+            }
+            ("POST", "/webfw/block") | ("POST", "/webfw/detect") => {
+                let op = if req.path == "/webfw/block" { "webfw_block" } else { "webfw_detect" };
+                match self.backend.call(op, &[]) {
+                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Web firewall" } else { "Not changed" }, "/webfw", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not changed", "/webfw", &e, &shell)),
+                }
+            }
             ("GET", "/https") => {
                 let installed = self.backend.call("addon_status", &["caddy"]).is_ok_and(|a| a.body.contains("installed"));
                 let list = self.backend.call("https_list", &[]).map(|a| a.body).unwrap_or_default();

@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::sanitize;
 
 /// Add-ons Guard knows how to install.
-pub const IDS: &[&str] = &["crowdsec", "aide", "caddy", "restic"];
+pub const IDS: &[&str] = &["crowdsec", "aide", "caddy", "restic", "modsecurity"];
 /// Where job files, logs and results live.
 pub const DIR: &str = "/var/lib/guard/addons";
 
@@ -192,6 +192,15 @@ Guard replaces the default Caddy web page with an empty setup so nothing is show
 The backups are only as safe as the place they are stored: a backup folder on the same disk does not protect you from a dead disk or from someone who gets full control of this server. \
 Guard keeps the password in a root-only file; keep a copy of it away from this server, because without it the backups cannot be read.",
         }),
+        "modsecurity" => Some(Info {
+            name: "Web firewall for Apache (ModSecurity with the OWASP rules)",
+            source: "your distribution's own package archive (nothing is added to your package sources)",
+            risks: "ModSecurity looks at every request to your Apache websites and the OWASP core rules recognise common attacks such as SQL injection and cross-site scripting. \
+It starts in detect-only mode: attacks are written to a log and nothing is blocked, so your site keeps working. After a week of watching, you can switch to blocking on the Web firewall page. \
+Blocking can stop a real visitor or a real feature, such as an admin page that sends HTML, so look at what it would have blocked first. \
+It works with Apache only and needs Apache to be installed already; Guard never installs a web server for you. It adds some delay to each request and uses more memory. \
+If a site breaks, go back to detect-only on the Web firewall page, or run: sudo guard webfw detect",
+        }),
         _ => None,
     }
 }
@@ -313,6 +322,13 @@ pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[St
                 Action::Remove => vec![apt(&["remove", "--purge", "-y", "restic"])],
                 Action::Update | Action::Rollback => return Err("restic comes from your distribution, so it updates with your normal system updates.".into()),
             })
+        }
+        "modsecurity" => {
+            let ok = matches!((os.id.as_str(), os.codename.as_str()), ("debian", "bookworm" | "trixie") | ("ubuntu", "jammy" | "noble"));
+            if !ok {
+                return Err(format!("Guard installs the web firewall on Debian 12 or 13 and Ubuntu 22.04 or 24.04. This server is {}.", if os.pretty.is_empty() { "not recognised" } else { &os.pretty }));
+            }
+            modsecurity_steps(action, Path::new("/usr/sbin/apache2").exists())
         }
         _ => Err("Guard does not know that add-on.".into()),
     }
@@ -452,6 +468,37 @@ fn result_path(id: &str) -> PathBuf {
     Path::new(DIR).join(format!("{id}.result"))
 }
 
+fn prog_step(prog: &str, args: &[&str]) -> Step {
+    Step::Run { prog: prog.into(), args: args.iter().map(|s| (*s).to_owned()).collect() }
+}
+
+/// The web firewall steps. `apache` is whether Apache is already installed: Guard will not install a web server.
+fn modsecurity_steps(action: Action, apache: bool) -> Result<Vec<Step>, String> {
+    match action {
+        Action::Install => {
+            if !apache {
+                return Err("The web firewall protects Apache websites and Apache is not installed here. Guard does not install a web server for you. (Servers that use nginx are not supported yet.)".into());
+            }
+            Ok(vec![
+                apt(&["update"]),
+                apt(&["install", "-y", "libapache2-mod-security2", "modsecurity-crs"]),
+                prog_step("cp", &["-n", "/etc/modsecurity/modsecurity.conf-recommended", "/etc/modsecurity/modsecurity.conf"]),
+                prog_step("sed", &["-i", "s/^SecRuleEngine .*/SecRuleEngine DetectionOnly/", "/etc/modsecurity/modsecurity.conf"]),
+                prog_step("a2enmod", &["security2"]),
+                prog_step("apache2ctl", &["configtest"]),
+                prog_step("systemctl", &["reload", "apache2"]),
+            ])
+        }
+        Action::Remove => Ok(vec![
+            prog_step("a2dismod", &["security2"]),
+            apt(&["remove", "--purge", "-y", "libapache2-mod-security2", "modsecurity-crs"]),
+            prog_step("apache2ctl", &["configtest"]),
+            prog_step("systemctl", &["reload", "apache2"]),
+        ]),
+        Action::Update | Action::Rollback => Err("The web firewall comes from your distribution, so it updates with your normal system updates.".into()),
+    }
+}
+
 fn pid_alive(pid: u32) -> bool {
     Path::new(&format!("/proc/{pid}")).exists()
 }
@@ -463,6 +510,7 @@ fn installed_marker(id: &str) -> &'static str {
         "aide" => "/usr/bin/aide",
         "caddy" => "/usr/bin/caddy",
         "restic" => "/usr/bin/restic",
+        "modsecurity" => "/usr/lib/apache2/modules/mod_security2.so",
         _ => "/nonexistent",
     }
 }
@@ -805,6 +853,18 @@ mod tests {
         Os { id: id.into(), codename: codename.into(), pretty: format!("{id} {codename}") }
     }
 
+
+    #[test]
+    fn web_firewall_needs_apache_and_starts_in_detect_only_mode() {
+        assert!(modsecurity_steps(Action::Install, false).unwrap_err().contains("Apache is not installed"));
+        let i = modsecurity_steps(Action::Install, true).unwrap();
+        assert!(i.iter().any(|s| matches!(s, Step::Run { prog, args } if prog == "sed" && args.iter().any(|a| a.contains("DetectionOnly")))));
+        let pos = |p: &str| i.iter().position(|s| matches!(s, Step::Run { prog, .. } if prog == p)).unwrap();
+        assert!(pos("apache2ctl") < pos("systemctl"), "the configuration is tested before Apache reloads");
+        assert!(modsecurity_steps(Action::Update, true).is_err());
+        assert!(steps("modsecurity", Action::Install, &os("debian", "bullseye")).is_err());
+        assert!(modsecurity_steps(Action::Remove, false).unwrap().iter().any(|s| matches!(s, Step::Run { prog, .. } if prog == "a2dismod")));
+    }
     #[test]
     fn caddy_steps_replace_the_default_page_and_refuse_other_systems() {
         let i = steps("caddy", Action::Install, &os("ubuntu", "noble")).unwrap();

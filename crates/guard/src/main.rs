@@ -228,6 +228,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// The Apache web firewall add-on: `status`, `block`, `detect`, `recent`. Needs sudo.
+    Webfw {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Opt-in: block addresses that use the fake AI service or a decoy key for 24 hours: `status`, `on`, `off`, `list`, `block <address>`. Needs sudo.
     Trapblock {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -509,6 +514,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Rebuild { args } => guard::rebuild::cli(&args),
         Commands::Outbound { args } => guard::outbound::cli(&args),
         Commands::Trapblock { args } => guard::trapblock::cli(&args),
+        Commands::Webfw { args } => guard::webfw::cli(&args),
         Commands::Fleet { args } => guard::fleet::cli(&args),
         Commands::Backup { args } => guard::backup::cli(&args),
         Commands::Perms { args } => guard::permfix::cli(&args),
