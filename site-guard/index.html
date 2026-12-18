@@ -53,27 +53,18 @@
 </header>
 
 <main>
-<section class="sec wr" id="what"><div class="wr-in">
-  <div class="wr-pitch" data-r>
-    <p class="wr-k">What it does</p>
-    <h2>A report card for your server, <em>and the fix for every line.</em></h2>
-    <p>Guard reads your server, scores it, and explains each problem in plain words. Nothing changes until you approve it.</p>
-    <ul class="wr-pl">
-      <li><b>Plan first</b> You read every change before it runs.</li>
-      <li><b>Backup always</b> Each file touched is saved first.</li>
-      <li><b>Undo ready</b> Risky SSH or firewall edits revert in 5 minutes unless confirmed.</li>
-    </ul>
+<section class="sec wx" id="what"><div class="wx-in">
+  <div class="wx-head" data-r>
+    <h2>Six commands.<br><em>That's the whole tool.</em></h2>
+    <p>Guard reads your server, explains each problem in plain words, and changes only what you approve. Every change is planned first, backed up, and undoable.</p>
   </div>
-  <div class="wr-card" data-r>
-    <div class="wr-top"><span>guard check</span><div class="wr-score"><b>75</b><small>/100</small></div></div>
-    <ol class="wr-rows">
-      <li><i class="hi"></i><div><b>Password login is on for SSH</b><span>Bots can guess it all day.</span></div><code>guard fix</code></li>
-      <li><i class="hi"></i><div><b>A database is open to the internet</b><span>Check what a stranger sees from outside.</span></div><code>guard outside</code></li>
-      <li><i class="me"></i><div><b>An AI tool answers without a password</b><span>Local model servers and agent tools count.</span></div><code>guard check</code></li>
-      <li><i class="me"></i><div><b>A new file looks like a web shell</b><span>Alerts reach your phone by ntfy, Telegram or webhook.</span></div><code>guard watch</code></li>
-      <li><i class="ok"></i><div><b>Fake secrets are in place</b><span>A scanner that touches them raises the alarm.</span></div><code>guard drill</code></li>
-      <li><i class="ok"></i><div><b>Last change can be reversed</b><span>One command restores the previous state.</span></div><code>guard undo</code></li>
-    </ol>
+  <div class="wx-grid">
+    <article data-r><small>01 · Find</small><h3>guard check</h3><p>Scores the server out of 100. Open databases, exposed AI tools and readable keys, in plain words.</p></article>
+    <article data-r><small>02 · Fix</small><h3>guard fix</h3><p>Shows the exact change first. A risky SSH or firewall edit reverts itself in 5 minutes unless you confirm.</p></article>
+    <article data-r><small>03 · Reverse</small><h3>guard undo</h3><p>Everything touched was backed up. One command restores the previous state.</p></article>
+    <article data-r><small>04 · Watch</small><h3>guard watch</h3><p>New logins, open ports and web shells reach your phone by ntfy, Telegram or webhook.</p></article>
+    <article data-r><small>05 · Trap</small><h3>guard drill</h3><p>Fake secrets and a fake AI service raise an alarm when scanners touch them. The drill proves it works.</p></article>
+    <article data-r><small>06 · Outside</small><h3>guard outside</h3><p>Run on your own computer. Lists the ports a stranger can reach and flags the risky ones.</p></article>
   </div>
 </div></section>
 
