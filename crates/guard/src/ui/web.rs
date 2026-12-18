@@ -176,7 +176,7 @@ impl App {
             }
             ("POST", "/aide/check") => match self.backend.call("addon_data", &["aide"]) {
                 Ok(a) => Response::html(200, pages::text_report("File change check", "/addons", a.body.trim(), &shell)),
-                Err(e) => Response::html(200, pages::message("Check did not run", "/addons", &e, &shell)),
+                Err(e) => Response::html(200, pages::message("Check did not run", "/addons", &format!("{e} On a big server the check can take longer than this page waits. Run it in a terminal instead: sudo guard addon data aide"), &shell)),
             },
             ("POST", "/aide/accept") => match self.backend.call("addon_accept", &["aide"]) {
                 Ok(a) => Response::html(200, pages::text_report("Accept changes", "/addons", a.body.trim(), &shell)),
