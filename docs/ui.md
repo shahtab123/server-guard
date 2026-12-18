@@ -74,7 +74,8 @@ Settings has the text an owner pastes into an AI assistant. It is the same text 
 - Unit tests (`cargo test -p guard --lib`): wrong Host, missing or foreign Origin, cross-site fetch, missing CSRF, one-time code and lockout, hostile text shown as plain text, helper refuses unknown IDs and changed plans, the UI offers no confirm route, plus the add-on, alert, watcher, decoy, web shell, speed, updates and MCP logic.
 - `cargo test -p guard --test agent_docs`: `AGENTS.md`, the skill file, `llms.txt` and the README paste text still match the real commands, MCP tools and modules.
 - VM cases in `test/guard-m2-fast.sh` (QEMU, real systemd), run with `GUARD_ONLY=<case>`: `ui` (login rules, first-run purpose question, every screen, no route for confirm, one real fix and undo), `addon` (CrowdSec install, block, unblock, update, go back, remove) and `watchsvc` (watcher service install, restart after kill, remove). `scripts/run-addon-vm.sh` runs one of them (`GUARD_ONLY=ui`).
-- Not covered by an automated test: the page at phone width; real alert delivery to ntfy, Telegram or a webhook; a real AI assistant using `guard mcp`.
+- `scripts/test-alert-delivery.sh` (throwaway container): real `curl` and real TLS against a local receiver that stands in for the webhook, ntfy and Telegram addresses. Checks what each receiver gets, and that an untrusted certificate and plain `http` are refused with nothing sent.
+- Not covered by an automated test: the real ntfy and Telegram services; a real AI assistant using `guard mcp`. The page was checked by eye at phone width (no sideways scroll), not by a test.
 
 ## Screenshots
 
