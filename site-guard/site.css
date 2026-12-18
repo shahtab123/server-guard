@@ -187,3 +187,34 @@ footer b{color:#fff;font-size:22px;letter-spacing:-.03em;display:block;margin-bo
 .wx-grid p{margin:0;font-size:15px;line-height:1.55;color:#6b6480;max-width:320px}
 @media(max-width:900px){.wx{padding:56px 0 44px}.wx-in{padding:0 18px}.wx-head{grid-template-columns:1fr;gap:18px;margin-bottom:28px}.wx-grid{grid-template-columns:1fr 1fr}.wx-grid article,.wx-grid article:nth-child(3n){margin-right:0;padding-right:16px}}
 @media(max-width:560px){.wx-grid{grid-template-columns:1fr}.wx-grid small{margin-bottom:10px}.wx-grid article{padding:18px 0}}
+/* ===== Install v2 ===== */
+.ix{background:#fff;padding:84px 0 76px;border-top:1px solid #EADFD5}
+.ix-in{max-width:1100px;margin:0 auto;padding:0 28px}
+.ix-head{max-width:700px;margin:0 auto 40px;text-align:center}
+.ix-k{font:600 13px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:#FF5E4D;margin:0 0 14px}
+.ix-head h2{font:400 clamp(32px,4vw,52px)/1.06 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;letter-spacing:-.03em;margin:0 0 14px;color:#221B3A}
+.ix-head h2 em{color:#FF5E4D}
+.ix-head p{font-size:16.5px;line-height:1.6;color:#6b6480;margin:0}
+.ix-steps{display:grid;grid-template-columns:repeat(5,1fr);gap:0;position:relative;margin-bottom:30px}
+.ix-steps::before{content:"";position:absolute;left:10%;right:10%;top:19px;height:2px;background:#EADFD5}
+.ixs{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;text-align:center;padding:0 4px}
+.ixs b{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#fff;border:2px solid #EADFD5;font:600 15px var(--sans);color:#9a91ad;transition:all .2s}
+.ixs span{font:600 14px var(--sans);color:#8a819e;transition:color .2s}
+.ixs:hover b{border-color:#FF5E4D;color:#FF5E4D}
+.ixs[aria-selected=true] b{background:#FF5E4D;border-color:#FF5E4D;color:#fff;box-shadow:0 0 0 6px #FFE6DF}
+.ixs[aria-selected=true] span{color:#221B3A}
+.ixs:focus-visible b{outline:2px solid #221B3A;outline-offset:3px}
+.ix-panel{display:grid;grid-template-columns:.8fr 1.2fr;gap:40px;align-items:center;background:#FBF5EC;border:1px solid #EADFD5;border-radius:20px;padding:34px}
+.ix-text small{font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#FF5E4D}
+.ix-text h3{font:400 30px/1.15 "Iowan Old Style",Georgia,serif;letter-spacing:-.02em;margin:10px 0 10px;color:#221B3A}
+.ix-text p{font-size:16px;line-height:1.55;color:#5f5877;margin:0}
+.ix-text .ix-req{margin-top:22px;padding-top:16px;border-top:1px solid #E6D9CC;font-size:13.5px;color:#8a819e}
+.ix-term{background:#1D1830;border-radius:14px;overflow:hidden;min-width:0}
+.ix-bar{display:flex;align-items:center;gap:7px;padding:12px 16px;border-bottom:1px solid #2f2848}
+.ix-bar i{width:10px;height:10px;border-radius:50%;background:#3a3257}
+.ix-bar span{margin-left:8px;font:500 12.5px var(--mono);color:#9d93b8}
+.ix-copy{all:unset;margin-left:auto;cursor:pointer;font:600 12px var(--sans);color:#fff;background:#FF5E4D;border-radius:7px;padding:5px 12px}
+.ix-copy:hover{background:#ff7466}
+.ix-term pre{margin:0;padding:20px 20px 24px;font:500 13.5px/1.85 var(--mono);color:#E9E4F5;white-space:pre-wrap;overflow-wrap:anywhere;min-height:170px}
+.ix-term pre b{color:#6FE0B6;font-weight:600;margin-right:6px}.ix-term pre i{color:#8f85ab;font-style:normal}
+@media(max-width:860px){.ix{padding:56px 0 48px}.ix-in{padding:0 18px}.ix-panel{grid-template-columns:1fr;padding:22px 18px;gap:22px}.ix-steps::before{top:17px}.ixs b{width:34px;height:34px}.ixs span{font-size:12px}}

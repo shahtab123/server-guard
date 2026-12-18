@@ -73,9 +73,9 @@
   const code = document.getElementById("code"), tt = document.getElementById("tt");
   function show(i) {
     cur = i; code.innerHTML = STEPS[i].html; tt.textContent = STEPS[i].t;
-    document.querySelectorAll(".stp").forEach((b, k) => b.setAttribute("aria-selected", k === i));
+    document.querySelectorAll(".ixs").forEach((b, k) => { b.setAttribute("aria-selected", k === i); if (k === i) { document.getElementById("ix-h").textContent = b.dataset.h; document.getElementById("ix-d").textContent = b.dataset.d; document.getElementById("ix-n").textContent = "Step " + (i + 1) + " of 5"; } });
   }
-  document.querySelectorAll(".stp").forEach((b) => b.addEventListener("click", () => show(+b.dataset.t)));
+  document.querySelectorAll(".ixs").forEach((b) => b.addEventListener("click", () => show(+b.dataset.t)));
   show(0);
 
   async function copy(btn, txt) {

@@ -68,21 +68,24 @@
   </div>
 </div></section>
 
-<section class="sec" id="install" style="background:var(--surface);border-block:1px solid var(--line)"><div class="wrap">
-  <p class="k" data-r>Install</p>
-  <h2 data-r>From zero to a checked server.</h2>
-  <p class="lead" data-r>No release yet, so you build it from source. Try it on a throwaway server first. Works on Debian 12/13 and Ubuntu 22.04/24.04 with systemd.</p>
-  <div class="install">
-    <div class="stepsl" role="tablist" aria-label="Install steps">
-      <button class="stp" role="tab" aria-selected="true" data-t="0"><span class="n">1</span><span><h3>Build it</h3><p>git, Rust and one static program.</p></span></button>
-      <button class="stp" role="tab" aria-selected="false" data-t="1"><span class="n">2</span><span><h3>Put it on the server</h3><p>Install the program.</p></span></button>
-      <button class="stp" role="tab" aria-selected="false" data-t="2"><span class="n">3</span><span><h3>Look first, change nothing</h3><p>The check only reads.</p></span></button>
-      <button class="stp" role="tab" aria-selected="false" data-t="3"><span class="n">4</span><span><h3>Open the page through SSH</h3><p>Nothing is opened to the internet.</p></span></button>
-      <button class="stp" role="tab" aria-selected="false" data-t="4"><span class="n">5</span><span><h3>Or stay in the terminal</h3><p>Plan, apply, confirm, undo, watch.</p></span></button>
-    </div>
-    <div class="term" style="position:sticky"><div class="bar"><i></i><i></i><i></i><span id="tt">build</span></div><button class="copyb" id="cp" type="button">Copy</button><pre id="code" tabindex="0"></pre></div>
+<section class="sec ix" id="install"><div class="ix-in">
+  <div class="ix-head" data-r>
+    <p class="ix-k">Install</p>
+    <h2>From zero to a checked server <em>in five steps.</em></h2>
+    <p>No release yet, so you build it from source. Try it on a throwaway server first. Works on Debian 12/13 and Ubuntu 22.04/24.04 with systemd.</p>
   </div>
-  <p class="req" data-r>The page listens on 127.0.0.1:7420 only, and only works when opened as 127.0.0.1:7420. Guard has no signed binaries or install script yet.</p>
+  <div class="ix-steps" role="tablist" aria-label="Install steps">
+    <button class="ixs" role="tab" aria-selected="true" data-t="0" data-h="Build it" data-d="You need git and Rust. The result is one static program."><b>1</b><span>Build</span></button>
+    <button class="ixs" role="tab" aria-selected="false" data-t="1" data-h="Put it on the server" data-d="Copy the program to the server and install it."><b>2</b><span>Install</span></button>
+    <button class="ixs" role="tab" aria-selected="false" data-t="2" data-h="Look first, change nothing" data-d="The check only reads. It scores the server and lists what is wrong."><b>3</b><span>Check</span></button>
+    <button class="ixs" role="tab" aria-selected="false" data-t="3" data-h="Open the page through SSH" data-d="Nothing is opened to the internet. The page is reached through an SSH tunnel."><b>4</b><span>Open</span></button>
+    <button class="ixs" role="tab" aria-selected="false" data-t="4" data-h="Or stay in the terminal" data-d="Plan, apply, confirm, undo and watch, all from the command line."><b>5</b><span>Terminal</span></button>
+  </div>
+  <div class="ix-panel" data-r>
+    <div class="ix-text"><small id="ix-n">Step 1 of 5</small><h3 id="ix-h">Build it</h3><p id="ix-d">You need git and Rust. The result is one static program.</p>
+      <p class="ix-req">The page listens on 127.0.0.1:7420 only, and only works when opened as 127.0.0.1:7420. Guard has no signed binaries or install script yet.</p></div>
+    <div class="ix-term"><div class="ix-bar"><i></i><i></i><i></i><span id="tt">build</span><button class="ix-copy" id="cp" type="button">Copy</button></div><pre id="code" tabindex="0"></pre></div>
+  </div>
 </div></section>
 
 <section class="sec" id="tools"><div class="wrap">
