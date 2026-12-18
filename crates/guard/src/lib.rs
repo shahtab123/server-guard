@@ -38,6 +38,7 @@ pub mod webroot;
 pub mod chain;
 pub mod https;
 pub mod outbound;
+pub mod areas;
 pub mod basics;
 pub mod regress;
 pub mod backup;
