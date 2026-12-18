@@ -626,7 +626,7 @@ impl Settings {
 
 /// Settings: server purpose and where alerts go.
 #[must_use]
-pub fn settings(version: &str, port: u16, s: &Settings, csrf: &str, saved: bool, watch_age: Option<u64>, shell: &Shell) -> String {
+pub fn settings(version: &str, port: u16, s: &Settings, csrf: &str, saved: bool, watch_age: Option<u64>, svc: Option<&crate::watchsvc::Status>, shell: &Shell) -> String {
     let mut b = String::from("<div class=\"top\"><h1>Settings</h1></div>");
     if saved {
         b.push_str("<p class=\"banner okb\" role=\"status\">Saved.</p>");
@@ -664,6 +664,22 @@ pub fn settings(version: &str, port: u16, s: &Settings, csrf: &str, saved: bool,
         b.push_str("<form method=\"post\" action=\"/settings/test\" class=\"stack\">");
         b.push_str(&csrf_field(csrf));
         b.push_str("<button class=\"btn ghost\" type=\"submit\">Send a test alert</button></form>");
+    }
+    b.push_str("</div>");
+    b.push_str("<div class=\"card\"><h2>Watcher service</h2>");
+    match svc {
+        Some(v) if v.systemd => {
+            let (txt, act, label) = if v.installed {
+                (if v.active { "Installed and running. It starts on boot and restarts if it stops." } else { "Installed but not running right now." }, "remove", "Remove the service")
+            } else {
+                ("Not installed. Right now the watcher only runs if you start it by hand.", "install", "Run the watcher on boot")
+            };
+            b.push_str(&format!(
+                "<p class=\"sub\">{txt}</p><form method=\"post\" action=\"/settings/service\" class=\"stack\">{}<input type=\"hidden\" name=\"action\" value=\"{act}\"><button class=\"btn ghost\" type=\"submit\">{label}</button></form>",
+                csrf_field(csrf)
+            ));
+        }
+        _ => b.push_str("<p class=\"sub\">This server does not use systemd, so Guard cannot add a service. Start the watcher with <code>sudo guard watch</code>.</p>"),
     }
     b.push_str("</div>");
     b.push_str(&format!(

@@ -239,7 +239,18 @@ impl App {
                     Err(e) => Response::html(200, pages::message("History", "/history", &e, &shell)),
                 }
             }
-            ("GET", "/settings") => Response::html(200, pages::settings(env!("CARGO_PKG_VERSION"), self.port, &saved, &csrf, req.query_value("saved").is_some(), self.watch_age(), &shell)),
+            ("GET", "/settings") => {
+                let svc = self.backend.call("watch_service", &["status"]).ok().and_then(|a| serde_json::from_str::<crate::watchsvc::Status>(a.body.trim()).ok());
+                Response::html(200, pages::settings(env!("CARGO_PKG_VERSION"), self.port, &saved, &csrf, req.query_value("saved").is_some(), self.watch_age(), svc.as_ref(), &shell))
+            }
+            ("POST", "/settings/service") => {
+                let action = req.form_value("action").unwrap_or_default();
+                match self.backend.call("watch_service", &[&action]) {
+                    Ok(a) if a.exit == 0 => Response::redirect("/settings?saved=1"),
+                    Ok(a) => Response::html(200, pages::message("Not done", "/settings", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not done", "/settings", &e, &shell)),
+                }
+            }
             ("GET", "/change-purpose") => Response::html(200, pages::choose_purpose(&csrf, &shell)),
             ("GET", "/emergency") => Response::html(200, pages::emergency(&csrf, &shell)),
             ("POST", "/purpose") => {
