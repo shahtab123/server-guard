@@ -28,6 +28,7 @@ pub mod root;
 pub mod ui;
 pub mod decoys;
 pub mod watchsvc;
+pub mod speed;
 pub mod watch;
 pub mod webshell;
 pub mod untrusted;

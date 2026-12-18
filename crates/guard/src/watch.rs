@@ -269,6 +269,7 @@ pub fn run_loop(interval: u64) -> anyhow::Result<u8> {
     let wait = Duration::from_secs(interval.clamp(10, 3600));
     println!("Guard is watching. A look every {} seconds. Stop with Ctrl-C.", wait.as_secs());
     crate::decoys::supervise();
+    crate::speed::supervise();
     loop {
         let (sent, failed) = once();
         for f in &failed {
