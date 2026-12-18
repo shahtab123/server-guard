@@ -249,6 +249,17 @@ impl App {
                 Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Version check" } else { "Could not check" }, "/updatecheck", a.body.trim(), &shell)),
                 Err(e) => Response::html(200, pages::message("Could not check", "/updatecheck", &e, &shell)),
             },
+            ("GET", "/outbound") => {
+                let st = self.backend.call("outbound_status", &[]).map(|a| a.body).unwrap_or_default();
+                Response::html(200, pages::outbound_page(st.trim() == "on", &csrf, &shell))
+            }
+            ("POST", "/outbound/on") | ("POST", "/outbound/off") => {
+                let op = if req.path == "/outbound/on" { "outbound_on" } else { "outbound_off" };
+                match self.backend.call(op, &[]) {
+                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Outgoing lock" } else { "Did not work" }, "/outbound", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Did not work", "/outbound", &e, &shell)),
+                }
+            }
             ("GET", "/https") => {
                 let installed = self.backend.call("addon_status", &["caddy"]).is_ok_and(|a| a.body.contains("installed"));
                 let list = self.backend.call("https_list", &[]).map(|a| a.body).unwrap_or_default();
