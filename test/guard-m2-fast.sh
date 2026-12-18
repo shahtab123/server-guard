@@ -1275,6 +1275,43 @@ CW
   grep -q '^CW OK' "$REPORT/codewatch.txt" || die "codewatch case failed"
 }
 
+case_webconf() {
+  cat >"$tmp/webconf-test.sh" <<'WC'
+#!/bin/bash
+set -u
+fail() { echo "WCFAIL: $*"; exit 1; }
+st() { guard check --json 2>/dev/null | python3 -c "import sys,json; d=json.load(sys.stdin); print({f['id']:f['status'] for f in d['findings']}.get('$1','missing'))"; }
+[ "$(st WEB-002)" = skip ] || fail "WEB-002 should skip without a web server (got $(st WEB-002))"
+DEBIAN_FRONTEND=noninteractive apt-get install -y nginx >/dev/null 2>&1 || fail "nginx install"
+[ -f /etc/nginx/nginx.conf ] || fail "no nginx.conf"
+echo "stock: listing=$(st WEB-002) tls=$(st WEB-003)"
+cat > /etc/nginx/conf.d/bad.conf <<'N'
+server {
+  listen 8080;
+  ssl_protocols TLSv1 TLSv1.1 TLSv1.2;
+  location /files/ { autoindex on; }
+}
+N
+[ "$(st WEB-002)" = fail ] || fail "autoindex not found"
+[ "$(st WEB-003)" = fail ] || fail "old TLS not found"
+rm /etc/nginx/conf.d/bad.conf
+cat > /etc/nginx/conf.d/good.conf <<'N'
+server {
+  listen 8081;
+  ssl_protocols TLSv1.2 TLSv1.3;
+  autoindex off;
+}
+N
+[ "$(st WEB-002)" = pass ] || fail "good config not pass for listing"
+[ "$(st WEB-003)" = fail ] || fail "stock Ubuntu nginx.conf allows TLS 1.0/1.1 and should be reported"
+sed -i "s/ssl_protocols TLSv1 TLSv1.1 TLSv1.2 TLSv1.3;/ssl_protocols TLSv1.2 TLSv1.3;/" /etc/nginx/nginx.conf
+[ "$(st WEB-003)" = pass ] || fail "fixed config not pass for TLS: $(grep -rh ssl_protocols /etc/nginx)"
+echo "WC OK"
+WC
+  run_remote "$tmp/webconf-test.sh" | tee "$REPORT/webconf.txt"
+  grep -q '^WC OK' "$REPORT/webconf.txt" || die "webconf case failed"
+}
+
 run_case() {
   local name=$1 fn=$2
   if [ -n "${GUARD_ONLY:-}" ] && [ "$GUARD_ONLY" != "$name" ]; then return 0; fi
@@ -1292,6 +1329,7 @@ run_case newchecks case_newchecks
 run_case auditlog case_auditlog
 run_case backup case_backup
 run_case codewatch case_codewatch
+run_case webconf case_webconf
 run_case keys case_keys
 run_case aide case_aide
 run_case personal_apply_undo case_personal_apply_undo
