@@ -1118,6 +1118,32 @@ TL
   grep -q '^TL OK' "$REPORT/tools.txt" || die "tools case failed"
 }
 
+case_newchecks() {
+  cat >"$tmp/newchecks-test.sh" <<'NC'
+#!/bin/bash
+set -u
+fail() { echo "NCFAIL: $*"; rm -rf /var/www/html/.git /var/www/html/.env /tmp/guard-suid /etc/sudoers.d/99-guardtest; userdel -f toor 2>/dev/null; exit 1; }
+st() { guard check --json 2>/dev/null | python3 -c "import sys,json; d=json.load(sys.stdin); print({f['id']:f['status'] for f in d['findings']}.get('$1','missing'))"; }
+for id in EXP-WEB-001 WEB-001 CONT-001 ACCT-001 ACCT-002 CRON-001 FILE-001; do
+  s=$(st $id); case "$s" in missing) fail "$id not reported";; esac
+done
+[ "$(st ACCT-001)" = pass ] || fail "ACCT-001 should start clean"
+[ "$(st FILE-001)" = pass ] || fail "FILE-001 should start clean"
+[ "$(st CONT-001)" = skip ] || [ "$(st CONT-001)" = pass ] || fail "CONT-001 without docker"
+mkdir -p /var/www/html/.git /var/www/html; echo x > /var/www/html/.git/config; echo SECRET=1 > /var/www/html/.env
+useradd -o -u 0 -M -s /usr/sbin/nologin toor
+echo 'tester ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/99-guardtest; chmod 440 /etc/sudoers.d/99-guardtest
+cp /bin/true /tmp/guard-suid; chmod 4755 /tmp/guard-suid
+for id in EXP-WEB-001 ACCT-001 ACCT-002 FILE-001; do [ "$(st $id)" = fail ] || fail "$id did not fire"; done
+guard check 2>/dev/null | grep -q "SECRET=1" && fail "a secret was printed"
+rm -rf /var/www/html/.git /var/www/html/.env /tmp/guard-suid /etc/sudoers.d/99-guardtest; userdel -f toor 2>/dev/null
+[ "$(st ACCT-001)" = pass ] || fail "ACCT-001 did not clear"
+echo "NC OK"
+NC
+  run_remote "$tmp/newchecks-test.sh" | tee "$REPORT/newchecks.txt"
+  grep -q '^NC OK' "$REPORT/newchecks.txt" || die "newchecks case failed"
+}
+
 run_case() {
   local name=$1 fn=$2
   if [ -n "${GUARD_ONLY:-}" ] && [ "$GUARD_ONLY" != "$name" ]; then return 0; fi
@@ -1131,6 +1157,7 @@ run_case watchsvc case_watchsvc
 run_case tools case_tools
 run_case outbound case_outbound
 run_case https case_https
+run_case newchecks case_newchecks
 run_case keys case_keys
 run_case aide case_aide
 run_case personal_apply_undo case_personal_apply_undo

@@ -106,6 +106,13 @@ pub fn run_check_with_facts(
     findings.push(exposure::check_admin_panels(facts));
     findings.push(exposure::check_ai_services(facts));
     findings.push(secrets::check(fs));
+    findings.push(crate::webroot::check_files(fs));
+    findings.push(crate::webroot::check_tokens(fs));
+    findings.push(crate::containers::check(runner));
+    findings.push(crate::hygiene::check_root_accounts(fs));
+    findings.push(crate::hygiene::check_sudo(fs));
+    findings.push(crate::hygiene::check_cron(fs));
+    findings.push(crate::hygiene::check_special_programs(fs));
 
     // Break-in inventory is separate: never findings, never score.
     let breakin = if options.breakin {
