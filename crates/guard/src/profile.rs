@@ -16,7 +16,7 @@ pub fn findings_cleared_by(module_id: &str) -> &'static [&'static str] {
         "updates.auto" => &["UPD-001", "UPD-002"],
         "kernel.sysctl" => &[
             "KRN-001", "KRN-002", "KRN-003", "KRN-004", "KRN-005", "NET-001", "NET-002",
-            "NET-003", "NET-004", "NET-005", "NET-006", "NET-007",
+            "NET-003", "NET-004", "NET-005", "NET-007",
         ],
         "ssh.bruteforce" => &["SSH-008"],
         _ => &[],

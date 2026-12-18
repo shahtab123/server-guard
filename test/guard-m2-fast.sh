@@ -550,6 +550,9 @@ case_personal_apply_undo() {
     cat "$REPORT/personal-confirm.txt"; die "personal confirm failed";
   }
   wait_apply_rc 0
+  vm cat /tmp/g-apply.out >"$REPORT/personal-apply-output.txt" 2>/dev/null || true
+  grep -q "Read back from the system just now" "$REPORT/personal-apply-output.txt" || die "apply printed no read-back"
+  grep -q "DID NOT TAKE EFFECT" "$REPORT/personal-apply-output.txt" && { cat "$REPORT/personal-apply-output.txt"; die "a fix did not take effect"; }
   vm sudo guard undo --last >"$REPORT/personal-undo.txt" 2>&1
   run_remote "$tmp/snap.sh" >"$REPORT/personal-after-undo.txt"
   compare_snaps "$REPORT/personal-before.txt" "$REPORT/personal-after-undo.txt" "personal_apply_undo"
