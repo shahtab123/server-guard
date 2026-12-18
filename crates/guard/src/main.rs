@@ -223,6 +223,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// One table for many servers from their saved `guard check --json` files: `summary <report.json>...`. Reads files only.
+    Fleet {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Opt-in: block addresses that use the fake AI service or a decoy key for 24 hours: `status`, `on`, `off`, `list`, `block <address>`. Needs sudo.
     Trapblock {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -504,6 +509,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Rebuild { args } => guard::rebuild::cli(&args),
         Commands::Outbound { args } => guard::outbound::cli(&args),
         Commands::Trapblock { args } => guard::trapblock::cli(&args),
+        Commands::Fleet { args } => guard::fleet::cli(&args),
         Commands::Backup { args } => guard::backup::cli(&args),
         Commands::Perms { args } => guard::permfix::cli(&args),
         Commands::Auditlog { args } => guard::auditlog::cli(&args),
