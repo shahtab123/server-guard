@@ -1209,6 +1209,44 @@ AL
   grep -q '^AL OK' "$REPORT/auditlog.txt" || die "auditlog case failed"
 }
 
+case_backup() {
+  cat >"$tmp/backup-test.sh" <<'BK'
+#!/bin/bash
+set -u
+fail() { echo "BKFAIL: $*"; tail -15 /var/lib/guard/addons/restic.log 2>/dev/null; exit 1; }
+guard backup run | grep -q "not set up" || fail "run before setup should refuse"
+guard addon run install restic || fail "install"
+grep -q "^ok" /var/lib/guard/addons/restic.result || fail "install result"
+[ -x /usr/bin/restic ] || fail "restic missing"
+mkdir -p /srv/bk-data /srv/bk-repo-in; echo "important-one" > /srv/bk-data/a.txt; head -c 200000 /dev/urandom > /srv/bk-data/b.bin
+guard backup setup /srv/bk-data/repo /srv/bk-data | grep -q "overlap" || fail "overlap should be refused"
+guard backup setup relative /srv/bk-data | grep -q "full path" || fail "relative path accepted"
+guard backup setup /mnt/bk-repo /srv/bk-data | grep -q "Backups are set up" || fail "setup"
+[ "$(stat -c %a /var/lib/guard/backup/password)" = 600 ] || fail "password mode"
+guard backup setup /mnt/other /srv/bk-data | grep -q "already set up" || fail "second setup accepted"
+guard backup run | grep -q "Backup finished" || fail "run"
+guard backup test | grep -q "Test restore passed" || fail "test"
+guard backup status | grep -q "^backup .* ok" || fail "status backup"
+guard backup status | grep -q "^test .* ok" || fail "status test"
+ps aux | grep -q "[r]estic.*password" && fail "password on a command line"
+guard backup schedule on | grep -q "every night" || fail "schedule on"
+systemctl is-enabled guard-backup.timer | grep -q enabled || fail "timer not enabled"
+guard backup schedule off | grep -q "off" || fail "schedule off"
+[ ! -e /etc/systemd/system/guard-backup.timer ] || fail "timer left behind"
+# damage the stored data: the test must fail loudly, not pass
+echo "changed" > /srv/bk-data/a.txt
+guard backup run >/dev/null || fail "second run"
+find /mnt/bk-repo/data -type f -exec truncate -s 0 {} +
+if guard backup test >/tmp/bk-bad.out; then cat /tmp/bk-bad.out; fail "a damaged backup passed the test"; fi
+guard backup status | grep -q "^test .* fail" || fail "status after damage"
+guard history verify | grep -q "unbroken" || fail "history"
+guard addon run remove restic || fail "remove"
+echo "BK OK"
+BK
+  run_remote "$tmp/backup-test.sh" | tee "$REPORT/backup.txt"
+  grep -q '^BK OK' "$REPORT/backup.txt" || die "backup case failed"
+}
+
 run_case() {
   local name=$1 fn=$2
   if [ -n "${GUARD_ONLY:-}" ] && [ "$GUARD_ONLY" != "$name" ]; then return 0; fi
@@ -1224,6 +1262,7 @@ run_case outbound case_outbound
 run_case https case_https
 run_case newchecks case_newchecks
 run_case auditlog case_auditlog
+run_case backup case_backup
 run_case keys case_keys
 run_case aide case_aide
 run_case personal_apply_undo case_personal_apply_undo

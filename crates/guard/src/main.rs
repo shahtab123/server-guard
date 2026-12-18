@@ -226,6 +226,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Encrypted backups with a test restore: `status`, `setup <folder> <what>...`, `run`, `test`, `auto`, `schedule on|off`. Needs sudo.
+    Backup {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Easy https for your app: `list`, `add <domain> <port>`, `remove <domain>`. Needs sudo.
     Https {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -478,6 +483,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Changes { peek } => guard::changes::cli(peek),
         Commands::Rebuild { args } => guard::rebuild::cli(&args),
         Commands::Outbound { args } => guard::outbound::cli(&args),
+        Commands::Backup { args } => guard::backup::cli(&args),
         Commands::Perms { args } => guard::permfix::cli(&args),
         Commands::Auditlog { args } => guard::auditlog::cli(&args),
         Commands::Https { args } => guard::https::cli(&args),

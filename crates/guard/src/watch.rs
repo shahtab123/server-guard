@@ -207,6 +207,13 @@ pub fn once() -> (usize, Vec<String>) {
     let (s2, f2) = webshell_round(&cfg, &host);
     sent += s2;
     failed.extend(f2);
+    let on = |e: &str| cfg.channel != "none" && cfg.events.iter().any(|x| x == e);
+    for a in crate::regress::due(now_secs(), on("regress"), on("digest")) {
+        match alerts::send(&cfg, &host, &a) {
+            Ok(()) => sent += 1,
+            Err(e) => failed.push(e),
+        }
+    }
     let ran = crate::auditlog::round();
     if !ran.is_empty() && cfg.channel != "none" && cfg.events.iter().any(|e| e == "audit") {
         let body: Vec<String> = ran.iter().map(|f| format!("{}: {}", f.target, f.reason)).collect();
