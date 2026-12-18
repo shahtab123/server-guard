@@ -996,7 +996,7 @@ pub fn updates(st: Option<&crate::updates::Status>, refreshed: bool, csrf: &str,
         return layout("Updates", "/updates", &b, shell);
     };
     b.push_str(&format!(
-        "<div class=\"card\"><h2>Guard <small>version {}</small></h2><p class=\"sub\">Guard never updates itself and never looks for new versions on its own, so nothing leaves this server. You install a new release yourself: download it, check its checksum, and replace the program file.</p></div>",
+        "<div class=\"card\"><h2>Guard <small>version {}</small></h2><p class=\"sub\">Guard never updates itself. Unless you turn on the <a href=\"/updatecheck\">version notice</a>, it never looks for new versions either, so nothing leaves this server. You install a new release yourself: download it, check its checksum, and replace the program file.</p></div>",
         esc(&st.guard)
     ));
     b.push_str("<div class=\"card\"><h2>Linux updates</h2>");
@@ -1353,4 +1353,24 @@ pub fn code_page(status: &str, csrf: &str, shell: &Shell) -> String {
     }
     b.push_str("<p class=\"sub wide\">Reads: package-lock.json, requirements.txt (pinned versions), Cargo.lock, composer.lock.</p>");
     layout("Code watch", "/addons", &b, shell)
+}
+
+/// The opt-in version notice.
+#[must_use]
+pub fn updatecheck_page(status: &str, csrf: &str, shell: &Shell) -> String {
+    let get = |k: &str| status.lines().find_map(|l| l.strip_prefix(&format!("{k} "))).unwrap_or("").to_owned();
+    let mut b = String::from("<div class=\"top\"><h1>Version notice <small>is a newer Guard out?</small></h1></div>");
+    b.push_str("<p class=\"sub wide\">Off by default. When on, once a week Guard fetches one small file that holds only a version number, from the https address you choose. Nothing else is sent. Guard never downloads or installs a new version; it only tells you.</p>");
+    b.push_str(&format!("<div class=\"card\"><h2>Your version</h2><p>{}</p>", esc(&get("version"))));
+    if status.trim().starts_with("on") {
+        b.push_str(&format!("<p class=\"sub\">Looks at <code>{}</code>. Last look: {}. Newest known: {}.</p><div class=\"row\">", esc(&get("address")), esc(&get("last")), esc(&get("newest"))));
+        b.push_str(&button_form("/updatecheck/now", csrf, &[], "Look now", "btn"));
+        b.push_str(&button_form("/updatecheck/off", csrf, &[], "Turn off", "ghost"));
+        b.push_str("</div><p class=\"sub\">Turn on the phone alert for this in Settings.</p></div>");
+    } else {
+        b.push_str("</div><div class=\"card\"><h2>Turn on</h2><form method=\"post\" action=\"/updatecheck/on\">");
+        b.push_str(&csrf_field(csrf));
+        b.push_str("<div class=\"stack\"><label>Address of the version file (https)<input type=\"text\" name=\"address\" placeholder=\"https://example.org/guard/VERSION\" maxlength=\"200\" required></label></div><button class=\"btn primary\" type=\"submit\">Turn on</button></form></div>");
+    }
+    layout("Version notice", "/updates", &b, shell)
 }

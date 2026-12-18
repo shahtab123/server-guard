@@ -34,6 +34,7 @@
 - **Results by area.** `guard areas` (and a History page button) groups the check by what an auditor or customer asks about, with the matching SOC 2 and ISO 27001 names. A guide, not an audit.
 - **Code watch (opt-in).** `guard codewatch on <folder>` reads lock files (npm, pinned Python, Cargo, Composer) and asks the public OSV database about each package once a day. Only package names and versions are sent. Guard changes nothing in your project; it tells you, and can alert your phone. Off until you choose folders.
 - **Web server settings.** Guard flags nginx or Apache folder listings left on, and outdated encryption versions (SSLv3, TLS 1.0, TLS 1.1) still allowed.
+- **Version notice (opt-in).** `guard updatecheck on <https address>` fetches a one-line version file once a week and alerts you if a newer Guard exists. Guard never downloads or installs it.
 - **Read back after every fix.** After `guard apply`, Guard runs a fresh check on what it just changed and says "confirmed" or "DID NOT TAKE EFFECT" per fix, instead of trusting the fix's own exit code. A dry run says "Simulated: nothing was changed."
 - **Tamper-evident history.** Each line of the add-on and fix history carries a hash of the line before it. `sudo guard history verify` tells you if a line was edited, removed or cut off.
 - **Outgoing lock.** `sudo guard outbound on` lets new outgoing connections use only ordinary ports (names, time, web, SSH) and rejects the rest, so a hacked program cannot phone home on a strange port. Button on the Emergency page. A reboot clears it.
