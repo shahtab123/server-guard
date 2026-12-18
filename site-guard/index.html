@@ -17,23 +17,19 @@
 
 <header class="hero" id="hero">
   <div class="hero-in" id="top">
-    <div>
-      <span class="pill"><i></i>Open source · v0.8 · build from source</span>
-      <h1>Your Linux server, <mark>guarded.</mark></h1>
-      <p class="s">Guard checks your server, fixes only what you choose, undoes anything, and keeps watching. One small Rust program with its own page on the server.</p>
-      <div class="cta"><a class="btn" href="#install">Install Guard</a><a class="btn ghost" href="#tools">See all 33 tools</a></div>
-      <ul class="facts">
-        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>No account</li>
-        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>No telemetry</li>
-        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>No self-update</li>
-      </ul>
-    </div>
-    <div class="stage">
-      <canvas id="scene" aria-label="A 3D shield with a check mark. Drag to turn it."></canvas>
-      <div class="chip3 a" aria-hidden="true"><b>1</b>Plan first</div>
-      <div class="chip3 b" aria-hidden="true"><b>2</b>Undo any change</div>
-      <div class="chip3 c" aria-hidden="true"><b>3</b>Alerts to your phone</div>
-    </div>
+    <span class="pill"><i></i>Open source · v0.8 · build from source</span>
+    <h1>Check your server. <mark>Fix only what you choose.</mark></h1>
+    <p class="s">Guard reads your Linux server, explains every problem in plain words, and changes nothing until you approve the plan. Every change can be undone.</p>
+    <div class="cta"><a class="btn" href="#install">Install Guard</a><a class="btn ghost" href="#tools">See all 33 tools</a></div>
+    <ul class="facts">
+      <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>No account</li>
+      <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>No telemetry</li>
+      <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>No self-update</li>
+    </ul>
+  </div>
+  <div class="stage" id="stage">
+    <canvas id="scene" aria-label="Animated example: a scan moves up a stack of servers, shows three findings, then fixes them. Drag to turn it."></canvas>
+    <div class="score" aria-hidden="true"><small>Security score · example run</small><b id="sc">62</b><span id="st">Scanning…</span></div>
   </div>
 </header>
 
