@@ -324,3 +324,12 @@ footer.ft{background:#FFF2E8;color:#6b6480;padding:56px 0 48px;border-top:1px so
 .get.gh-btn{box-shadow:0 4px 0 #000!important}
 .gh-btn:hover{background:#2a2a2a!important}
 .gh-btn .gh{flex:none}
+/* phone: smaller buttons */
+@media(max-width:560px){
+.cta{display:flex;flex-wrap:nowrap;gap:10px}
+.cta .btn{flex:0 0 auto;padding:11px 16px;font-size:14.5px;border-radius:12px;box-shadow:0 4px 0 rgba(0,0,0,.9)}
+.cta .btn.ghost{box-shadow:0 4px 0 #EBDCCF}
+.cta .btn.gh-btn{box-shadow:0 4px 0 #000!important}
+.get.gh-btn{padding:8px 13px;font-size:13.5px;gap:7px;border-radius:10px}
+.gh-btn .gh{width:16px;height:16px}
+}
