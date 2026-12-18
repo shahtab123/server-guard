@@ -942,6 +942,42 @@ WS
   grep -q '^WS OK' "$REPORT/watchsvc.txt" || die "watchsvc case failed"
 }
 
+case_tools() {
+  cat >"$tmp/tools-test.sh" <<'TL'
+#!/bin/bash
+set -u
+fail() { echo "TLFAIL: $*"; exit 1; }
+# secrets: lock, content untouched, restore
+mkdir -p /srv/guardtest; echo "KEY=1" > /srv/guardtest/.env; chmod 644 /srv/guardtest/.env
+guard secrets plan | grep -q "guardtest/.env  0644 -> 0600" || fail "plan"
+H=$(guard secrets hash); guard secrets lock "$H" | grep -q "0644 -> 0600" || fail "lock"
+[ "$(stat -c %a /srv/guardtest/.env)" = 600 ] || fail "mode not 600"
+[ "$(cat /srv/guardtest/.env)" = "KEY=1" ] || fail "content changed"
+guard secrets lock deadbeef | grep -q "plan changed" || fail "stale hash accepted"
+guard secrets restore | grep -q "0600 -> 0644" || fail "restore"
+[ "$(stat -c %a /srv/guardtest/.env)" = 644 ] || fail "mode not back"
+rm -rf /srv/guardtest
+# drill
+guard drill | tee /tmp/drill.out; grep -q "PASS  Decoy files" /tmp/drill.out || fail "drill decoys"
+grep -q "PASS  Fake AI service" /tmp/drill.out || fail "drill fake ai"
+# outside (from the VM to itself)
+guard outside 127.0.0.1 | tee /tmp/outside.out; grep -Eq "ok +22 " /tmp/outside.out || fail "outside does not see ssh"
+# panic: evidence, lock allowing our own ssh address, undo
+guard panic evidence | grep -q "Evidence saved" || fail "evidence"
+D=$(ls -d /var/lib/guard/evidence/*/ | head -1); [ -s "$D/processes.txt" ] && [ -s "$D/accounts-keys-config.txt" ] || fail "evidence files empty"
+[ "$(stat -c %a "$D")" = 700 ] || fail "evidence not private"
+ME=$(ss -tnH state established "( sport = :22 )" | awk '{print $4}' | head -1 | sed 's/:[0-9]*$//'); [ -n "$ME" ] || fail "no ssh address"
+guard panic lock "$ME" 22 | grep -q Locked || fail "lock"
+nft list table inet guard_panic >/dev/null || fail "table missing"
+guard panic lock "$ME" 22 | grep -q "already locked" || fail "double lock"
+guard panic undo | grep -q Unlocked || fail "undo"
+nft list table inet guard_panic >/dev/null 2>&1 && fail "table left behind"
+echo "TL OK"
+TL
+  run_remote "$tmp/tools-test.sh" | tee "$REPORT/tools.txt"
+  grep -q '^TL OK' "$REPORT/tools.txt" || die "tools case failed"
+}
+
 run_case() {
   local name=$1 fn=$2
   if [ -n "${GUARD_ONLY:-}" ] && [ "$GUARD_ONLY" != "$name" ]; then return 0; fi
@@ -952,6 +988,7 @@ run_case() {
 run_case ui case_ui
 run_case addon case_addon
 run_case watchsvc case_watchsvc
+run_case tools case_tools
 run_case personal_apply_undo case_personal_apply_undo
 run_case personal_not_confirmed case_personal_not_confirmed
 run_case personal_same_session_confirm case_personal_same_session_confirm
