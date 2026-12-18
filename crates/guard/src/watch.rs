@@ -207,6 +207,14 @@ pub fn once() -> (usize, Vec<String>) {
     let (s2, f2) = webshell_round(&cfg, &host);
     sent += s2;
     failed.extend(f2);
+    let ran = crate::auditlog::round();
+    if !ran.is_empty() && cfg.channel != "none" && cfg.events.iter().any(|e| e == "audit") {
+        let body: Vec<String> = ran.iter().map(|f| format!("{}: {}", f.target, f.reason)).collect();
+        match alerts::send(&cfg, &host, &Alert { title: "Program started from a temporary folder".into(), body: body.join(" | ") }) {
+            Ok(()) => sent += 1,
+            Err(e) => failed.push(e),
+        }
+    }
     let touched = crate::decoys::files_round();
     if !touched.is_empty() && cfg.channel != "none" && cfg.events.iter().any(|e| e == "decoy") {
         let body: Vec<String> = touched.iter().take(5).map(|f| format!("{}: {}", f.target, f.reason)).collect();

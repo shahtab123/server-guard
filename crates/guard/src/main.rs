@@ -216,6 +216,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Alert when a program starts from /tmp and other open folders: `status`, `on`, `off`. Needs sudo and auditd.
+    Auditlog {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Easy https for your app: `list`, `add <domain> <port>`, `remove <domain>`. Needs sudo.
     Https {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -468,6 +473,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Changes { peek } => guard::changes::cli(peek),
         Commands::Rebuild { args } => guard::rebuild::cli(&args),
         Commands::Outbound { args } => guard::outbound::cli(&args),
+        Commands::Auditlog { args } => guard::auditlog::cli(&args),
         Commands::Https { args } => guard::https::cli(&args),
         Commands::Drill => guard::drill::cli(&[]),
         Commands::Outside { host } => guard::outside::cli(&[host], cli.json),
