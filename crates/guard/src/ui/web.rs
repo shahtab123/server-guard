@@ -206,6 +206,10 @@ impl App {
                 Ok(_) => Response::redirect("/access"),
                 Err(e) => Response::html(200, pages::message("Not cleaned", "/access", &e, &shell)),
             },
+            ("POST", "/changes/run") => match self.backend.call("changes", &[]) {
+                Ok(a) => Response::html(200, pages::text_report("What changed", "/history", a.body.trim(), &shell)),
+                Err(e) => Response::html(200, pages::message("Could not compare", "/history", &e, &shell)),
+            },
             ("POST", "/drill/run") => match self.backend.call("drill", &[]) {
                 Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Practice attack: all good" } else { "Practice attack: something failed" }, "/traps", a.body.trim(), &shell)),
                 Err(e) => Response::html(200, pages::message("Practice attack did not run", "/traps", &e, &shell)),
@@ -298,7 +302,7 @@ impl App {
                     return Response::html(200, pages::message("History", "/history", "A change is waiting for your confirm, so the history is locked for a moment. Confirm or wait for the timer, then open this page again.", &shell));
                 }
                 match self.backend.call("history", &[]) {
-                    Ok(a) => Response::html(200, pages::history(&a.body, &shell)),
+                    Ok(a) => Response::html(200, pages::history(&a.body, &csrf, &shell)),
                     Err(e) => Response::html(200, pages::message("History", "/history", &e, &shell)),
                 }
             }

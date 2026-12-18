@@ -628,11 +628,12 @@ pub fn coming_later(title: &str, active: &str, text: &str, shell: &Shell) -> Str
 
 /// History screen.
 #[must_use]
-pub fn history(text: &str, shell: &Shell) -> String {
+pub fn history(text: &str, csrf: &str, shell: &Shell) -> String {
+    let since = button_form("/changes/run", csrf, &[], "Show what changed since my last look", "btn");
     layout(
         "History",
         "/history",
-        &format!("<div class=\"top\"><h1>History <small>what Guard changed</small></h1></div><div class=\"card\"><pre class=\"plan\">{}</pre></div>", esc(text)),
+        &format!("<div class=\"top\"><h1>History <small>what Guard changed</small></h1></div><div class=\"card\"><h2>Since your last look</h2><p class=\"sub\">Compares a fresh check with the one saved last time and saves today as the new starting point.</p>{since}</div><div class=\"card\"><pre class=\"plan\">{}</pre></div>", esc(text)),
         shell,
     )
 }
