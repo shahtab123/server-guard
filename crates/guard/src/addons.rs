@@ -272,9 +272,10 @@ pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[St
                 Action::Install => vec![
                     apt(&["update"]),
                     apt(&["install", "-y", "aide"]),
+                    Step::Write { path: "/etc/aide/aide.conf.d/99_guard_ignore".into(), content: "# Written by Guard: its own job files and AIDE's own logs change all the time and are not a sign of a break-in.\n!/var/lib/guard/addons\n!/var/log/aide\n".into() },
                     Step::Run { prog: "aideinit".into(), args: vec!["-y".into(), "-f".into()] },
                 ],
-                Action::Remove => vec![apt(&["remove", "--purge", "-y", "aide", "aide-common"])],
+                Action::Remove => vec![apt(&["remove", "--purge", "-y", "aide", "aide-common"]), Step::Remove { path: "/etc/aide/aide.conf.d/99_guard_ignore".into() }],
                 Action::Update | Action::Rollback => return Err("AIDE comes from your distribution, so it updates with your normal system updates.".into()),
             })
         }
@@ -798,8 +799,8 @@ mod tests {
     #[test]
     fn aide_steps_use_the_distro_archive_only() {
         let i = steps("aide", Action::Install, &os("debian", "trixie")).unwrap();
-        assert!(i.iter().all(|s| !matches!(s, Step::Download { .. } | Step::Write { .. })), "no repository or key is added");
-        assert!(matches!(&i[2], Step::Run { prog, args } if prog == "aideinit" && args.contains(&"-y".to_owned())));
+        assert!(i.iter().all(|s| !matches!(s, Step::Download { .. }) && !matches!(s, Step::Write { path, .. } if path != "/etc/aide/aide.conf.d/99_guard_ignore")), "no repository or key is added");
+        assert!(matches!(&i[3], Step::Run { prog, args } if prog == "aideinit" && args.contains(&"-y".to_owned())));
         assert!(steps("aide", Action::Install, &os("fedora", "")).is_err());
         assert!(steps("aide", Action::Update, &os("debian", "bookworm")).is_err());
         let r = steps("aide", Action::Remove, &os("ubuntu", "noble")).unwrap();
