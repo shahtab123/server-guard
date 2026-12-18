@@ -35,7 +35,7 @@ Each operation maps to one fixed `guard` command. Arguments are checked first: m
 | `decoys_status`, `decoys_do` | `guard decoys status`, `plant`, `remove`, `ai-on`, `ai-off` |
 | `webshell_list`, `webshell_quarantine`, `webshell_restore` | `guard webshell ...` |
 | `drill` | `guard drill` |
-| `outbound_status`, `outbound_on`, `outbound_off`, `auditlog_status`, `auditlog_on`, `auditlog_off`, `perms_plan`, `perms_count`, `perms_apply`, `perms_restore`, `backup_status`, `backup_setup`, `backup_run`, `backup_test`, `backup_schedule_on`, `backup_schedule_off`, `https_list`, `https_add`, `https_remove`, `changes`, `areas` | `guard outbound ...`, `guard auditlog ...`, `guard perms ...`, `guard backup ...`, `guard https ...`, `guard changes`, `guard areas` |
+| `outbound_status`, `outbound_on`, `outbound_off`, `auditlog_status`, `auditlog_on`, `auditlog_off`, `perms_plan`, `perms_count`, `perms_apply`, `perms_restore`, `backup_status`, `backup_setup`, `backup_run`, `backup_test`, `backup_schedule_on`, `backup_schedule_off`, `https_list`, `https_add`, `https_remove`, `changes`, `areas`, `codewatch_status`, `codewatch_on`, `codewatch_off`, `codewatch_scan` | `guard outbound ...`, `guard auditlog ...`, `guard perms ...`, `guard backup ...`, `guard https ...`, `guard changes`, `guard areas`, `guard codewatch ...` |
 | `keys_list`, `keys_add`, `keys_revoke`, `keys_prune`, `panic_status`, `panic_evidence`, `panic_lock`, `panic_undo` | `guard keys ...`, `guard panic ...` |
 | (CLI only) | `guard outside <host>`, `guard changes` |
 | `secrets_plan`, `secrets_lock`, `secrets_restore`, `secrets_count` | `guard secrets plan`, `lock <hash>`, `restore`, `count` |
