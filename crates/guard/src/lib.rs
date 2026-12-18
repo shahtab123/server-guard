@@ -39,6 +39,7 @@ pub mod chain;
 pub mod https;
 pub mod outbound;
 pub mod containerwatch;
+pub mod tarpit;
 pub mod trapblock;
 pub mod fleet;
 pub mod webfw;

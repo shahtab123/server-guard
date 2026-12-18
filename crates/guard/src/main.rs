@@ -169,7 +169,7 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    /// Decoys: `plant`, `remove`, `status`, `ai-on`, `ai-off`. Needs sudo.
+    /// Decoys: `plant`, `remove`, `status`, `ai-on`, `ai-off`, `ssh-on`, `ssh-off`. Needs sudo.
     Decoys {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
@@ -177,6 +177,12 @@ enum Commands {
     /// Internal: the fake AI service, started by `guard watch` without privileges.
     #[command(hide = true)]
     TrapServe {
+        #[arg(long)]
+        port: u16,
+    },
+    /// Internal: the slow SSH trap, started by `guard watch` without privileges.
+    #[command(hide = true)]
+    TarpitServe {
         #[arg(long)]
         port: u16,
     },
@@ -503,6 +509,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::WatchService { args } => guard::watchsvc::cli(&args),
         Commands::Decoys { args } => guard::decoys::cli(&args),
         Commands::TrapServe { port } => guard::decoys::serve(port),
+        Commands::TarpitServe { port } => guard::tarpit::serve(port),
         Commands::Webshell { args } => guard::webshell::cli(&args),
         Commands::Secrets { args } => guard::secretfix::cli(&args),
         Commands::Panic { args } => guard::panic::cli(&args),

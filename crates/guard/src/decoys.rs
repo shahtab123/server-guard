@@ -588,7 +588,9 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
             let _ = std::fs::remove_file(AI_MARKER);
             println!("The fake AI service is off.");
         }
-        _ => anyhow::bail!("usage: guard decoys plant | remove | status | ai-on | ai-off"),
+        ["ssh-on"] => println!("{}", crate::tarpit::set(true)),
+        ["ssh-off"] => println!("{}", crate::tarpit::set(false)),
+        _ => anyhow::bail!("usage: guard decoys plant | remove | status | ai-on | ai-off | ssh-on | ssh-off"),
     }
     Ok(0)
 }
