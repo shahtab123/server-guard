@@ -118,9 +118,24 @@ Give the assistant the `guard-agent` account, not root: an assistant with root o
 - **Secrets are never printed or put in a report.**
 - **Add-ons are downloaded and checked when you press the button**, never bundled and never updated behind your back.
 
-## Not done yet
+## What is built, and what is not
 
-Honest list: no release or install script yet; Guard has no signed binaries; backups, code watch, web-app protection, easy HTTPS hosting, a private network for SSH, an outgoing-traffic lock, container watch and compliance reports are listed as "not available yet"; the page is English only; delivery to the real ntfy and Telegram services and use by a real AI assistant have not been tried (delivery is tested against a local stand-in over real TLS). The plan is in [PLAN.md](PLAN.md).
+All 34 items in the Add-ons list have code behind them: a page, a command or an add-on you install. That includes encrypted backups, Code watch, the web firewall for Apache, Easy HTTPS, the outgoing lock, container watch and compliance reports, which an older version of this file called "not available yet".
+
+**Terminal guide only (no button in the web page):**
+- Hiding SSH behind a private network (WireGuard or Tailscale): two steps from a terminal, described in [docs/design.md](docs/design.md).
+- Hardware or passkey SSH keys: Guard checks whether a login key is hardware-backed; you create the key yourself with `ssh-keygen -t ed25519-sk` and add it with `guard keys`.
+- The rebuild file: `sudo guard rebuild export > guard.toml` and `guard rebuild plan guard.toml` print a file and a list of steps; nothing is run for you.
+- Many servers in one table: you collect each report yourself, then run `guard fleet summary`.
+
+**Not tried against the real thing:** delivery to the real ntfy and Telegram services (it is tested against a local stand-in over real TLS), and use by a real AI assistant over MCP.
+
+**Other limits:**
+- There is **no signed release**. The release workflow is written ([docs/release.md](docs/release.md)) but no version tag has been pushed, so there are no downloads, no checksums to verify and no installer. Build from source.
+- The web page has been tried end to end on Ubuntu 24.04 only; see the note at the top for the rest.
+- The page is English only.
+
+The plan is in [PLAN.md](PLAN.md).
 
 ## Built on vps-ready
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# The release build of vps-ready for one target, shared by the release
+# The release build of guard for one target, shared by the release
 # workflow and the CI check that rebuilds it and compares hashes.
 #
 # Usage: scripts/release-build.sh <target>
@@ -24,9 +24,9 @@ CARGO_ENCODED_RUSTFLAGS=$(printf '%s\037%s\037%s' \
 	"--remap-path-prefix=$rustup_home=/rustup")
 export CARGO_ENCODED_RUSTFLAGS
 
-cargo auditable build --release --locked --target "$target"
+cargo auditable build --release --locked --package guard --target "$target"
 
-bin="target/$target/release/vps-ready"
+bin="target/$target/release/guard"
 for p in "$root" "$cargo_home" "$rustup_home"; do
 	if grep -aqF "$p" "$bin"; then
 		echo "error: $bin contains the build path $p" >&2
