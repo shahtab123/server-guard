@@ -1031,6 +1031,42 @@ OB
   grep -q '^OB OK' "$REPORT/outbound.txt" || die "outbound case failed"
 }
 
+case_https() {
+  cat >"$tmp/https-test.sh" <<'HT'
+#!/bin/bash
+set -u
+fail() { echo "HTFAIL: $*"; tail -25 /var/lib/guard/addons/caddy.log 2>/dev/null; exit 1; }
+guard https add app.localhost 3000 | grep -q "not installed" || fail "add before install should refuse"
+guard addon plan install caddy | grep -q "conf.d" || fail "plan"
+guard addon run install caddy || fail "install"
+grep -q "^ok" /var/lib/guard/addons/caddy.result || fail "install result"
+[ -x /usr/bin/caddy ] || fail "caddy missing"
+# nothing is served before a site is added
+curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:80/ | grep -q '^000$' || fail "default page is being served"
+mkdir -p /srv/htapp; echo "hello-from-app" > /srv/htapp/index.html
+(cd /srv/htapp && nohup python3 -m http.server 3000 --bind 127.0.0.1 >/dev/null 2>&1 &)
+sleep 1
+guard https add 'bad name.com' 3000 | grep -q "Use a name" || fail "bad name accepted"
+guard https add app.localhost 22 | grep -q "Use the port" || fail "bad port accepted"
+guard https add app.localhost 3000 | grep -q "Done" || fail "add"
+guard https list | grep -q "app.localhost  ->  127.0.0.1:3000" || fail "list"
+OK=0
+for i in $(seq 1 30); do
+  if curl -sk --resolve app.localhost:443:127.0.0.1 https://app.localhost/ | grep -q hello-from-app; then OK=1; break; fi; sleep 2
+done
+[ $OK = 1 ] || fail "https did not reach the app"
+curl -sk -D - -o /dev/null --resolve app.localhost:443:127.0.0.1 https://app.localhost/ | grep -qi '^strict-transport-security' || fail "no HSTS header"
+guard https remove app.localhost | grep -q "Removed" || fail "remove"
+guard https list | grep -q "No sites" || fail "list after remove"
+pkill -f "http.server 3000"; rm -rf /srv/htapp
+guard addon run remove caddy || fail "remove addon"
+[ -x /usr/bin/caddy ] && fail "caddy left behind"
+echo "HT OK"
+HT
+  run_remote "$tmp/https-test.sh" | tee "$REPORT/https.txt"
+  grep -q '^HT OK' "$REPORT/https.txt" || die "https case failed"
+}
+
 case_tools() {
   cat >"$tmp/tools-test.sh" <<'TL'
 #!/bin/bash
@@ -1079,6 +1115,7 @@ run_case addon case_addon
 run_case watchsvc case_watchsvc
 run_case tools case_tools
 run_case outbound case_outbound
+run_case https case_https
 run_case keys case_keys
 run_case aide case_aide
 run_case personal_apply_undo case_personal_apply_undo
