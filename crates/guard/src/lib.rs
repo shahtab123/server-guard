@@ -38,6 +38,7 @@ pub mod webroot;
 pub mod chain;
 pub mod https;
 pub mod outbound;
+pub mod updatecheck;
 pub mod codewatch;
 pub mod areas;
 pub mod basics;

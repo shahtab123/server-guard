@@ -228,6 +228,10 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         }
         ("codewatch_off", []) => run_timed(exe, &["codewatch", "off"], 20, false),
         ("codewatch_scan", []) => run_timed(exe, &["codewatch", "scan"], 400, false),
+        ("updatecheck_status", []) => run_timed(exe, &["updatecheck", "status"], 20, false),
+        ("updatecheck_on", [u]) if u.starts_with("https://") && u.len() <= 200 && u.bytes().all(|b| b.is_ascii_alphanumeric() || b"/:._-?=&%~+".contains(&b)) => run_timed(exe, &["updatecheck", "on", u], 20, false),
+        ("updatecheck_off", []) => run_timed(exe, &["updatecheck", "off"], 20, false),
+        ("updatecheck_now", []) => run_timed(exe, &["updatecheck", "now"], 60, false),
         ("areas", []) => run_timed(exe, &["areas"], 120, false),
         ("changes", []) => run_timed(exe, &["changes"], 200, false),
         ("drill", []) => run_timed(exe, &["drill"], 90, false),
