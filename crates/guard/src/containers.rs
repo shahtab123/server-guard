@@ -158,6 +158,9 @@ pub fn check_ports(fs: &dyn Fs, runner: &dyn Runner) -> GuardFinding {
         return if lines.is_empty() { mk(Status::Skip, SeverityJson::High, "Docker is not installed or not running here.".into(), None) } else { fail(&mk, &lines) };
     };
     let ids: Vec<String> = String::from_utf8_lossy(&ps.stdout).split_whitespace().filter(|s| s.len() >= 12 && s.chars().all(|c| c.is_ascii_hexdigit())).take(100).map(str::to_owned).collect();
+    if !ps.ok() && lines.is_empty() {
+        return mk(Status::Skip, SeverityJson::High, "Docker did not answer, so containers were not looked at.".into(), None);
+    }
     if ps.ok() && !ids.is_empty() {
         let mut args = vec!["inspect".to_owned()];
         args.extend(ids);

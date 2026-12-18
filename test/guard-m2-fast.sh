@@ -1312,6 +1312,69 @@ WC
   grep -q '^WC OK' "$REPORT/webconf.txt" || die "webconf case failed"
 }
 
+case_basics() {
+  cat >"$tmp/basics-test.sh" <<'BS'
+#!/bin/bash
+set -u
+fail() { echo "BSFAIL: $*"; exit 1; }
+st() { guard check --json 2>/dev/null | python3 -c "import sys,json; d=json.load(sys.stdin); print({f['id']:f['status'] for f in d['findings']}.get('$1','missing'))"; }
+echo "OS-001=$(st OS-001) UPD-003=$(st UPD-003) SVC-001=$(st SVC-001) LOG-001=$(st LOG-001) TIME-001=$(st TIME-001)"
+[ "$(st OS-001)" = pass ] || fail "Ubuntu 24.04 should be supported"
+[ "$(st SVC-001)" = pass ] || fail "no old services expected"
+touch /run/reboot-required
+[ "$(st UPD-003)" = fail ] || fail "pending restart not found"
+rm -f /run/reboot-required
+[ "$(st UPD-003)" = pass ] || fail "restart finding did not clear"
+# fake an old release inside a copy: check reads /etc/os-release, so swap it briefly
+cp /etc/os-release /root/os-release.keep
+sed -i 's/^VERSION_ID=.*/VERSION_ID="20.04"/' /etc/os-release
+[ "$(st OS-001)" = fail ] || { cp /root/os-release.keep /etc/os-release; fail "old release not found"; }
+cp /root/os-release.keep /etc/os-release
+DEBIAN_FRONTEND=noninteractive apt-get install -y apache2 >/dev/null 2>&1 || fail "apache install"
+echo "apache stock: listing=$(st WEB-002) tls=$(st WEB-003)"
+cat > /etc/apache2/conf-enabled/guardbad.conf <<'A'
+<Directory /var/www/html>
+  Options Indexes FollowSymLinks
+</Directory>
+SSLProtocol all -SSLv3
+A
+[ "$(st WEB-002)" = fail ] || fail "apache Indexes not found"
+[ "$(st WEB-003)" = fail ] || fail "apache old TLS not found"
+sed -i 's/Options Indexes FollowSymLinks/Options -Indexes/; s/SSLProtocol all -SSLv3/SSLProtocol all -SSLv3 -TLSv1 -TLSv1.1/' /etc/apache2/conf-enabled/guardbad.conf
+[ "$(st WEB-003)" = pass ] || fail "apache fixed TLS not pass"
+echo "BS OK"
+BS
+  run_remote "$tmp/basics-test.sh" | tee "$REPORT/basics.txt"
+  grep -q '^BS OK' "$REPORT/basics.txt" || die "basics case failed"
+}
+
+case_dockerports() {
+  cat >"$tmp/dockerports-test.sh" <<'DP'
+#!/bin/bash
+set -u
+fail() { echo "DPFAIL: $*"; exit 1; }
+st() { guard check --json 2>/dev/null | python3 -c "import sys,json; d=json.load(sys.stdin); print({f['id']:f['status'] for f in d['findings']}.get('$1','missing'))"; }
+echo "docker bin: $(command -v docker || echo none)"; guard check 2>/dev/null | grep -B1 -A3 "CONT-00" | head -20
+true
+command -v docker >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io >/dev/null 2>&1 || fail "docker install"
+systemctl start docker; sleep 3
+docker pull busybox >/dev/null 2>&1 || fail "pull busybox"
+[ "$(st CONT-002)" = pass ] || fail "no containers should pass (got $(st CONT-002))"
+docker run -d --name safe -p 127.0.0.1:6380:6379 busybox sleep 600 >/dev/null || fail "run safe"
+[ "$(st CONT-002)" = pass ] || fail "loopback publish should pass"
+docker run -d --name leaky -p 6379:6379 busybox sleep 600 >/dev/null || fail "run leaky"
+[ "$(st CONT-002)" = fail ] || fail "public Redis port not found (got $(st CONT-002))"
+guard check 2>/dev/null | grep -q "leaky" || fail "container name not shown"
+docker run -d --name priv --privileged busybox sleep 600 >/dev/null || fail "run priv"
+[ "$(st CONT-001)" = fail ] || fail "privileged container not found"
+docker rm -f leaky priv safe >/dev/null
+[ "$(st CONT-002)" = pass ] || fail "did not clear"
+echo "DP OK"
+DP
+  run_remote "$tmp/dockerports-test.sh" | tee "$REPORT/dockerports.txt"
+  grep -q '^DP OK' "$REPORT/dockerports.txt" || die "dockerports case failed"
+}
+
 run_case() {
   local name=$1 fn=$2
   if [ -n "${GUARD_ONLY:-}" ] && [ "$GUARD_ONLY" != "$name" ]; then return 0; fi
@@ -1330,6 +1393,8 @@ run_case auditlog case_auditlog
 run_case backup case_backup
 run_case codewatch case_codewatch
 run_case webconf case_webconf
+run_case basics case_basics
+run_case dockerports case_dockerports
 run_case keys case_keys
 run_case aide case_aide
 run_case personal_apply_undo case_personal_apply_undo
