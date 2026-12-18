@@ -659,7 +659,7 @@ pub fn aide_summary(code: i32, report: &str) -> String {
 /// `guard addon data aide`: checks the files now. Can take a few minutes.
 fn aide_check() -> anyhow::Result<u8> {
     anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
-    let (code, text) = run_aide(&["--check"], 280)?;
+    let (code, text) = run_aide(&["--check"], 1500)?;
     println!("{}", aide_summary(code, &text));
     Ok(0)
 }
@@ -667,7 +667,7 @@ fn aide_check() -> anyhow::Result<u8> {
 /// `guard addon accept aide`: today's state becomes the new normal.
 fn aide_accept() -> anyhow::Result<u8> {
     anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
-    let (code, _) = run_aide(&["--update"], 280)?;
+    let (code, _) = run_aide(&["--update"], 1500)?;
     anyhow::ensure!((0..=7).contains(&code), "AIDE could not make the new snapshot (exit {code})");
     let new = Path::new("/var/lib/aide/aide.db.new");
     let cur = Path::new("/var/lib/aide/aide.db");
