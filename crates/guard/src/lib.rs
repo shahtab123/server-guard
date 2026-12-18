@@ -32,6 +32,7 @@ pub mod speed;
 pub mod updates;
 pub mod mcp;
 pub mod outside;
+pub mod chain;
 pub mod https;
 pub mod outbound;
 pub mod rebuild;

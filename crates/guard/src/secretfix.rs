@@ -165,12 +165,7 @@ pub fn restorable(journal: &Path) -> usize {
 
 fn note_history(what: &str) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let _ = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .mode(0o600)
-        .open(HISTORY)
-        .and_then(|mut f| writeln!(f, "{}  {what}", crate::rescue::format_unix(now)));
+    crate::chain::append(std::path::Path::new(HISTORY), &format!("{}  {what}", crate::rescue::format_unix(now)));
 }
 
 /// `guard secrets plan | lock <hash> | restore`. Needs root.
