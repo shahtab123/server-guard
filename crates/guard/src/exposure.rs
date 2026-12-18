@@ -12,7 +12,7 @@ use crate::sanitize;
 use crate::untrusted::UntrustedText;
 
 /// Well-known database ports.
-const DB_PORTS: &[(u16, &str)] = &[
+pub(crate) const DB_PORTS: &[(u16, &str)] = &[
     (3306, "MySQL/MariaDB"),
     (5432, "PostgreSQL"),
     (27017, "MongoDB"),
@@ -28,7 +28,7 @@ const DB_PORTS: &[(u16, &str)] = &[
 ];
 
 /// Well-known admin / control-plane panels.
-const ADMIN_PORTS: &[(u16, &str)] = &[
+pub(crate) const ADMIN_PORTS: &[(u16, &str)] = &[
     (2375, "Docker API (unencrypted)"),
     (2376, "Docker API"),
     (6443, "Kubernetes API"),

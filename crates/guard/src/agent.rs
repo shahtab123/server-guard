@@ -6,7 +6,7 @@ use std::ffi::OsString;
 pub fn agent_allows(cmd: &str) -> bool {
     matches!(
         cmd,
-        "check" | "plan" | "report" | "doctor" | "setup" | "version" | "help" | "mcp"
+        "check" | "plan" | "report" | "doctor" | "setup" | "version" | "help" | "mcp" | "outside"
     )
 }
 
@@ -88,7 +88,7 @@ mod tests {
         assert!(agent_allows("plan"));
         assert!(agent_allows("check"));
         assert!(agent_allows("mcp"), "the MCP server itself only offers read tools");
-        for c in ["ui", "watch", "addon", "updates", "speed", "decoys", "webshell", "watch-service", "alerts", "history"] {
+        for c in ["ui", "watch", "addon", "updates", "speed", "decoys", "webshell", "watch-service", "alerts", "history", "drill"] {
             assert!(!agent_allows(c), "{c}");
         }
     }

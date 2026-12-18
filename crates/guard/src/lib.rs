@@ -31,6 +31,8 @@ pub mod watchsvc;
 pub mod speed;
 pub mod updates;
 pub mod mcp;
+pub mod outside;
+pub mod drill;
 pub mod watch;
 pub mod webshell;
 pub mod untrusted;
