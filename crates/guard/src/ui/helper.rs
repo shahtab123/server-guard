@@ -220,6 +220,14 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         ("decoys_do", [action]) if ["plant", "remove", "ai-on", "ai-off"].contains(action) => run_timed(exe, &["decoys", action], 25, false),
         ("secrets_plan", []) => run_timed(exe, &["secrets", "plan"], 60, false),
         ("secrets_lock", [hash]) if !hash.is_empty() && hash.chars().all(|c| c.is_ascii_hexdigit()) => run_timed(exe, &["secrets", "lock", hash], 60, false),
+        ("codewatch_status", []) => run_timed(exe, &["codewatch", "status"], 20, false),
+        ("codewatch_on", folders) if !folders.is_empty() && folders.len() <= 10 && folders.iter().all(|p| p.starts_with('/') && p.len() <= 200 && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"/_.-".contains(&b))) => {
+            let mut a = vec!["codewatch", "on"];
+            a.extend(folders.iter().copied());
+            run_timed(exe, &a, 30, false)
+        }
+        ("codewatch_off", []) => run_timed(exe, &["codewatch", "off"], 20, false),
+        ("codewatch_scan", []) => run_timed(exe, &["codewatch", "scan"], 400, false),
         ("areas", []) => run_timed(exe, &["areas"], 120, false),
         ("changes", []) => run_timed(exe, &["changes"], 200, false),
         ("drill", []) => run_timed(exe, &["drill"], 90, false),
