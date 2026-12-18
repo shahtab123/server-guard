@@ -853,6 +853,40 @@ AD
   grep -q '^ADDON OK' "$REPORT/addon.txt" || die "addon case failed"
 }
 
+case_watchsvc() {
+  # Watcher as a real systemd service: install, runs, restarts after a kill, survives nothing else, remove.
+  cat >"$tmp/watchsvc-test.sh" <<'WS'
+#!/bin/bash
+set -u
+fail() { echo "WSFAIL: $*"; systemctl status guard-watch --no-pager 2>&1 | tail -12; journalctl -u guard-watch --no-pager -n 15 2>&1 | tail -15; exit 1; }
+[ -e /etc/systemd/system/guard-watch.service ] && fail "unit present before install"
+guard watch-service status | grep -q '"installed":false' || fail "status before install"
+guard watch-service install || fail "install"
+systemctl is-active guard-watch >/dev/null || fail "not active after install"
+systemctl is-enabled guard-watch >/dev/null || fail "not enabled"
+for i in $(seq 1 20); do [ -s /var/lib/guard/watch-heartbeat ] && break; sleep 1; done
+guard watch-service status | grep -q '"active":true' || fail "status after install"
+PID=$(systemctl show -p MainPID --value guard-watch)
+kill -9 "$PID"
+for i in $(seq 1 40); do
+  NEW=$(systemctl show -p MainPID --value guard-watch)
+  [ "$NEW" != "$PID" ] && [ "$NEW" != 0 ] && systemctl is-active guard-watch >/dev/null && break; sleep 1
+done
+[ "$NEW" != "$PID" ] && [ "$NEW" != 0 ] || fail "not restarted after kill"
+guard watch-service remove || fail "remove"
+[ -e /etc/systemd/system/guard-watch.service ] && fail "unit left behind"
+systemctl is-active guard-watch >/dev/null 2>&1 && fail "still running after remove"
+guard watch-service status | grep -q '"installed":false' || fail "status after remove"
+# A binary that others can write to is refused.
+cp /usr/local/bin/guard /tmp/guard-bad; chmod 777 /tmp/guard-bad
+/tmp/guard-bad watch-service install | grep -q 'not owned by root' || fail "unsafe binary accepted"
+[ -e /etc/systemd/system/guard-watch.service ] && fail "unit written for unsafe binary"
+echo "WS OK"
+WS
+  run_remote "$tmp/watchsvc-test.sh" | tee "$REPORT/watchsvc.txt"
+  grep -q '^WS OK' "$REPORT/watchsvc.txt" || die "watchsvc case failed"
+}
+
 run_case() {
   local name=$1 fn=$2
   if [ -n "${GUARD_ONLY:-}" ] && [ "$GUARD_ONLY" != "$name" ]; then return 0; fi
@@ -862,6 +896,7 @@ run_case() {
 
 run_case ui case_ui
 run_case addon case_addon
+run_case watchsvc case_watchsvc
 run_case personal_apply_undo case_personal_apply_undo
 run_case personal_not_confirmed case_personal_not_confirmed
 run_case personal_same_session_confirm case_personal_same_session_confirm
