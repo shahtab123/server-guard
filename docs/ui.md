@@ -75,3 +75,12 @@ Settings has the text an owner pastes into an AI assistant. It is the same text 
 - `cargo test -p guard --test agent_docs`: `AGENTS.md`, the skill file, `llms.txt` and the README paste text still match the real commands, MCP tools and modules.
 - VM cases in `test/guard-m2-fast.sh` (QEMU, real systemd), run with `GUARD_ONLY=<case>`: `addon` (CrowdSec install, block, unblock, update, go back, remove) and `watchsvc` (watcher service install, restart after kill, remove). The older `ui` case (every screen, one real fix and undo) predates the newer screens and has not been brought up to date.
 - Not covered by an automated test: the page at phone width; real alert delivery to ntfy, Telegram or a webhook; a real AI assistant using `guard mcp`.
+
+## Screenshots
+
+Taken from a throwaway Linux container, not a real server (so some checks there read "Could not check"). Overview, Fixes and Monitor are not shown: in a container they show missing tools instead of a real server, and Monitor lists the host's ports. Retake them from a VM.
+
+![Add-ons](screenshots/addons-desktop.png)
+![Traps](screenshots/traps-desktop.png)
+![Updates](screenshots/updates-desktop.png)
+![Settings](screenshots/settings-desktop.png)
