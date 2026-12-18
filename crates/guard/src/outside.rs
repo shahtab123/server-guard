@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::exposure::{ADMIN_PORTS, DB_PORTS};
+use crate::exposure::{ADMIN_PORTS, AI_PORTS, DB_PORTS};
 
 /// How long one connection attempt may take.
 const TIMEOUT: Duration = Duration::from_millis(1500);
@@ -38,7 +38,7 @@ const RISKY: &[(u16, &str, &str)] = &[
 ];
 
 /// Extra ports scanned above 1024 (databases and admin panels come from the exposure tables).
-const EXTRA: &[u16] = &[1194, 1723, 3128, 5000, 5060, 8000, 8008, 8081, 8088, 8888, 11434, 25565, 27018, 50051];
+const EXTRA: &[u16] = &[1194, 1723, 3128, 5000, 5060, 8000, 8008, 8081, 8088, 25565, 27018, 50051];
 
 /// One open port.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -76,6 +76,7 @@ pub fn port_list() -> Vec<u16> {
     let mut set: BTreeSet<u16> = (1..=1024).collect();
     set.extend(DB_PORTS.iter().map(|(p, _)| *p));
     set.extend(ADMIN_PORTS.iter().map(|(p, _)| *p));
+    set.extend(AI_PORTS.iter().map(|(p, _)| *p));
     set.extend(RISKY.iter().map(|(p, _, _)| *p));
     set.extend(EXTRA.iter().copied());
     set.into_iter().collect()
@@ -91,6 +92,9 @@ pub fn classify(port: u16) -> OpenPort {
     }
     if let Some((_, name)) = DB_PORTS.iter().find(|(p, _)| *p == port) {
         return mk(name, "risky", "A database the whole internet can reach. Bind it to 127.0.0.1 or block it in the firewall.");
+    }
+    if let Some((_, name)) = AI_PORTS.iter().find(|(p, _)| *p == port) {
+        return mk(name, "risky", "An AI tool the whole internet can reach, usually with no login. Bind it to 127.0.0.1 or use a private network.");
     }
     if let Some((_, name)) = ADMIN_PORTS.iter().find(|(p, _)| *p == port) {
         return mk(name, "risky", "An admin or control panel the whole internet can reach. Bind it to 127.0.0.1 or use a private network.");
@@ -205,7 +209,7 @@ mod tests {
     fn port_list_is_sorted_unique_and_covers_the_tables() {
         let p = port_list();
         assert!(p.windows(2).all(|w| w[0] < w[1]));
-        for must in [22, 80, 443, 3306, 5432, 6379, 27017, 2375, 3389, 11434] {
+        for must in [22, 80, 443, 3306, 5432, 6379, 27017, 2375, 3389, 11434, 8888, 8188] {
             assert!(p.contains(&must), "{must}");
         }
         assert!(p.len() < 1200);
@@ -218,6 +222,8 @@ mod tests {
         let db = classify(6379);
         assert_eq!((db.verdict.as_str(), db.service.as_str()), ("risky", "Redis"));
         assert_eq!(classify(2375).verdict, "risky");
+        assert_eq!(classify(11434).verdict, "risky", "Ollama has no login");
+        assert!(classify(11434).service.contains("Ollama"));
         assert_eq!(classify(3389).verdict, "risky");
         assert_eq!(classify(4444).verdict, "check");
     }

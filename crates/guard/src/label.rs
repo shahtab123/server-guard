@@ -52,7 +52,7 @@ impl Label {
     #[must_use]
     pub fn for_guard_id(id: &str) -> Self {
         match id {
-            "EXP-KEV-001" | "EXP-DB-001" | "EXP-ADMIN-001" | "EXP-SECRET-001" => Self::Must,
+            "EXP-KEV-001" | "EXP-DB-001" | "EXP-ADMIN-001" | "EXP-AI-001" | "EXP-SECRET-001" => Self::Must,
             _ => Self::Optional,
         }
     }

@@ -104,6 +104,7 @@ pub fn run_check_with_facts(
     findings.push(kev::check(fs, runner, facts, &options.kev));
     findings.push(exposure::check_databases(facts));
     findings.push(exposure::check_admin_panels(facts));
+    findings.push(exposure::check_ai_services(facts));
     findings.push(secrets::check(fs));
 
     // Break-in inventory is separate: never findings, never score.
