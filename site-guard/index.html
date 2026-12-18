@@ -53,44 +53,48 @@
 </header>
 
 <main>
-<section class="sec wj" id="what"><div class="wj-in">
-  <div class="wj-head" data-r>
-    <p class="wj-k">What it does</p>
-    <h2>Four jobs, <em>done carefully.</em></h2>
-    <p>Guard looks at your server the way an attacker would, tells you in plain words what is wrong, and only touches what you pick.</p>
+<section class="sec wv" id="what"><div class="wv-in">
+  <div class="wv-head" data-r>
+    <h2>Attackers never sleep.<br><em>Guard doesn't ask you to stay up.</em></h2>
+    <p>Six things that happen to ordinary servers every week, and what Guard does about each one.</p>
   </div>
-  <ol class="wj-flow">
+  <div class="wv-cols" aria-hidden="true"><span>On an unprotected server</span><span>With Guard</span></div>
+  <ul class="wv-list">
     <li data-r>
-      <span class="wj-dot">1</span>
-      <h3>Check</h3>
-      <p><code>guard check</code> scores the server out of 100. Open databases, exposed AI tools, readable keys and ways attackers stay are named in plain words.</p>
-      <div class="wj-s"><b>75</b><span>/100</span><div class="meter"><u style="width:75%"></u></div></div>
+      <div class="wv-bad"><b>Bots guess your SSH password all day</b><p>Password login is still on, so every guess is a chance.</p></div>
+      <i class="wv-arrow" aria-hidden="true"></i>
+      <div class="wv-good"><b>Closes the door, with a safety net</b><p>Guard shows the exact change first. A risky SSH or firewall edit rolls itself back after 5 minutes unless you confirm. <code>guard fix</code></p></div>
     </li>
     <li data-r>
-      <span class="wj-dot">2</span>
-      <h3>Fix, with a plan first</h3>
-      <p>You read the exact changes before anything happens. Everything touched is backed up, and Guard re-checks afterwards.</p>
-      <div class="wj-s code"><i class="d">- PasswordAuthentication yes</i><i class="a">+ PasswordAuthentication no</i></div>
+      <div class="wv-bad"><b>A database is open to the whole internet</b><p>Redis or Postgres listens on every address, and nobody noticed.</p></div>
+      <i class="wv-arrow" aria-hidden="true"></i>
+      <div class="wv-good"><b>Shows what a stranger sees</b><p>Run from your own computer, it lists the ports anyone can reach and flags the risky ones. <code>guard outside</code></p></div>
     </li>
     <li data-r>
-      <span class="wj-dot">3</span>
-      <h3>Undo</h3>
-      <p><code>guard undo</code> restores the previous state. A risky SSH or firewall change reverts by itself after 5 minutes unless you confirm.</p>
-      <div class="wj-s code"><i>risky change applied</i><i class="y">reverts in 4:59 unless confirmed</i></div>
+      <div class="wv-bad"><b>An AI tool is exposed without a password</b><p>A local model server or agent tool answers anyone who asks.</p></div>
+      <i class="wv-arrow" aria-hidden="true"></i>
+      <div class="wv-good"><b>Names it in plain words</b><p>You get a score out of 100 and a short list: what is wrong, why it matters, how to fix it. <code>guard check</code></p></div>
     </li>
     <li data-r>
-      <span class="wj-dot">4</span>
-      <h3>Watch</h3>
-      <p>New logins, new open ports, web shells and machine-speed activity reach your phone through ntfy, Telegram or a webhook.</p>
-      <div class="wj-s note"><b>Guard</b>New login for root from a new address</div>
+      <div class="wv-bad"><b>Someone plants a web shell</b><p>A strange file appears in your site folder and stays for months.</p></div>
+      <i class="wv-arrow" aria-hidden="true"></i>
+      <div class="wv-good"><b>Tells your phone, fast</b><p>New logins, new open ports, web shells and machine-speed activity reach you by ntfy, Telegram or webhook. <code>guard watch</code></p></div>
     </li>
-  </ol>
-  <div class="wj-more" data-r>
-    <p class="wj-mk">And two more</p>
-    <div class="wj-two">
-      <div><h3>Traps</h3><p>Fake secrets and a fake AI service raise an alarm when scanners touch them. <code>guard drill</code> proves the alarm works.</p></div>
-      <div><h3>Look from outside</h3><p><code>guard outside &lt;server&gt;</code>, run on your own computer, lists the ports a stranger can reach, and flags the risky ones.</p></div>
-    </div>
+    <li data-r>
+      <div class="wv-bad"><b>A scanner pokes around for secrets</b><p>It reads <span>.env</span> files and probes for AI services, quietly.</p></div>
+      <i class="wv-arrow" aria-hidden="true"></i>
+      <div class="wv-good"><b>Walks into a trap</b><p>Fake secrets and a fake AI service raise an alarm the moment they are touched, and a drill proves the alarm works. <code>guard drill</code></p></div>
+    </li>
+    <li data-r>
+      <div class="wv-bad"><b>A fix breaks something</b><p>The site is down and you do not remember what you changed.</p></div>
+      <i class="wv-arrow" aria-hidden="true"></i>
+      <div class="wv-good"><b>Puts it back</b><p>Everything Guard touches is backed up first, so one command restores the previous state. <code>guard undo</code></p></div>
+    </li>
+  </ul>
+  <div class="wv-pledge" data-r>
+    <div><b>Plan first</b><span>You read every change before it runs.</span></div>
+    <div><b>Backup always</b><span>Each file touched is saved first.</span></div>
+    <div><b>Re-checked after</b><span>Guard says "confirmed" or "did not take effect".</span></div>
   </div>
 </div></section>
 
