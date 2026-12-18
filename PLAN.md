@@ -124,7 +124,7 @@ Also add to the login module: hardware or passkey SSH keys, and the post-quantum
 Do them in order. Finish one, with its tests passing, before starting the next.
 
 **0. Review the base.** Read vps-ready: the revert timer, rollback, SSH and firewall modules, dependencies, how
-releases are built. Write `docs/base-review.md` with problems found and a fork or rewrite decision.
+releases are built. Write `docs/done/base-review.md` with problems found and a fork or rewrite decision.
 
 **1. Check only.** `check`, `report` and `--json` output for login, firewall, updates, kernel and exposure.
 Done when: it runs on Debian 12, Debian 13, Ubuntu 22.04 and Ubuntu 24.04, changes nothing (proved by comparing the
@@ -168,7 +168,7 @@ that a server is "unhackable". The score measures settings, not safety.
 ## 9. First prompt for Cursor
 
 > Read `PLAN.md`. Do milestone 0 only: clone https://github.com/bhimrazy/vps-ready into a folder beside this one,
-> review it as described, and write `docs/base-review.md`. Do not run its install script or any of its changes on this
+> review it as described, and write `docs/done/base-review.md`. Do not run its install script or any of its changes on this
 > computer. End with a clear fork or rewrite recommendation and the reasons.
 
 ---
