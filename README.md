@@ -13,6 +13,7 @@
 - **Fixes only what you pick.** `guard plan` shows the exact changes. `guard apply` asks first, backs up everything it touches, and can be undone with `guard undo`.
 - **Cannot lock you out.** A change to SSH or the firewall is reverted after 5 minutes unless you confirm from a new SSH login (`guard confirm`). The timer survives a reboot.
 - **Keeps watching.** `guard watch` tells you about a new login, a new open port, a full disk, high CPU, a web shell, a touched decoy file, or a service account running commands at machine speed. Alerts go to ntfy, Telegram or a webhook you choose.
+- **Finds exposed AI tools and AI keys.** `guard check` flags Ollama, Jupyter, ComfyUI and similar tools that the internet can reach, and `.claude.json`, `mcp.json`, `.npmrc` and similar login files others can read.
 - **Fake-secret decoys and a fake AI service** that raise an alarm when scanners or attackers touch them.
 - **See it from outside.** `guard outside <server>`, run on your own computer, lists the ports a stranger can reach and flags risky ones.
 - **Practice attacks.** `sudo guard drill` plants throwaway decoys, touches them and checks Guard noticed, then sends a practice alert. Nothing real is touched.
