@@ -149,6 +149,8 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// MCP server on standard input and output for AI assistants (`ssh server guard mcp`). Read-only tools.
+    Mcp,
     /// What is out of date: `status`, `refresh` (runs apt-get update). Needs sudo.
     Updates {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -406,6 +408,7 @@ fn run() -> anyhow::Result<u8> {
             }
         }
         Commands::Addon { args } => guard::addons::cli(&args),
+        Commands::Mcp => guard::mcp::run(),
         Commands::Updates { args } => guard::updates::cli(&args),
         Commands::Speed { args } => guard::speed::cli(&args),
         Commands::WatchService { args } => guard::watchsvc::cli(&args),
