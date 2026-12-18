@@ -1247,6 +1247,34 @@ BK
   grep -q '^BK OK' "$REPORT/backup.txt" || die "backup case failed"
 }
 
+case_codewatch() {
+  cat >"$tmp/codewatch-test.sh" <<'CW'
+#!/bin/bash
+set -u
+fail() { echo "CWFAIL: $*"; exit 1; }
+guard codewatch scan | grep -q "is off" || fail "scan while off"
+mkdir -p /srv/proj/sub
+cat > /srv/proj/package-lock.json <<'J'
+{"lockfileVersion":3,"packages":{"":{"name":"app"},"node_modules/lodash":{"version":"4.17.15"}}}
+J
+echo "Django==2.0.0" > /srv/proj/sub/requirements.txt
+guard codewatch on relative | grep -q "full folder path" || fail "relative accepted"
+guard codewatch on /srv/nonexistent | grep -q "not a folder" || fail "missing folder accepted"
+guard codewatch on /srv/proj | grep -q "Code watch is on" || fail "on"
+guard codewatch status | grep -q "^on" || fail "status on"
+out=$(guard codewatch scan); echo "$out"
+echo "$out" | grep -q "lodash 4.17.15" || fail "lodash not reported"
+echo "$out" | grep -qi "django 2.0.0" || fail "django not reported"
+[ "$(stat -c %a /var/lib/guard/codewatch/known)" = 600 ] || fail "known mode"
+guard codewatch status | grep -q "^known [1-9]" || fail "known count"
+guard codewatch off | grep -q "off" || fail "off"
+[ ! -e /var/lib/guard/codewatch ] || fail "results left behind"
+echo "CW OK"
+CW
+  run_remote "$tmp/codewatch-test.sh" | tee "$REPORT/codewatch.txt"
+  grep -q '^CW OK' "$REPORT/codewatch.txt" || die "codewatch case failed"
+}
+
 run_case() {
   local name=$1 fn=$2
   if [ -n "${GUARD_ONLY:-}" ] && [ "$GUARD_ONLY" != "$name" ]; then return 0; fi
@@ -1263,6 +1291,7 @@ run_case https case_https
 run_case newchecks case_newchecks
 run_case auditlog case_auditlog
 run_case backup case_backup
+run_case codewatch case_codewatch
 run_case keys case_keys
 run_case aide case_aide
 run_case personal_apply_undo case_personal_apply_undo

@@ -200,6 +200,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Warn when a package your project uses has a known vulnerability: `status`, `on <folder>...`, `off`, `scan`. Needs sudo; asks api.osv.dev (names and versions only).
+    Codewatch {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Your results grouped by what an auditor asks about (SOC 2 and ISO 27001 areas). Needs sudo.
     Areas,
     /// What changed since the last time you looked. Needs sudo.
@@ -484,6 +489,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Keys { args } => guard::keys::cli(&args),
         Commands::Changes { peek } => guard::changes::cli(peek),
         Commands::Areas => guard::areas::cli(),
+        Commands::Codewatch { args } => guard::codewatch::cli(&args),
         Commands::Rebuild { args } => guard::rebuild::cli(&args),
         Commands::Outbound { args } => guard::outbound::cli(&args),
         Commands::Backup { args } => guard::backup::cli(&args),

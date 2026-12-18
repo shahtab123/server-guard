@@ -210,6 +210,26 @@ impl App {
                     Err(e) => Response::html(200, pages::message(&format!("{title}: did not work"), "/backup", &e, &shell)),
                 }
             }
+            ("GET", "/code") => {
+                let st = self.backend.call("codewatch_status", &[]).map(|a| a.body).unwrap_or_default();
+                Response::html(200, pages::code_page(&st, &csrf, &shell))
+            }
+            ("POST", "/code/on") => {
+                let raw = req.form_value("folders").unwrap_or_default();
+                let folders: Vec<&str> = raw.split(|c: char| c.is_whitespace() || c == ',').filter(|s| !s.is_empty()).collect();
+                match self.backend.call("codewatch_on", &folders) {
+                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Code watch is on" } else { "Not turned on" }, "/code", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not turned on", "/code", &e, &shell)),
+                }
+            }
+            ("POST", "/code/off") => match self.backend.call("codewatch_off", &[]) {
+                Ok(a) => Response::html(200, pages::message("Code watch is off", "/code", a.body.trim(), &shell)),
+                Err(e) => Response::html(200, pages::message("Not turned off", "/code", &e, &shell)),
+            },
+            ("POST", "/code/scan") => match self.backend.call("codewatch_scan", &[]) {
+                Ok(a) => Response::html(200, pages::text_report("Code watch", "/code", a.body.trim(), &shell)),
+                Err(e) => Response::html(200, pages::message("Scan did not finish", "/code", &e, &shell)),
+            },
             ("GET", "/https") => {
                 let installed = self.backend.call("addon_status", &["caddy"]).is_ok_and(|a| a.body.contains("installed"));
                 let list = self.backend.call("https_list", &[]).map(|a| a.body).unwrap_or_default();

@@ -214,6 +214,12 @@ pub fn once() -> (usize, Vec<String>) {
             Err(e) => failed.push(e),
         }
     }
+    if let Some(a) = crate::codewatch::due(on("code")) {
+        match alerts::send(&cfg, &host, &a) {
+            Ok(()) => sent += 1,
+            Err(e) => failed.push(e),
+        }
+    }
     let ran = crate::auditlog::round();
     if !ran.is_empty() && cfg.channel != "none" && cfg.events.iter().any(|e| e == "audit") {
         let body: Vec<String> = ran.iter().map(|f| format!("{}: {}", f.target, f.reason)).collect();
