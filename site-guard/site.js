@@ -115,3 +115,11 @@
   b.addEventListener("click", () => set(!l.classList.contains("open")));
   l.addEventListener("click", (e) => { if (e.target.closest("a")) set(false); });
 })();
+
+// highlight the nav link of the section on screen
+(() => {
+  const links = [...document.querySelectorAll(".links a")]; if (!links.length || !("IntersectionObserver" in window)) return;
+  const map = new Map(); links.forEach((a) => { const s = document.querySelector(a.getAttribute("href")); if (s) map.set(s, a); });
+  const io = new IntersectionObserver((en) => en.forEach((e) => { if (e.isIntersecting) { links.forEach((a) => a.classList.remove("on")); map.get(e.target).classList.add("on"); } }), { rootMargin: "-40% 0px -55% 0px" });
+  map.forEach((_, s) => io.observe(s));
+})();
