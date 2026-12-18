@@ -1,6 +1,6 @@
 # Guard web page (`guard ui`)
 
-Our own small Rust page. No JavaScript framework, no CDN, no outside fonts. One tiny script (`app.js`) runs the countdown; everything else works without it.
+Our own small Rust page. No JavaScript framework, no CDN, no outside fonts. One tiny script (`app.js`) runs the countdown and the Copy button; everything else works without it.
 
 ## How to open it
 
@@ -14,10 +14,28 @@ From an SSH login. It prints two things: an `ssh -N -L 7420:127.0.0.1:7420 user@
 
 | Process | Runs as | Can do |
 |---|---|---|
-| Root helper (inside `guard ui`) | root | Only `check`, `history`, `undo --last`, `plan <module>`, `apply <module> <plan hash>`. Anything else is refused. Modules must be in the Personal profile list. |
+| Root helper (inside `guard ui`) | root | Only the fixed operations below. Anything else is refused. |
 | Web process (`guard ui-web`, hidden) | `nobody`, no groups, no new privileges, no capabilities (started with `setpriv`) | Serves pages and talks to the helper over `/run/guard-ui.sock` (owned by `nobody`, mode 0600, plus a per-run token). |
 
 The helper re-runs the same `guard` binary. There is no second apply engine.
+
+### What the helper will do
+
+Each operation maps to one fixed `guard` command. Arguments are checked first: module names against the Personal profile, add-on names and actions against the catalog, addresses parsed as IPs, numbers as digits only, paths absolute.
+
+| Operation | Runs |
+|---|---|
+| `check`, `history`, `undo` (last only) | `guard check`, `history`, `undo --last` |
+| `plan`, `apply` | `guard plan --module M`; `guard apply --module M` only with the hash of the plan that was shown |
+| `addon_plan`, `addon_run`, `addon_status`, `addon_data`, `addon_unblock` | `guard addon ...` (install, update, go back, remove; run only with the shown plan's hash) |
+| `settings`, `settings_set`, `alert_test`, `watch_status` | read and write the settings in `/etc/guard`; send a test alert |
+| `watch_service` | `guard watch-service install`, `remove`, `status` |
+| `updates_status`, `updates_refresh` | `guard updates status`, `refresh` |
+| `speed_status`, `speed_set` | `guard speed status`, `set <count> <minutes>` |
+| `decoys_status`, `decoys_do` | `guard decoys status`, `plant`, `remove`, `ai-on`, `ai-off` |
+| `webshell_list`, `webshell_quarantine`, `webshell_restore` | `guard webshell ...` |
+
+There is no operation for `confirm`. The page can never confirm a change.
 
 ## Safety rules in the web process
 
@@ -31,13 +49,29 @@ The helper re-runs the same `guard` binary. There is no second apply engine.
 
 ## What the screens do
 
-Overview (shield level 0 to 3, "N things to fix", score with its meaning, one main button), Fixes (Must / Optional / Advanced cards, plain explanation, what might break, Review and fix), Review (exact plan, rescue sheet, Apply), Monitor (what the last check saw; live alerts come later), History, Settings, Emergency (rescue sheet, Undo last change). Add-ons, Traps and Updates are marked "coming later".
+| Screen | What it is for |
+|---|---|
+| **Overview** | Health tiles, shield level 0 to 3, score, "Fix next", add-on status, recent activity. First run asks "What is this server for?" and the answer decides which items are recommended. |
+| **Fixes** | Must / Optional / Advanced, each with a plain explanation and "Review and fix". Review shows the exact plan and the rescue sheet; Apply is tied to that plan's hash. |
+| **Monitor** | What the last check saw, blocked attackers (CrowdSec), web shell watch (possible shells, new scripts in web folders, quarantine and restore), the machine-speed alarm. |
+| **Add-ons** | The full catalog with Must / Optional / Advanced badges. Built-in protections turn on with a reviewed plan; CrowdSec is installed, updated, rolled back and removed by the add-on installer. Add-ons are never bundled. |
+| **Traps** | Decoy files and the fake AI service: plant, remove, turn the fake service on or off, see what touched them. |
+| **Updates** | Linux updates waiting (security first), "Check for new updates", CrowdSec update and "Go back to that version". Guard's own version is shown; Guard never updates itself. |
+| **History** | Past changes and what they did. |
+| **Settings** | Server purpose, alerts (ntfy, Telegram, webhook, which events), machine-speed limit, watcher as a systemd service, **Use an AI assistant** (the paste text with a Copy button), About. |
+| **Emergency** | Rescue sheet and "Undo the last change". |
 
 ## Confirming a change
 
 The page never confirms anything. After a fix that touches SSH or the firewall it shows a live countdown and says: open a **new** SSH window and run `sudo guard confirm`. If nobody confirms, the engine's timer puts everything back.
 
+## Assistants
+
+Settings has the text an owner pastes into an AI assistant. It is the same text as the README (`ASSISTANT_PROMPT` in `agent.rs`; a test keeps them equal). `guard mcp` and `AGENTS.md` offer read-only steps only; see `AGENTS.md`.
+
 ## Tests
 
-- Unit tests (`cargo test -p guard --lib ui`): wrong Host, missing or foreign Origin, cross-site fetch, missing CSRF, one-time code and lockout, hostile text shown as plain text, helper refuses unknown IDs and changed plans, the UI offers no confirm route.
-- One VM case (`GUARD_ONLY=ui test/guard-m2-fast.sh <guard-bin> ubuntu-24.04`): starts `guard ui`, checks the web process runs as `nobody`, loads every screen with curl, runs a real check, one fix (`kernel.sysctl`) and one undo, and compares `/etc/sysctl.d` before and after.
+- Unit tests (`cargo test -p guard --lib`): wrong Host, missing or foreign Origin, cross-site fetch, missing CSRF, one-time code and lockout, hostile text shown as plain text, helper refuses unknown IDs and changed plans, the UI offers no confirm route, plus the add-on, alert, watcher, decoy, web shell, speed, updates and MCP logic.
+- `cargo test -p guard --test agent_docs`: `AGENTS.md`, the skill file, `llms.txt` and the README paste text still match the real commands, MCP tools and modules.
+- VM cases in `test/guard-m2-fast.sh` (QEMU, real systemd), run with `GUARD_ONLY=<case>`: `addon` (CrowdSec install, block, unblock, update, go back, remove) and `watchsvc` (watcher service install, restart after kill, remove). The older `ui` case (every screen, one real fix and undo) predates the newer screens and has not been brought up to date.
+- Not covered by an automated test: the page at phone width; real alert delivery to ntfy, Telegram or a webhook; a real AI assistant using `guard mcp`.
