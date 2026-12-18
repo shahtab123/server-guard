@@ -36,23 +36,55 @@
     ["Tamper-evident history","advanced","Each history line carries a hash of the line before it, so an edit shows.","built into Guard"],
   ];
   const LABEL = { must: "Must", optional: "Optional", advanced: "Advanced" };
-  const grid = document.getElementById("tools");
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  grid.innerHTML = TOOLS.map(([n, l, d, s]) => `<article class="tool" data-l="${l}"><span class="badge ${l}">${LABEL[l]}</span><h3>${esc(n)}</h3><p>${esc(d)}</p><span class="src">${esc(s)}</span></article>`).join("");
+  const grid = document.getElementById("grid");
+  grid.innerHTML = TOOLS.map(([n, l, d, s]) => `<article class="tool" data-l="${l}" data-s="${esc((n + " " + d + " " + s).toLowerCase())}"><span class="badge ${l}">${LABEL[l]}</span><h3>${esc(n)}</h3><p>${esc(d)}</p><span class="src">${esc(s)}</span></article>`).join("");
   document.getElementById("count").textContent = TOOLS.length;
 
+  let level = "all", text = "";
+  function apply() {
+    let shown = 0;
+    grid.querySelectorAll(".tool").forEach((t) => {
+      const ok = (level === "all" || t.dataset.l === level) && (!text || t.dataset.s.includes(text));
+      t.classList.toggle("hide", !ok); if (ok) shown++;
+    });
+    document.getElementById("none").style.display = shown ? "none" : "block";
+  }
   document.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => {
     document.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-pressed", x === b));
-    const f = b.dataset.f;
-    grid.querySelectorAll(".tool").forEach((t) => t.classList.toggle("hide", f !== "all" && t.dataset.l !== f));
+    level = b.dataset.f; apply();
   }));
+  document.getElementById("q").addEventListener("input", (e) => { text = e.target.value.trim().toLowerCase(); apply(); });
 
-  document.querySelectorAll(".copy").forEach((b) => b.addEventListener("click", async () => {
-    const txt = b.closest(".cmd").dataset.copy;
-    try { await navigator.clipboard.writeText(txt); b.textContent = "Copied"; } catch { b.textContent = "Select it"; }
-    setTimeout(() => (b.textContent = "Copy"), 1500);
-  }));
+  // install terminal
+  const STEPS = [
+    { t: "build", plain: "git clone <this repository> guard && cd guard\nrustup target add x86_64-unknown-linux-musl\ncargo build --release -p guard --target x86_64-unknown-linux-musl",
+      html: "<b>$</b> git clone &lt;this repository&gt; guard &amp;&amp; cd guard\n<b>$</b> rustup target add x86_64-unknown-linux-musl\n<b>$</b> cargo build --release -p guard --target x86_64-unknown-linux-musl" },
+    { t: "install", plain: "sudo install -m 0755 target/x86_64-unknown-linux-musl/release/guard /usr/local/bin/guard",
+      html: "<i># copy the program to the server first, then:</i>\n<b>$</b> sudo install -m 0755 target/x86_64-unknown-linux-musl/release/guard /usr/local/bin/guard" },
+    { t: "check", plain: "guard check\nsudo guard ui",
+      html: "<b>$</b> guard check        <i># read-only, any user</i>\n<b>$</b> sudo guard ui      <i># prints a one-time link, listens on 127.0.0.1:7420</i>" },
+    { t: "open the page", plain: "ssh -L 7420:127.0.0.1:7420 you@server",
+      html: "<i># run this on your own computer,</i>\n<i># then open the link Guard printed</i>\n<b>$</b> ssh -L 7420:127.0.0.1:7420 you@server" },
+    { t: "terminal only", plain: "guard plan\nsudo guard apply\nsudo guard confirm\nsudo guard undo --last\nsudo guard watch",
+      html: "<b>$</b> guard plan              <i># what would change; nothing is written</i>\n<b>$</b> sudo guard apply        <i># shows the plan, asks, applies</i>\n<b>$</b> sudo guard confirm      <i># from a NEW SSH login, to keep SSH/firewall changes</i>\n<b>$</b> sudo guard undo --last  <i># restore the previous state</i>\n<b>$</b> sudo guard watch        <i># alerts</i>" },
+  ];
+  let cur = 0;
+  const code = document.getElementById("code"), tt = document.getElementById("tt");
+  function show(i) {
+    cur = i; code.innerHTML = STEPS[i].html; tt.textContent = STEPS[i].t;
+    document.querySelectorAll(".stp").forEach((b, k) => b.setAttribute("aria-selected", k === i));
+  }
+  document.querySelectorAll(".stp").forEach((b) => b.addEventListener("click", () => show(+b.dataset.t)));
+  show(0);
 
-  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.12 });
+  async function copy(btn, txt) {
+    try { await navigator.clipboard.writeText(txt); btn.textContent = "Copied"; } catch { btn.textContent = "Select it"; }
+    setTimeout(() => (btn.textContent = "Copy"), 1500);
+  }
+  document.getElementById("cp").addEventListener("click", (e) => copy(e.currentTarget, STEPS[cur].plain));
+  document.getElementById("cp2").addEventListener("click", (e) => copy(e.currentTarget, document.getElementById("prompt").textContent));
+
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.1 });
   document.querySelectorAll("[data-r]").forEach((el) => io.observe(el));
 })();
