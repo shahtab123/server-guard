@@ -149,6 +149,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Machine-speed alarm limit: `status`, `set <count> <minutes>`, `reset`. Needs sudo.
+    Speed {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Run the watcher as a service: `install`, `remove`, `status`. Needs sudo.
     WatchService {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -396,6 +401,7 @@ fn run() -> anyhow::Result<u8> {
             }
         }
         Commands::Addon { args } => guard::addons::cli(&args),
+        Commands::Speed { args } => guard::speed::cli(&args),
         Commands::WatchService { args } => guard::watchsvc::cli(&args),
         Commands::Decoys { args } => guard::decoys::cli(&args),
         Commands::TrapServe { port } => guard::decoys::serve(port),

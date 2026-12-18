@@ -458,7 +458,7 @@ fn list_html(name: &str, list: &BreakinList) -> String {
 
 /// Monitor: break-in inventory from the last check.
 #[must_use]
-pub fn monitor(report: Option<&CheckReport>, blocks: Option<&[Block]>, web: Option<&crate::webshell::Overview>, csrf: &str, shell: &Shell) -> String {
+pub fn monitor(report: Option<&CheckReport>, blocks: Option<&[Block]>, web: Option<&crate::webshell::Overview>, speed: Option<&crate::speed::Status>, csrf: &str, shell: &Shell) -> String {
     let mut b = String::from(
         "<div class=\"top\"><h1>Monitor <small>what the last check saw</small></h1></div>\
 <p class=\"sub wide\">Graphs come in a later release. \
@@ -499,6 +499,23 @@ Read these lists and judge them yourself: the text comes from the server and is 
                     button_form("/webshell/restore", csrf, &[("name", &q.name)], "Restore", "ghost small")
                 ));
             }
+        }
+        b.push_str("</div>");
+    }
+    if let Some(sp) = speed {
+        b.push_str(&format!(
+            "<div class=\"card\"><h2>Machine-speed alarm</h2><p class=\"sub\">Fires when one service account starts {} shell or download commands within {} minutes. It only alerts, and it never counts your own login. The watcher must be running; a command that starts and ends within a second can be missed, so the count is a minimum.</p>",
+            sp.count, sp.minutes
+        ));
+        if sp.findings.is_empty() {
+            b.push_str("<p class=\"sub\">No alarm so far.</p>");
+        }
+        for f in sp.findings.iter().take(10) {
+            b.push_str(&format!(
+                "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\"><span class=\"pill bad\">Look now</span> <code>{}</code></div><p class=\"sub\">{}</p></div></div>",
+                esc(&f.target),
+                esc(&f.reason)
+            ));
         }
         b.push_str("</div>");
     }
@@ -626,7 +643,7 @@ impl Settings {
 
 /// Settings: server purpose and where alerts go.
 #[must_use]
-pub fn settings(version: &str, port: u16, s: &Settings, csrf: &str, saved: bool, watch_age: Option<u64>, svc: Option<&crate::watchsvc::Status>, shell: &Shell) -> String {
+pub fn settings(version: &str, port: u16, s: &Settings, csrf: &str, saved: bool, watch_age: Option<u64>, svc: Option<&crate::watchsvc::Status>, speed: Option<&crate::speed::Status>, shell: &Shell) -> String {
     let mut b = String::from("<div class=\"top\"><h1>Settings</h1></div>");
     if saved {
         b.push_str("<p class=\"banner okb\" role=\"status\">Saved.</p>");
@@ -666,6 +683,13 @@ pub fn settings(version: &str, port: u16, s: &Settings, csrf: &str, saved: bool,
         b.push_str("<button class=\"btn ghost\" type=\"submit\">Send a test alert</button></form>");
     }
     b.push_str("</div>");
+    if let Some(sp) = speed {
+        b.push_str(&format!(
+            "<div class=\"card\"><h2>Machine-speed alarm</h2><p class=\"sub\">Alert when one service account (the web user, for example) starts this many shell or download commands within this many minutes. A person types about one every 20 seconds.</p>\
+<form method=\"post\" action=\"/settings/speed\" class=\"stack\">{}<label>Commands<input type=\"number\" name=\"count\" min=\"3\" max=\"200\" value=\"{}\"></label><label>Within minutes<input type=\"number\" name=\"minutes\" min=\"1\" max=\"60\" value=\"{}\"></label><button class=\"btn ghost\" type=\"submit\">Save the limit</button></form></div>",
+            csrf_field(csrf), sp.count, sp.minutes
+        ));
+    }
     b.push_str("<div class=\"card\"><h2>Watcher service</h2>");
     match svc {
         Some(v) if v.systemd => {
@@ -750,7 +774,7 @@ const CATALOG: &[Item] = &[
     later("Hide SSH behind a private network", "WireGuard, Tailscale", Label::Advanced, "Closes SSH to the internet so only your private network can reach it.", "Later"),
     later("Hardware or passkey SSH keys", "FIDO2", Label::Advanced, "Your login key lives on a physical device and cannot be copied.", "Later"),
     later("Lock outgoing traffic", "built into Guard", Label::Advanced, "Only allowed programs can talk out, which stops many hacks from phoning home.", "Later"),
-    later("Machine-speed alarm", "Rustinel", Label::Advanced, "Catches a web server starting a shell, and attacks that move faster than a person.", "Milestone 3"),
+    later("Machine-speed alarm", "built into Guard", Label::Advanced, "Warns when a service account such as the web user starts many shell or download commands in a few minutes, far faster than a person. It only alerts. Set the limit in Settings; alarms show on Monitor.", "settings"),
     later("Trap services", "built into Guard", Label::Advanced, "A fake open AI model server that only scanners and attackers touch. Set up on the Traps page; it opens a port.", "traps"),
     addon("Shared attacker blocklist", "CrowdSec", Label::Advanced, "Blocks addresses other servers already caught attacking. Installed when you press Add; removable.", "crowdsec"),
     later("AI-service attacker blocklist", "trapline-ioc", Label::Advanced, "For servers that expose AI services. Shows what it would block first. Off by default.", "Later"),
