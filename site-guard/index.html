@@ -53,48 +53,27 @@
 </header>
 
 <main>
-<section class="sec wv" id="what"><div class="wv-in">
-  <div class="wv-head" data-r>
-    <h2>Attackers never sleep.<br><em>Guard doesn't ask you to stay up.</em></h2>
-    <p>Six things that happen to ordinary servers every week, and what Guard does about each one.</p>
+<section class="sec wr" id="what"><div class="wr-in">
+  <div class="wr-pitch" data-r>
+    <p class="wr-k">What it does</p>
+    <h2>A report card for your server, <em>and the fix for every line.</em></h2>
+    <p>Guard reads your server, scores it, and explains each problem in plain words. Nothing changes until you approve it.</p>
+    <ul class="wr-pl">
+      <li><b>Plan first</b> You read every change before it runs.</li>
+      <li><b>Backup always</b> Each file touched is saved first.</li>
+      <li><b>Undo ready</b> Risky SSH or firewall edits revert in 5 minutes unless confirmed.</li>
+    </ul>
   </div>
-  <div class="wv-cols" aria-hidden="true"><span>On an unprotected server</span><span>With Guard</span></div>
-  <ul class="wv-list">
-    <li data-r>
-      <div class="wv-bad"><b>Bots guess your SSH password all day</b><p>Password login is still on, so every guess is a chance.</p></div>
-      <i class="wv-arrow" aria-hidden="true"></i>
-      <div class="wv-good"><b>Closes the door, with a safety net</b><p>Guard shows the exact change first. A risky SSH or firewall edit rolls itself back after 5 minutes unless you confirm. <code>guard fix</code></p></div>
-    </li>
-    <li data-r>
-      <div class="wv-bad"><b>A database is open to the whole internet</b><p>Redis or Postgres listens on every address, and nobody noticed.</p></div>
-      <i class="wv-arrow" aria-hidden="true"></i>
-      <div class="wv-good"><b>Shows what a stranger sees</b><p>Run from your own computer, it lists the ports anyone can reach and flags the risky ones. <code>guard outside</code></p></div>
-    </li>
-    <li data-r>
-      <div class="wv-bad"><b>An AI tool is exposed without a password</b><p>A local model server or agent tool answers anyone who asks.</p></div>
-      <i class="wv-arrow" aria-hidden="true"></i>
-      <div class="wv-good"><b>Names it in plain words</b><p>You get a score out of 100 and a short list: what is wrong, why it matters, how to fix it. <code>guard check</code></p></div>
-    </li>
-    <li data-r>
-      <div class="wv-bad"><b>Someone plants a web shell</b><p>A strange file appears in your site folder and stays for months.</p></div>
-      <i class="wv-arrow" aria-hidden="true"></i>
-      <div class="wv-good"><b>Tells your phone, fast</b><p>New logins, new open ports, web shells and machine-speed activity reach you by ntfy, Telegram or webhook. <code>guard watch</code></p></div>
-    </li>
-    <li data-r>
-      <div class="wv-bad"><b>A scanner pokes around for secrets</b><p>It reads <span>.env</span> files and probes for AI services, quietly.</p></div>
-      <i class="wv-arrow" aria-hidden="true"></i>
-      <div class="wv-good"><b>Walks into a trap</b><p>Fake secrets and a fake AI service raise an alarm the moment they are touched, and a drill proves the alarm works. <code>guard drill</code></p></div>
-    </li>
-    <li data-r>
-      <div class="wv-bad"><b>A fix breaks something</b><p>The site is down and you do not remember what you changed.</p></div>
-      <i class="wv-arrow" aria-hidden="true"></i>
-      <div class="wv-good"><b>Puts it back</b><p>Everything Guard touches is backed up first, so one command restores the previous state. <code>guard undo</code></p></div>
-    </li>
-  </ul>
-  <div class="wv-pledge" data-r>
-    <div><b>Plan first</b><span>You read every change before it runs.</span></div>
-    <div><b>Backup always</b><span>Each file touched is saved first.</span></div>
-    <div><b>Re-checked after</b><span>Guard says "confirmed" or "did not take effect".</span></div>
+  <div class="wr-card" data-r>
+    <div class="wr-top"><span>guard check</span><div class="wr-score"><b>75</b><small>/100</small></div></div>
+    <ol class="wr-rows">
+      <li><i class="hi"></i><div><b>Password login is on for SSH</b><span>Bots can guess it all day.</span></div><code>guard fix</code></li>
+      <li><i class="hi"></i><div><b>A database is open to the internet</b><span>Check what a stranger sees from outside.</span></div><code>guard outside</code></li>
+      <li><i class="me"></i><div><b>An AI tool answers without a password</b><span>Local model servers and agent tools count.</span></div><code>guard check</code></li>
+      <li><i class="me"></i><div><b>A new file looks like a web shell</b><span>Alerts reach your phone by ntfy, Telegram or webhook.</span></div><code>guard watch</code></li>
+      <li><i class="ok"></i><div><b>Fake secrets are in place</b><span>A scanner that touches them raises the alarm.</span></div><code>guard drill</code></li>
+      <li><i class="ok"></i><div><b>Last change can be reversed</b><span>One command restores the previous state.</span></div><code>guard undo</code></li>
+    </ol>
   </div>
 </div></section>
 
