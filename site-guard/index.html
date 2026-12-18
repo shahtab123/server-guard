@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OwnInternet Guard: check, fix, undo and watch a Linux server</title>
 <meta name="description" content="Open-source Linux server security. Check a server, fix only what you choose, undo it, and keep watching. No account, no telemetry, no self-update.">
-<meta name="theme-color" content="#10160b">
+<meta name="theme-color" content="#F2F4E8">
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
@@ -16,14 +16,25 @@
 </nav>
 
 <header class="hero" id="hero">
-  <canvas id="scene" aria-hidden="true"></canvas>
-  <div class="wrap copy" id="top">
-    <span class="pill"><i></i>Open source · v0.8 · build from source</span>
-    <h1>A <em>guard</em> for your Linux server.</h1>
-    <p class="s">Check it, fix only what you choose, undo it, and keep watching. One small Rust program with its own page on your server. No account, no telemetry, no self-update.</p>
-    <div class="cta"><a class="btn" href="#install">Install Guard</a><a class="btn ghost" href="#tools">See all 33 tools</a></div>
+  <div class="hero-in" id="top">
+    <div>
+      <span class="pill"><i></i>Open source · v0.8 · build from source</span>
+      <h1>Your Linux server, <mark>guarded.</mark></h1>
+      <p class="s">Guard checks your server, fixes only what you choose, undoes anything, and keeps watching. One small Rust program with its own page on the server.</p>
+      <div class="cta"><a class="btn" href="#install">Install Guard</a><a class="btn ghost" href="#tools">See all 33 tools</a></div>
+      <ul class="facts">
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>No account</li>
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>No telemetry</li>
+        <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>No self-update</li>
+      </ul>
+    </div>
+    <div class="stage">
+      <canvas id="scene" aria-label="A 3D shield with a check mark. Drag to turn it."></canvas>
+      <div class="chip3 a" aria-hidden="true"><b>1</b>Plan first</div>
+      <div class="chip3 b" aria-hidden="true"><b>2</b>Undo any change</div>
+      <div class="chip3 c" aria-hidden="true"><b>3</b>Alerts to your phone</div>
+    </div>
   </div>
-  <div class="wrap hud" aria-hidden="true"><span class="sep"><span>Illustration, not live data</span><span>Attacks stopped by the shield: <b id="blocked">0</b></span></span><span>Move the mouse to turn it</span></div>
 </header>
 
 <main>
@@ -101,7 +112,8 @@ Use only these steps: run `guard doctor --json`, then `guard check --json`, then
   <div><p>Honest status: no signed binaries, no install script, and delivery to real ntfy and Telegram is not tested end to end yet.</p></div>
 </div></footer>
 
-<script type="module" src="scene.js"></script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<script type="module" src="hero3d.js"></script>
 <script src="site.js"></script>
 </body>
 </html>
