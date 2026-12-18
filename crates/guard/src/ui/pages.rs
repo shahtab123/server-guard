@@ -533,6 +533,67 @@ Read these lists and judge them yourself: the text comes from the server and is 
     layout("Monitor", "/monitor", &b, shell)
 }
 
+/// Traps: decoy files and the fake AI service, and what touched them.
+#[must_use]
+pub fn traps(st: Option<&crate::decoys::Status>, watch_age: Option<u64>, csrf: &str, shell: &Shell) -> String {
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Traps <small>fake things that nothing real uses</small></h1></div>\
+<p class=\"sub wide\">Anything that touches a trap is up to no good. Traps only watch: Guard never fights back. \
+A clever attacker may spot a trap, so they add to your protection and never replace it.</p>",
+    );
+    let Some(st) = st else {
+        b.push_str("<div class=\"card\"><p>Guard could not read the trap state. Try again in a moment.</p></div>");
+        return layout("Traps", "/traps", &b, shell);
+    };
+    if watch_age.is_none() {
+        b.push_str("<p class=\"note bad\">The watcher is not running, so nothing here is being watched. Start it with <code>sudo guard watch</code>.</p>");
+    }
+    b.push_str("<div class=\"card\"><h2>Decoy secret files</h2>");
+    if st.files.is_empty() {
+        b.push_str("<p class=\"sub\">Fake keys and passwords in the places attackers look first. Each file is new, random and different on every server, and is skipped if a file is already there. Guard would plant:</p><ul>");
+        for p in &st.would_plant {
+            b.push_str(&format!("<li><code>{}</code></li>", esc(p)));
+        }
+        b.push_str("</ul>");
+        b.push_str(&button_form("/traps/do", csrf, &[("action", "plant")], "Plant decoy files", "btn"));
+    } else {
+        b.push_str("<p class=\"sub\">Planted. Reading, changing or deleting one raises an alert.</p>");
+        for f in &st.files {
+            b.push_str(&format!("<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\"><code>{}</code></div></div><div class=\"fact\"><span class=\"pill {}\">{}</span></div></div>", esc(&f.path), if f.intact { "ok" } else { "bad" }, if f.intact { "In place" } else { "Touched" }));
+        }
+        if !st.reads_visible {
+            b.push_str("<p class=\"note bad\">This disk does not record when files are read, so only changes and deletions are seen here.</p>");
+        }
+        b.push_str("<p class=\"sub\">Backup or virus-scan tools that read everything will also set these off.</p>");
+        b.push_str(&button_form("/traps/do", csrf, &[("action", "remove")], "Remove decoy files", "ghost"));
+    }
+    b.push_str("</div>");
+    b.push_str("<div class=\"card\"><h2>Fake AI service</h2>");
+    b.push_str(&format!("<p class=\"sub\">Pretends to be an open model server on port {} for scanners that hunt unsecured AI services. It runs without privileges and only answers. <b>It opens that port to the internet</b>, so turn it on only if you want that. Someone only looking is noted quietly; someone trying to use it is urgent.</p>", st.ai_port));
+    if st.ai_on {
+        let (cls, word) = if st.ai_state == "running" { ("ok", "On and listening".to_owned()) } else { ("bad", if st.ai_state.is_empty() { "On, starting".to_owned() } else { st.ai_state.clone() }) };
+        b.push_str(&format!("<p><span class=\"pill {cls}\">{}</span></p>", esc(&word)));
+        b.push_str(&button_form("/traps/do", csrf, &[("action", "ai-off")], "Turn off", "ghost"));
+    } else {
+        b.push_str(&button_form("/traps/do", csrf, &[("action", "ai-on")], "Turn on", "btn"));
+    }
+    b.push_str("</div><div class=\"card\"><h2>What touched them</h2>");
+    if st.findings.is_empty() {
+        b.push_str("<p class=\"sub\">Nothing yet.</p>");
+    }
+    for f in &st.findings {
+        b.push_str(&format!(
+            "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\"><span class=\"pill {}\">{}</span> <code>{}</code></div><p class=\"sub\">{}</p></div></div>",
+            if f.urgent { "bad" } else { "mute" },
+            if f.urgent { "Look now" } else { "Probe" },
+            esc(&f.target),
+            esc(&f.reason)
+        ));
+    }
+    b.push_str("<p class=\"sub\">Turn on the phone alert for this in Settings. Guard cannot tell who read a file, only that it was touched.</p></div>");
+    layout("Traps", "/traps", &b, shell)
+}
+
 /// A "coming later" screen that says what it will hold.
 #[must_use]
 pub fn coming_later(title: &str, active: &str, text: &str, shell: &Shell) -> String {
@@ -662,7 +723,7 @@ const CATALOG: &[Item] = &[
     now("Hardened network settings", Label::Optional, "Safer kernel network settings against spoofing and redirects.", "kernel.sysctl"),
     later("Alerts to your phone", "ntfy, Telegram, webhook", Label::Optional, "Tells you about a new login, a new open port, a full disk or high CPU. Choose where in Settings, then run sudo guard watch.", "settings"),
     later("Backups with a test restore", "restic", Label::Optional, "Encrypted backups to a place you choose, and a scheduled check that they really restore.", "Later"),
-    later("Fake-secret decoys", "built into Guard", Label::Optional, "Fake keys and files that raise an alarm the moment someone touches them.", "Milestone 3"),
+    later("Fake-secret decoys", "built into Guard", Label::Optional, "Fake keys and files that raise an alarm the moment someone touches them. Set up on the Traps page.", "traps"),
     later("File change check", "AIDE", Label::Optional, "Tells you when a system file changes that should not.", "Later"),
     later("Web shell watch", "built into Guard", Label::Optional, "Warns when a web server starts a shell, or a script appears in an upload folder or changes. Results show on Monitor, where you can quarantine a file and restore it. Turn on its phone alert in Settings; the watcher must be running.", "settings"),
     later("Secret and AI-setup scan", "safe-anything", Label::Optional, "Finds leaked keys and risky AI assistant setups. Reports only, edits nothing.", "Milestone 3"),
@@ -674,7 +735,7 @@ const CATALOG: &[Item] = &[
     later("Hardware or passkey SSH keys", "FIDO2", Label::Advanced, "Your login key lives on a physical device and cannot be copied.", "Later"),
     later("Lock outgoing traffic", "built into Guard", Label::Advanced, "Only allowed programs can talk out, which stops many hacks from phoning home.", "Later"),
     later("Machine-speed alarm", "Rustinel", Label::Advanced, "Catches a web server starting a shell, and attacks that move faster than a person.", "Milestone 3"),
-    later("Trap services", "built into Guard", Label::Advanced, "Fake open services that only attackers touch, so any visit is an alert.", "Milestone 3"),
+    later("Trap services", "built into Guard", Label::Advanced, "A fake open AI model server that only scanners and attackers touch. Set up on the Traps page; it opens a port.", "traps"),
     addon("Shared attacker blocklist", "CrowdSec", Label::Advanced, "Blocks addresses other servers already caught attacking. Installed when you press Add; removable.", "crowdsec"),
     later("AI-service attacker blocklist", "trapline-ioc", Label::Advanced, "For servers that expose AI services. Shows what it would block first. Off by default.", "Later"),
     later("Container watch", "Falco", Label::Advanced, "Alerts when something odd runs inside a container.", "Later"),
@@ -722,7 +783,7 @@ An add-on that is off installs nothing and uses no memory.</p>",
         (Label::Advanced, "For people who know what they are changing."),
     ] {
         let items: Vec<&Item> = CATALOG.iter().filter(|i| i.label == label).collect();
-        let ready = items.iter().filter(|i| i.module.is_some() || i.addon.is_some() || i.when == "settings").count();
+        let ready = items.iter().filter(|i| i.module.is_some() || i.addon.is_some() || i.when == "settings" || i.when == "traps").count();
         b.push_str(&format!(
             "<div class=\"card\"><div class=\"chead\"><h2>{} <span class=\"count\">{}</span></h2><span class=\"sub\">{blurb} {ready} can be turned on today.</span></div>",
             label.as_str(),
@@ -745,6 +806,7 @@ An add-on that is off installs nothing and uses no memory.</p>",
                     (btn, format!(" <span class=\"st {cls}\">{s}</span>"))
                 }
                 (None, None) if i.when == "settings" => ("<a class=\"btn ghost small\" href=\"/settings\">Set up in Settings</a>".to_owned(), String::new()),
+                (None, None) if i.when == "traps" => ("<a class=\"btn ghost small\" href=\"/traps\">Set up in Traps</a>".to_owned(), String::new()),
                 (None, None) => (format!("<span class=\"you\">Not available yet · {}</span>", esc(i.when)), String::new()),
             };
             let rec = if me.is_some_and(|p| p.extra.contains(&i.name)) { " <span class=\"badge rec\">Recommended</span>" } else { "" };

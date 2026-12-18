@@ -217,7 +217,18 @@ impl App {
                     Err(e) => Response::html(200, pages::message("Not unblocked", "/monitor", &e, &shell)),
                 }
             }
-            ("GET", "/traps") => Response::html(200, pages::coming_later("Traps", "/traps", "Decoy files and keys, and what touched them, will show here.", &shell)),
+            ("GET", "/traps") => {
+                let st = self.backend.call("decoys_status", &[]).ok().and_then(|a| serde_json::from_str::<crate::decoys::Status>(&a.body).ok());
+                Response::html(200, pages::traps(st.as_ref(), self.watch_age(), &csrf, &shell))
+            }
+            ("POST", "/traps/do") => {
+                let action = req.form_value("action").unwrap_or_default();
+                match self.backend.call("decoys_do", &[&action]) {
+                    Ok(a) if a.exit == 0 => Response::redirect("/traps"),
+                    Ok(a) => Response::html(200, pages::message("Not done", "/traps", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not done", "/traps", &e, &shell)),
+                }
+            }
             ("GET", "/updates") => Response::html(200, pages::coming_later("Updates", "/updates", "New Guard versions, security fixes first, with a way to go back, will show here.", &shell)),
             ("GET", "/history") => {
                 if shell.pending.is_some() {

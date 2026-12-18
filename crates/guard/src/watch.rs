@@ -207,8 +207,25 @@ pub fn once() -> (usize, Vec<String>) {
     let (s2, f2) = webshell_round(&cfg, &host);
     sent += s2;
     failed.extend(f2);
+    let touched = crate::decoys::files_round();
+    if !touched.is_empty() && cfg.channel != "none" && cfg.events.iter().any(|e| e == "decoy") {
+        let body: Vec<String> = touched.iter().take(5).map(|f| format!("{}: {}", f.target, f.reason)).collect();
+        match alerts::send(&cfg, &host, &Alert { title: "Decoy touched".into(), body: body.join(" | ") }) {
+            Ok(()) => sent += 1,
+            Err(e) => failed.push(e),
+        }
+    }
     let _ = write_private(Path::new(HEARTBEAT_FILE), &format!("{}\n", now_secs()));
     (sent, failed)
+}
+
+/// Sends one alert for `event` if it is chosen in Settings. Used by background threads.
+pub fn send_event_alert(event: &str, title: &str, body: &str) {
+    let cfg = Settings::parse(&std::fs::read_to_string(settings::FILE).unwrap_or_default());
+    if cfg.channel != "none" && cfg.events.iter().any(|e| e == event) {
+        let host = crate::ui::sysinfo::read().host;
+        let _ = alerts::send(&cfg, &host, &Alert { title: title.into(), body: body.into() });
+    }
 }
 
 /// Processes already reported (pid and start time), so one shell is reported once.
@@ -251,6 +268,7 @@ pub fn run_loop(interval: u64) -> anyhow::Result<u8> {
     }
     let wait = Duration::from_secs(interval.clamp(10, 3600));
     println!("Guard is watching. A look every {} seconds. Stop with Ctrl-C.", wait.as_secs());
+    crate::decoys::supervise();
     loop {
         let (sent, failed) = once();
         for f in &failed {
