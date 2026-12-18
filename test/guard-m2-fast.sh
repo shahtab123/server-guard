@@ -951,12 +951,12 @@ guard addon plan install aide | grep -q "aideinit" || fail "plan"
 guard addon run install aide || fail "install"
 grep -q "^ok" /var/lib/guard/addons/aide.result || fail "install result"
 [ -x /usr/bin/aide ] || fail "aide missing"
-guard addon data aide | tee /tmp/aide1.out; head -1 /tmp/aide1.out | grep -q "No file changed" || fail "fresh snapshot should be clean"
+A1=$(guard addon data aide); echo "$A1" | head -12; echo "$A1" | head -1 | grep -q "No file changed" || fail "fresh snapshot should be clean"
 echo x > /etc/guard-aide-probe
-guard addon data aide | tee /tmp/aide2.out; head -1 /tmp/aide2.out | grep -q "Some files changed" || fail "change not seen"
-grep -q guard-aide-probe /tmp/aide2.out || fail "changed file not named"
+A2=$(guard addon data aide); echo "$A2" | head -12; echo "$A2" | head -1 | grep -q "Some files changed" || fail "change not seen"
+echo "$A2" | grep -q guard-aide-probe || fail "changed file not named"
 guard addon accept aide | grep -q "normal state" || fail "accept"
-guard addon data aide | head -1 | grep -q "No file changed" || fail "still dirty after accept"
+A3=$(guard addon data aide); echo "$A3" | head -1 | grep -q "No file changed" || { echo "$A3"; aide --check 2>&1 | grep -A6 'Added entries:' | tail -8; fail "still dirty after accept"; }
 rm -f /etc/guard-aide-probe
 guard addon run remove aide || fail "remove"
 [ -x /usr/bin/aide ] && fail "aide left behind"

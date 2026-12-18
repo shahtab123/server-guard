@@ -272,7 +272,7 @@ pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[St
                 Action::Install => vec![
                     apt(&["update"]),
                     apt(&["install", "-y", "aide"]),
-                    Step::Write { path: "/etc/aide/aide.conf.d/99_guard_ignore".into(), content: "# Written by Guard: its own job files and AIDE's own logs change all the time and are not a sign of a break-in.\n!/var/lib/guard/addons\n!/var/log/aide\n".into() },
+                    Step::Write { path: "/etc/aide/aide.conf.d/99_guard_ignore".into(), content: "# Written by Guard: its own job files and AIDE's own logs change all the time and are not a sign of a break-in.\n!/var/lib/guard/addons\n!/var/log\n!/var/lib/aide\n!/var/cache/apt\n".into() },
                     Step::Run { prog: "aideinit".into(), args: vec!["-y".into(), "-f".into()] },
                 ],
                 Action::Remove => vec![apt(&["remove", "--purge", "-y", "aide", "aide-common"]), Step::Remove { path: "/etc/aide/aide.conf.d/99_guard_ignore".into() }],
