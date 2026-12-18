@@ -23,18 +23,21 @@
       <p class="s">Guard checks your server, explains each problem in plain words, and only changes what you approve. Every change comes with an undo.</p>
       <div class="cta"><a class="btn" href="#install">Install Guard</a><a class="btn ghost" href="#tools">Browse 33 tools</a></div>
     </div>
-    <div class="shot" aria-hidden="true">
-      <div class="win">
+    <div class="shot">
+      <div class="win" id="win">
         <div class="win-bar"><i></i><i></i><i></i><span>guard · my-server</span></div>
         <div class="win-body">
           <div class="sc-row">
-            <div class="ring"><svg viewBox="0 0 80 80"><circle class="bg" cx="40" cy="40" r="36"/><circle class="fg" cx="40" cy="40" r="36"/></svg><b>A</b></div>
-            <div><h3>3 problems found</h3><p>Pick what to fix. Nothing changes yet.</p></div>
+            <div class="ring"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="bg" cx="40" cy="40" r="36"/><circle class="fg" id="rfg" cx="40" cy="40" r="36"/></svg><b id="grade">C</b></div>
+            <div><h3 id="wtitle">3 problems found</h3><p id="wsub">Pick what to fix. Nothing changes yet.</p></div>
           </div>
-          <div class="find"><span class="badge hi">High</span><div><strong>Password login is on</strong><small>Switch to key-only login</small></div><span class="tick"></span></div>
-          <div class="find"><span class="badge hi">High</span><div><strong>Port 6379 open to the internet</strong><small>Close it, keep the app working</small></div><span class="tick"></span></div>
-          <div class="find"><span class="badge md">Medium</span><div><strong>Secret file readable by others</strong><small>Lock it to its owner</small></div><span class="tick"></span></div>
-          <div class="acts"><span class="go">Fix 3 selected</span><span class="undo">Undo last change</span></div>
+          <div class="rows">
+            <button class="find" type="button" aria-pressed="true"><span class="badge hi">High</span><div><strong>Password login is on</strong><small>Switch to key-only login</small></div><span class="tick"></span></button>
+            <button class="find" type="button" aria-pressed="true"><span class="badge hi">High</span><div><strong>Port 6379 open to the internet</strong><small>Close it, keep the app working</small></div><span class="tick"></span></button>
+            <button class="find" type="button" aria-pressed="true"><span class="badge md">Medium</span><div><strong>Secret file readable by others</strong><small>Lock it to its owner</small></div><span class="tick"></span></button>
+          </div>
+          <div class="acts"><button class="go" id="go" type="button">Fix 3 selected</button><button class="undo" id="undo" type="button" disabled>Undo last change</button></div>
+          <p class="hint">Example only. Click the rows, then Fix.</p>
         </div>
       </div>
       <div class="note n1"><i></i>Plan shown before anything runs</div>
