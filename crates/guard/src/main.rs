@@ -200,6 +200,8 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Your results grouped by what an auditor asks about (SOC 2 and ISO 27001 areas). Needs sudo.
+    Areas,
     /// What changed since the last time you looked. Needs sudo.
     Changes {
         /// Compare without saving this check as the new starting point.
@@ -481,6 +483,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Panic { args } => guard::panic::cli(&args),
         Commands::Keys { args } => guard::keys::cli(&args),
         Commands::Changes { peek } => guard::changes::cli(peek),
+        Commands::Areas => guard::areas::cli(),
         Commands::Rebuild { args } => guard::rebuild::cli(&args),
         Commands::Outbound { args } => guard::outbound::cli(&args),
         Commands::Backup { args } => guard::backup::cli(&args),
