@@ -767,7 +767,7 @@ const CATALOG: &[Item] = &[
     now("Block password guessing", Label::Must, "Bans addresses that fail to log in again and again.", "ssh.bruteforce"),
     later("Close open databases and admin panels", "built into Guard", Label::Must, "Finds a database or admin page the whole internet can reach and closes it. Today Guard only tells you.", "Milestone 3"),
     later("Fix flaws being attacked right now", "CISA KEV list", Label::Must, "Flags installed software with a flaw attackers are using this week.", "Milestone 3"),
-    later("Protect secrets and .env files", "built into Guard", Label::Must, "Finds readable passwords and keys lying around and locks them down.", "Milestone 3"),
+    later("Protect secrets and .env files", "built into Guard", Label::Must, "Finds passwords and keys other users on the server can read and locks them to their owner. You see the list first and can put it all back.", "secrets"),
     now("Hardened network settings", Label::Optional, "Safer kernel network settings against spoofing and redirects.", "kernel.sysctl"),
     later("Alerts to your phone", "ntfy, Telegram, webhook", Label::Optional, "Tells you about a new login, a new open port, a full disk or high CPU. Choose where in Settings, then run sudo guard watch.", "settings"),
     later("Backups with a test restore", "restic", Label::Optional, "Encrypted backups to a place you choose, and a scheduled check that they really restore.", "Later"),
@@ -831,7 +831,7 @@ An add-on that is off installs nothing and uses no memory.</p>",
         (Label::Advanced, "For people who know what they are changing."),
     ] {
         let items: Vec<&Item> = CATALOG.iter().filter(|i| i.label == label).collect();
-        let ready = items.iter().filter(|i| i.module.is_some() || i.addon.is_some() || i.when == "settings" || i.when == "traps").count();
+        let ready = items.iter().filter(|i| i.module.is_some() || i.addon.is_some() || i.when == "settings" || i.when == "traps" || i.when == "secrets").count();
         b.push_str(&format!(
             "<div class=\"card\"><div class=\"chead\"><h2>{} <span class=\"count\">{}</span></h2><span class=\"sub\">{blurb} {ready} can be turned on today.</span></div>",
             label.as_str(),
@@ -854,6 +854,7 @@ An add-on that is off installs nothing and uses no memory.</p>",
                     (btn, format!(" <span class=\"st {cls}\">{s}</span>"))
                 }
                 (None, None) if i.when == "settings" => ("<a class=\"btn ghost small\" href=\"/settings\">Set up in Settings</a>".to_owned(), String::new()),
+                (None, None) if i.when == "secrets" => (button_form("/secrets/plan", csrf, &[], "Review fix", "primary small"), String::new()),
                 (None, None) if i.when == "traps" => ("<a class=\"btn ghost small\" href=\"/traps\">Set up in Traps</a>".to_owned(), String::new()),
                 (None, None) => (format!("<span class=\"you\">Not available yet · {}</span>", esc(i.when)), String::new()),
             };
@@ -1059,4 +1060,24 @@ pub fn addon_review(id: &str, action: &str, plan: &str, hash: &str, csrf: &str, 
     b.push_str(&button_form("/addon/run", csrf, &[("id", id), ("action", action), ("hash", hash)], go, "primary"));
     b.push_str("<a class=\"btn ghost\" href=\"/addons\">Cancel</a></div>");
     layout("Review add-on", "/addons", &b, shell)
+}
+
+/// Review page for locking secret files, with a put-back button when something was locked before.
+#[must_use]
+pub fn secrets_review(plan: &str, hash: &str, restorable: usize, csrf: &str, shell: &Shell) -> String {
+    let mut b = format!(
+        "<div class=\"top\"><h1>Protect secret files</h1></div>\
+<div class=\"card\"><h2>Exactly what will change</h2><p class=\"sub\">Nothing has happened yet. Only permissions change; no file is read, moved or edited.</p><pre class=\"plan\">{}</pre>\
+<h4>What might break</h4><p>A program that runs as another user and reads one of these files through group access will stop being able to. If that happens, press Put back, or give that program its own copy.</p></div>",
+        esc(plan)
+    );
+    b.push_str("<div class=\"row\">");
+    if !plan.starts_with("Nothing to lock") {
+        b.push_str(&button_form("/secrets/lock", csrf, &[("hash", hash)], "Lock these files", "primary"));
+    }
+    if restorable > 0 {
+        b.push_str(&button_form("/secrets/restore", csrf, &[], &format!("Put back {restorable} locked file(s)"), "ghost"));
+    }
+    b.push_str("<a class=\"btn ghost\" href=\"/fixes\">Back</a></div>");
+    layout("Protect secret files", "/fixes", &b, shell)
 }

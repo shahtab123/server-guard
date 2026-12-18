@@ -182,6 +182,11 @@ enum Commands {
         /// One server name or address.
         host: String,
     },
+    /// Lock down secret files other users can read: `plan`, `lock <hash>`, `restore`. Needs sudo.
+    Secrets {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Harmless practice attacks that prove decoys and alerts work. Needs sudo.
     Drill,
     /// Web shell watch: `list`, `quarantine <path>`, `restore <name>`. Needs sudo.
@@ -422,6 +427,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Decoys { args } => guard::decoys::cli(&args),
         Commands::TrapServe { port } => guard::decoys::serve(port),
         Commands::Webshell { args } => guard::webshell::cli(&args),
+        Commands::Secrets { args } => guard::secretfix::cli(&args),
         Commands::Drill => guard::drill::cli(&[]),
         Commands::Outside { host } => guard::outside::cli(&[host], cli.json),
         Commands::Alerts { test } => guard::watch::alerts_cmd(test),

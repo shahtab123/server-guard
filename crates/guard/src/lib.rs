@@ -32,6 +32,7 @@ pub mod speed;
 pub mod updates;
 pub mod mcp;
 pub mod outside;
+pub mod secretfix;
 pub mod drill;
 pub mod watch;
 pub mod webshell;

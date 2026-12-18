@@ -88,7 +88,7 @@ mod tests {
         assert!(agent_allows("plan"));
         assert!(agent_allows("check"));
         assert!(agent_allows("mcp"), "the MCP server itself only offers read tools");
-        for c in ["ui", "watch", "addon", "updates", "speed", "decoys", "webshell", "watch-service", "alerts", "history", "drill"] {
+        for c in ["ui", "watch", "addon", "updates", "speed", "decoys", "webshell", "watch-service", "alerts", "history", "drill", "secrets"] {
             assert!(!agent_allows(c), "{c}");
         }
     }
