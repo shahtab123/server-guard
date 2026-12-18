@@ -197,6 +197,12 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// What changed since the last time you looked. Needs sudo.
+    Changes {
+        /// Compare without saving this check as the new starting point.
+        #[arg(long, default_value_t = false)]
+        peek: bool,
+    },
     /// Harmless practice attacks that prove decoys and alerts work. Needs sudo.
     Drill,
     /// Web shell watch: `list`, `quarantine <path>`, `restore <name>`. Needs sudo.
@@ -440,6 +446,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Secrets { args } => guard::secretfix::cli(&args),
         Commands::Panic { args } => guard::panic::cli(&args),
         Commands::Keys { args } => guard::keys::cli(&args),
+        Commands::Changes { peek } => guard::changes::cli(peek),
         Commands::Drill => guard::drill::cli(&[]),
         Commands::Outside { host } => guard::outside::cli(&[host], cli.json),
         Commands::Alerts { test } => guard::watch::alerts_cmd(test),
