@@ -230,6 +230,25 @@ impl App {
                 Ok(a) => Response::html(200, pages::text_report("Code watch", "/code", a.body.trim(), &shell)),
                 Err(e) => Response::html(200, pages::message("Scan did not finish", "/code", &e, &shell)),
             },
+            ("GET", "/updatecheck") => {
+                let st = self.backend.call("updatecheck_status", &[]).map(|a| a.body).unwrap_or_default();
+                Response::html(200, pages::updatecheck_page(&st, &csrf, &shell))
+            }
+            ("POST", "/updatecheck/on") => {
+                let u = req.form_value("address").unwrap_or_default();
+                match self.backend.call("updatecheck_on", &[u.trim()]) {
+                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Version notice is on" } else { "Not turned on" }, "/updatecheck", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not turned on", "/updatecheck", &e, &shell)),
+                }
+            }
+            ("POST", "/updatecheck/off") => match self.backend.call("updatecheck_off", &[]) {
+                Ok(a) => Response::html(200, pages::message("Version notice is off", "/updatecheck", a.body.trim(), &shell)),
+                Err(e) => Response::html(200, pages::message("Not turned off", "/updatecheck", &e, &shell)),
+            },
+            ("POST", "/updatecheck/now") => match self.backend.call("updatecheck_now", &[]) {
+                Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Version check" } else { "Could not check" }, "/updatecheck", a.body.trim(), &shell)),
+                Err(e) => Response::html(200, pages::message("Could not check", "/updatecheck", &e, &shell)),
+            },
             ("GET", "/https") => {
                 let installed = self.backend.call("addon_status", &["caddy"]).is_ok_and(|a| a.body.contains("installed"));
                 let list = self.backend.call("https_list", &[]).map(|a| a.body).unwrap_or_default();

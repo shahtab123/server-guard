@@ -1375,6 +1375,27 @@ DP
   grep -q '^DP OK' "$REPORT/dockerports.txt" || die "dockerports case failed"
 }
 
+case_updatecheck() {
+  cat >"$tmp/updatecheck-test.sh" <<'UC'
+#!/bin/bash
+set -u
+fail() { echo "UCFAIL: $*"; exit 1; }
+guard updatecheck now | grep -q "is off" || fail "now while off"
+guard updatecheck on http://example.org/v | grep -q "must start with https" || fail "http accepted"
+guard updatecheck on "https://example.org/a;b" | grep -q "must start with https" || fail "odd address accepted"
+guard updatecheck on https://example.org/ | grep -q "version notice is on" || fail "on"
+guard updatecheck status | grep -q "^on" || fail "status"
+out=$(guard updatecheck now); echo "$out"
+echo "$out" | grep -q "plain version number" || fail "a web page was taken as a version"
+[ "$(stat -c %a /var/lib/guard/updatecheck/url)" = 600 ] || fail "url mode"
+guard updatecheck off | grep -q "off" || fail "off"
+[ ! -e /var/lib/guard/updatecheck ] || fail "left behind"
+echo "UC OK"
+UC
+  run_remote "$tmp/updatecheck-test.sh" | tee "$REPORT/updatecheck.txt"
+  grep -q '^UC OK' "$REPORT/updatecheck.txt" || die "updatecheck case failed"
+}
+
 run_case() {
   local name=$1 fn=$2
   if [ -n "${GUARD_ONLY:-}" ] && [ "$GUARD_ONLY" != "$name" ]; then return 0; fi
@@ -1395,6 +1416,7 @@ run_case codewatch case_codewatch
 run_case webconf case_webconf
 run_case basics case_basics
 run_case dockerports case_dockerports
+run_case updatecheck case_updatecheck
 run_case keys case_keys
 run_case aide case_aide
 run_case personal_apply_undo case_personal_apply_undo

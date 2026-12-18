@@ -200,6 +200,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Opt-in notice when a newer Guard exists (never updates itself): `status`, `on <https-address>`, `off`, `now`. Needs sudo.
+    Updatecheck {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Warn when a package your project uses has a known vulnerability: `status`, `on <folder>...`, `off`, `scan`. Needs sudo; asks api.osv.dev (names and versions only).
     Codewatch {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -489,6 +494,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Keys { args } => guard::keys::cli(&args),
         Commands::Changes { peek } => guard::changes::cli(peek),
         Commands::Areas => guard::areas::cli(),
+        Commands::Updatecheck { args } => guard::updatecheck::cli(&args),
         Commands::Codewatch { args } => guard::codewatch::cli(&args),
         Commands::Rebuild { args } => guard::rebuild::cli(&args),
         Commands::Outbound { args } => guard::outbound::cli(&args),
