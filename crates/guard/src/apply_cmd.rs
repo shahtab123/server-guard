@@ -222,6 +222,9 @@ pub fn apply(
     let str_refs: Vec<&str> = args.iter().map(String::as_str).collect();
     let code = run_vps(&str_refs)?;
     let exit = exit_u8(code);
+    if !json && (exit == 0 || exit == 4) {
+        print_readback(modules, dry_run);
+    }
     if json {
         let done = JsonEnvelope {
             command: "apply",
@@ -427,5 +430,91 @@ mod tests {
         assert!(refuse_lockout_without_explicit_deadman(Some("personal"), &mods, false).is_ok());
         let safe = vec!["kernel.sysctl".into()];
         assert!(refuse_lockout_without_explicit_deadman(None, &safe, false).is_ok());
+    }
+}
+
+/// One line per fix: did the system really change? Read from a fresh check, never from the fix's own exit code.
+#[must_use]
+pub fn readback_lines(report: &crate::check::CheckReport, modules: &[String]) -> Vec<String> {
+    use crate::finding::Status;
+    let mut out = Vec::new();
+    for m in modules {
+        let ids = crate::profile::findings_cleared_by(m);
+        if ids.is_empty() {
+            continue;
+        }
+        let mine: Vec<_> = report.findings.iter().filter(|f| ids.contains(&f.id.as_str())).collect();
+        let bad: Vec<&str> = mine.iter().filter(|f| f.status == Status::Fail).map(|f| f.id.as_str()).collect();
+        let line = if mine.is_empty() {
+            format!("{m}: could not be read back")
+        } else if !bad.is_empty() {
+            format!("{m}: DID NOT TAKE EFFECT ({} still failing)", bad.join(", "))
+        } else if mine.iter().any(|f| f.status == Status::Unknown) {
+            format!("{m}: could not be confirmed")
+        } else {
+            format!("{m}: confirmed")
+        };
+        out.push(line);
+    }
+    out
+}
+
+/// Prints what a fresh check says about the modules that were just applied.
+fn print_readback(modules: &[String], dry_run: bool) {
+    if dry_run {
+        println!("\nSimulated: nothing was changed.");
+        return;
+    }
+    let mods: Vec<String> = if modules.is_empty() { crate::profile::PERSONAL_MODULES.iter().map(|s| (*s).to_owned()).collect() } else { modules.to_vec() };
+    let options = crate::check::CheckOptions { kev: crate::check::kev_options(None, None, false, false, None), breakin: false };
+    match crate::check::run_check_on_root(Path::new("/"), &options) {
+        Ok(r) => {
+            let lines = readback_lines(&r, &mods);
+            if !lines.is_empty() {
+                println!("\nRead back from the system just now:");
+                for l in lines {
+                    println!("  {l}");
+                }
+            }
+        }
+        Err(_) => println!("\nCould not read the system back to confirm the changes."),
+    }
+}
+
+#[cfg(test)]
+mod readback_tests {
+    use super::*;
+    use crate::finding::{Actor, GuardFinding, SeverityJson, Status};
+
+    fn report(items: &[(&str, Status)]) -> crate::check::CheckReport {
+        let findings: Vec<GuardFinding> = items
+            .iter()
+            .map(|(id, status)| GuardFinding {
+                id: (*id).into(),
+                status: *status,
+                severity: SeverityJson::High,
+                label: crate::label::Label::Must,
+                title: String::new(),
+                explanation: String::new(),
+                fix_id: None,
+                next_step: Actor::Owner,
+                detail: None,
+            })
+            .collect();
+        let score = crate::score::score_of(&findings);
+        crate::check::CheckReport { tool: "guard".into(), schema: 1, things_to_fix: score.things_to_fix(), score, findings, notices: vec![], breakin: None }
+    }
+
+    #[test]
+    fn a_fix_is_confirmed_only_when_the_fresh_check_says_so() {
+        let mods = vec!["ssh.bruteforce".to_owned(), "updates.auto".to_owned(), "nothing.known".to_owned()];
+        let r = report(&[("SSH-008", Status::Pass), ("UPD-001", Status::Fail), ("UPD-002", Status::Pass)]);
+        let l = readback_lines(&r, &mods);
+        assert_eq!(l.len(), 2, "an unknown module is not mentioned");
+        assert_eq!(l[0], "ssh.bruteforce: confirmed");
+        assert!(l[1].contains("DID NOT TAKE EFFECT") && l[1].contains("UPD-001"));
+        let unknown = report(&[("SSH-008", Status::Unknown)]);
+        assert!(readback_lines(&unknown, &["ssh.bruteforce".to_owned()])[0].contains("could not be confirmed"));
+        assert!(readback_lines(&report(&[]), &["ssh.bruteforce".to_owned()])[0].contains("could not be read back"));
     }
 }
