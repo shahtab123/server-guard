@@ -262,6 +262,16 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         ("perms_count", []) => run_timed(exe, &["perms", "count"], 20, false),
         ("perms_apply", [hash]) if !hash.is_empty() && hash.chars().all(|c| c.is_ascii_hexdigit()) => run_timed(exe, &["perms", "apply", hash], 30, false),
         ("perms_restore", []) => run_timed(exe, &["perms", "restore"], 30, false),
+        ("backup_status", []) => run_timed(exe, &["backup", "status"], 20, false),
+        ("backup_setup", [repo, sources @ ..]) if !sources.is_empty() && sources.len() <= 10 && std::iter::once(repo).chain(sources.iter()).all(|p| p.starts_with('/') && p.len() <= 200 && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"/_.-".contains(&b))) => {
+            let mut a = vec!["backup", "setup", *repo];
+            a.extend(sources.iter().copied());
+            run_timed(exe, &a, 180, false)
+        }
+        ("backup_run", []) => run_timed(exe, &["backup", "run"], 3700, false),
+        ("backup_test", []) => run_timed(exe, &["backup", "test"], 2500, false),
+        ("backup_schedule_on", []) => run_timed(exe, &["backup", "schedule", "on"], 60, false),
+        ("backup_schedule_off", []) => run_timed(exe, &["backup", "schedule", "off"], 60, false),
         ("webshell_list", []) => run_timed(exe, &["webshell", "list"], 25, false),
         ("webshell_quarantine", [path]) if path.starts_with('/') => run_timed(exe, &["webshell", "quarantine", path], 25, false),
         ("webshell_restore", [name]) if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_') => run_timed(exe, &["webshell", "restore", name], 25, false),

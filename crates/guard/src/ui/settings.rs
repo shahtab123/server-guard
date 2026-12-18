@@ -15,6 +15,8 @@ pub const EVENTS: &[(&str, &str)] = &[
     ("webshell", "A possible web shell, or new scripts in a web folder"),
     ("decoy", "A decoy file touched, or the fake AI service used"),
     ("audit", "A program started from /tmp or another folder anyone can write to"),
+    ("regress", "A protection that was working has stopped working"),
+    ("digest", "A short summary of your server once a week"),
     ("speed", "A service account running commands at machine speed"),
 ];
 

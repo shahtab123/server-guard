@@ -182,6 +182,34 @@ impl App {
                 Ok(a) => Response::html(200, pages::text_report("Accept changes", "/addons", a.body.trim(), &shell)),
                 Err(e) => Response::html(200, pages::message("Not accepted", "/addons", &e, &shell)),
             },
+            ("GET", "/backup") => {
+                let installed = self.backend.call("addon_status", &["restic"]).is_ok_and(|a| a.body.contains("installed"));
+                let st = self.backend.call("backup_status", &[]).map(|a| a.body).unwrap_or_default();
+                Response::html(200, pages::backup_page(&st, installed, &csrf, &shell))
+            }
+            ("POST", "/backup/setup") => {
+                let repo = req.form_value("repo").unwrap_or_default();
+                let sources_raw = req.form_value("sources").unwrap_or_default();
+                let sources: Vec<&str> = sources_raw.split(|c: char| c.is_whitespace() || c == ',').filter(|s| !s.is_empty()).collect();
+                let mut args = vec![repo.trim()];
+                args.extend(sources);
+                match self.backend.call("backup_setup", &args) {
+                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Backups set up" } else { "Not set up" }, "/backup", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not set up", "/backup", &e, &shell)),
+                }
+            }
+            ("POST", "/backup/run") | ("POST", "/backup/test") | ("POST", "/backup/schedule-on") | ("POST", "/backup/schedule-off") => {
+                let (op, title) = match req.path.as_str() {
+                    "/backup/run" => ("backup_run", "Backup"),
+                    "/backup/test" => ("backup_test", "Test restore"),
+                    "/backup/schedule-on" => ("backup_schedule_on", "Schedule"),
+                    _ => ("backup_schedule_off", "Schedule"),
+                };
+                match self.backend.call(op, &[]) {
+                    Ok(a) => Response::html(200, pages::message(&format!("{title}: {}", if a.exit == 0 { "done" } else { "did not work" }), "/backup", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message(&format!("{title}: did not work"), "/backup", &e, &shell)),
+                }
+            }
             ("GET", "/https") => {
                 let installed = self.backend.call("addon_status", &["caddy"]).is_ok_and(|a| a.body.contains("installed"));
                 let list = self.backend.call("https_list", &[]).map(|a| a.body).unwrap_or_default();
