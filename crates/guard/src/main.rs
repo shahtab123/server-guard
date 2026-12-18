@@ -192,6 +192,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Temporary SSH keys that expire by themselves: `add <user> <hours> <public key>`, `list`, `prune`, `revoke <id>`. Needs sudo.
+    Keys {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Harmless practice attacks that prove decoys and alerts work. Needs sudo.
     Drill,
     /// Web shell watch: `list`, `quarantine <path>`, `restore <name>`. Needs sudo.
@@ -434,6 +439,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Webshell { args } => guard::webshell::cli(&args),
         Commands::Secrets { args } => guard::secretfix::cli(&args),
         Commands::Panic { args } => guard::panic::cli(&args),
+        Commands::Keys { args } => guard::keys::cli(&args),
         Commands::Drill => guard::drill::cli(&[]),
         Commands::Outside { host } => guard::outside::cli(&[host], cli.json),
         Commands::Alerts { test } => guard::watch::alerts_cmd(test),
