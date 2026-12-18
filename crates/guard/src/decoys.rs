@@ -496,6 +496,12 @@ pub struct Status {
     pub ai_state: String,
     /// Newest first.
     pub findings: Vec<Shown>,
+    /// When the last practice attack ran (unix seconds); 0 if never.
+    #[serde(default)]
+    pub drill_at: u64,
+    /// Each step of the last practice attack and `pass`, `fail` or `skip`.
+    #[serde(default)]
+    pub drill_steps: Vec<(String, String)>,
 }
 
 /// Reads the state from disk (changes nothing).
@@ -512,7 +518,10 @@ pub fn status() -> Status {
     findings.sort_by(|a, b| b.time.cmp(&a.time));
     findings.truncate(30);
     let on = Path::new(AI_MARKER).exists();
+    let (drill_at, drill_steps) = crate::drill::last(Path::new(crate::drill::LAST)).unwrap_or((0, Vec::new()));
     Status {
+        drill_at,
+        drill_steps,
         files,
         would_plant: DEFAULT_PATHS.iter().map(|s| (*s).to_owned()).collect(),
         reads_visible: idx.reads_visible,

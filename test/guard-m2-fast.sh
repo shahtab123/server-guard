@@ -1087,6 +1087,9 @@ guard secrets restore | grep -q "0600 -> 0644" || fail "restore"
 rm -rf /srv/guardtest
 # drill
 guard drill | tee /tmp/drill.out; grep -q "PASS  Decoy files" /tmp/drill.out || fail "drill decoys"
+guard decoys status | grep -q "\"drill_at\":[1-9]" || fail "drill result not recorded"
+guard decoys status | grep -q "\"Decoy files\",\"pass\"" || fail "drill pass not recorded"
+[ "$(stat -c %a /var/lib/guard/drill.last)" = 600 ] || fail "drill.last mode"
 grep -q "PASS  Fake AI service" /tmp/drill.out || fail "drill fake ai"
 # outside (from the VM to itself)
 guard outside 127.0.0.1 | tee /tmp/outside.out; grep -Eq "ok +22 " /tmp/outside.out || fail "outside does not see ssh"

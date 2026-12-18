@@ -136,7 +136,56 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
     ];
     let (text, ok) = render(&steps);
     print!("{text}");
+    record(Path::new(LAST), &steps, now_secs());
     Ok(u8::from(!ok))
+}
+
+/// Where the last practice attack's result is kept (root-only; first line the unix time, then `<step>=<pass|fail|skip>`).
+pub const LAST: &str = "/var/lib/guard/drill.last";
+
+fn now_secs() -> u64 {
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// Saves which steps passed, failed or were not tried, replacing the previous result.
+pub fn record(file: &Path, steps: &[(&str, Outcome)], now: u64) {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut text = format!("{now}\n");
+    for (name, o) in steps {
+        let word = match o {
+            Outcome::Pass(_) => "pass",
+            Outcome::Fail(_) => "fail",
+            Outcome::Skip(_) => "skip",
+        };
+        text.push_str(&format!("{}={word}\n", name.replace(['=', '\n'], " ")));
+    }
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let tmp = file.with_extension("tmp");
+    let _ = std::fs::remove_file(&tmp);
+    let wrote = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&tmp)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()));
+    if wrote.is_ok() {
+        let _ = std::fs::rename(&tmp, file);
+    }
+}
+
+/// The last result: when it ran and each step's word. `None` if no practice attack was ever run.
+#[must_use]
+pub fn last(file: &Path) -> Option<(u64, Vec<(String, String)>)> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let mut lines = text.lines();
+    let when: u64 = lines.next()?.trim().parse().ok()?;
+    let steps = lines
+        .filter_map(|l| l.split_once('='))
+        .map(|(a, b)| (crate::sanitize::clean(a), crate::sanitize::clean(b)))
+        .collect();
+    Some((when, steps))
 }
 
 #[cfg(test)]
@@ -156,6 +205,20 @@ mod tests {
     #[test]
     fn fake_ai_drill_passes() {
         assert!(matches!(fake_ai(), Outcome::Pass(_)));
+    }
+
+    #[test]
+    fn the_last_result_is_saved_and_read_back() {
+        let base = std::env::temp_dir().join(format!("guard-drill-last-{}", std::process::id()));
+        let file = base.join("drill.last");
+        assert!(last(&file).is_none());
+        record(&file, &[("Decoy files", Outcome::Pass("ok".into())), ("Alert channel", Outcome::Skip("off".into()))], 1000);
+        let (t, steps) = last(&file).unwrap();
+        assert_eq!(t, 1000);
+        assert_eq!(steps, vec![("Decoy files".to_owned(), "pass".to_owned()), ("Alert channel".to_owned(), "skip".to_owned())]);
+        record(&file, &[("Decoy files", Outcome::Fail("x".into()))], 2000);
+        assert_eq!(last(&file).unwrap().1[0].1, "fail");
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

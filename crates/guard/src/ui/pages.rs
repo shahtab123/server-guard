@@ -609,10 +609,39 @@ A clever attacker may spot a trap, so they add to your protection and never repl
         ));
     }
     b.push_str("<p class=\"sub\">Turn on the phone alert for this in Settings. Guard cannot tell who read a file, only that it was touched.</p></div>");
+    b.push_str("<div class=\"card\"><h2>Proven to work</h2>");
+    b.push_str(&proven_html(st));
+    b.push_str("</div>");
     b.push_str("<div class=\"card\"><h2>Practice attack</h2><p class=\"sub\">Checks that Guard notices a touched decoy and that your alert reaches you. It uses throwaway files and touches nothing real. A practice alert is sent if you set up a channel.</p>");
     b.push_str(&button_form("/drill/run", csrf, &[], "Run practice attack", "btn"));
     b.push_str("</div>");
     layout("Traps", "/traps", &b, shell)
+}
+
+/// Which protections a practice attack proved, as opposed to ones that merely exist.
+fn proven_html(st: &crate::decoys::Status) -> String {
+    let exist = st.files.len() + usize::from(st.ai_on);
+    if st.drill_at == 0 {
+        return format!("<p class=\"sub\"><b>{exist}</b> trap(s) are set up and <b>0</b> have been proven to raise an alert. Run a practice attack below to find out whether Guard really notices.</p>");
+    }
+    let count = |w: &str| st.drill_steps.iter().filter(|(_, x)| x == w).count();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let age = crate::changes::age_words(now.saturating_sub(st.drill_at));
+    let mut h = format!(
+        "<p class=\"sub\">Last practice attack: {age} ago. <b>{}</b> worked, <b>{}</b> failed, <b>{}</b> not tried (not tried proves nothing).</p>",
+        count("pass"),
+        count("fail"),
+        count("skip")
+    );
+    for (name, word) in &st.drill_steps {
+        let (cls, text) = match word.as_str() {
+            "pass" => ("ok", "Proven"),
+            "fail" => ("bad", "Did not work"),
+            _ => ("mute", "Not tried"),
+        };
+        h.push_str(&format!("<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{}</div></div><div class=\"fact\"><span class=\"pill {cls}\">{text}</span></div></div>", esc(name)));
+    }
+    h
 }
 
 /// A "coming later" screen that says what it will hold.
