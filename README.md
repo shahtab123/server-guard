@@ -5,7 +5,7 @@
 ![Guard Overview](docs/screenshots/overview-desktop.png)
 
 > [!NOTE]
-> Guard is at **v0.8 and has no release yet**: build it from source (below). It is built for Debian 12/13 and Ubuntu 22.04/24.04/26.04 with systemd. The web page has been tried end to end on Ubuntu 24.04 only. The CrowdSec add-on (install, block, unblock, update, go back, remove) has been tried on Ubuntu 24.04 and Debian 13; on Debian 13 it uses CrowdSec's generic package repository, because CrowdSec has no Debian 13 one of its own. Expect changes before 1.0.
+> Guard is at **v0.8 and has no release yet**: build it from source (below). It is built for Debian 12/13 and Ubuntu 22.04/24.04/26.04 with systemd. The web page has been tried end to end on Ubuntu 24.04 only; the newer commands (basics checks, Code watch, backups, version notice, trap block) were also run in test VMs on Debian 12, Debian 13 and Ubuntu 22.04. The CrowdSec add-on (install, block, unblock, update, go back, remove) has been tried on Ubuntu 24.04 and Debian 13; on Debian 13 it uses CrowdSec's generic package repository, because CrowdSec has no Debian 13 one of its own. Expect changes before 1.0.
 
 ## What it does
 
@@ -35,6 +35,7 @@
 - **Code watch (opt-in).** `guard codewatch on <folder>` reads lock files (npm, pinned Python, Cargo, Composer) and asks the public OSV database about each package once a day. Only package names and versions are sent. Guard changes nothing in your project; it tells you, and can alert your phone. Off until you choose folders.
 - **Web server settings.** Guard flags nginx or Apache folder listings left on, and outdated encryption versions (SSLv3, TLS 1.0, TLS 1.1) still allowed.
 - **Block who uses the trap (opt-in).** `sudo guard trapblock on` stops an address that really used the fake AI service, or presented a decoy key, from opening new connections for 24 hours. Private addresses and anyone with an open SSH session are never blocked.
+- **Many servers, one table.** Collect each server's report yourself, for example `ssh web-01 'sudo guard check --json' > reports/web-01.json`, then `guard fleet summary reports/*.json` lists them worst first. Guard holds no key to any other server and never connects to one.
 - **Container watch.** `guard watch` tells you when a container appears that was not there before, or a name starts using another image. It only tells you.
 - **Version notice (opt-in).** `guard updatecheck on <https address>` fetches a one-line version file once a week and alerts you if a newer Guard exists. Guard never downloads or installs it.
 - **Read back after every fix.** After `guard apply`, Guard runs a fresh check on what it just changed and says "confirmed" or "DID NOT TAKE EFFECT" per fix, instead of trusting the fix's own exit code. A dry run says "Simulated: nothing was changed."

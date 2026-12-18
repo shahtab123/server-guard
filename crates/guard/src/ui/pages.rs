@@ -861,7 +861,7 @@ const CATALOG: &[Item] = &[
     later("Temporary access keys", "built into Guard", Label::Advanced, "Keys that expire by themselves, and a list of who can log in.", "access"),
     later("Rebuild file (guard.toml)", "built into Guard", Label::Advanced, "Writes a file that sets a new server up like this one. Recovery after a hack is a rebuild. Run sudo guard rebuild export > guard.toml from a terminal.", "terminal"),
     later("Compliance reports", "CIS, PCI DSS, SOC 2, ISO 27001", Label::Advanced, "Groups your results by area (who can log in, what the internet can reach, and so on) with the matching SOC 2 and ISO 27001 names. A guide, not an audit. On the History page.", "history"),
-    later("Many servers from one file", "fleet", Label::Advanced, "Manage several servers together and connect to Wazuh.", "Later"),
+    later("Many servers from one file", "built into Guard", Label::Advanced, "One table for many servers. Collect each server's report yourself (ssh host sudo guard check --json) and run guard fleet summary on the files. Guard holds no key to any other server.", "terminal"),
 ];
 
 fn module_state(report: Option<&CheckReport>, module: &str) -> (&'static str, &'static str) {
