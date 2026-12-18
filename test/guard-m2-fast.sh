@@ -1494,6 +1494,49 @@ WA
   grep -q '^WA OK' "$REPORT/watchalerts.txt" || die "watchalerts case failed"
 }
 
+case_webfw() {
+  cat >"$tmp/webfw-test.sh" <<'WF'
+#!/bin/bash
+set -u
+fail() { echo "WFFAIL: $*"; tail -20 /var/lib/guard/addons/modsecurity.log 2>/dev/null; exit 1; }
+export DEBIAN_FRONTEND=noninteractive
+[ ! -x /usr/sbin/apache2 ] || apt-get remove -y -qq apache2 >/dev/null 2>&1
+guard addon run install modsecurity 2>&1 | grep -q "Apache is not installed" || fail "install without Apache should be refused"
+guard webfw status | head -1 | grep -q '^off' || fail "status before install"
+apt-get update -qq >/dev/null 2>&1; apt-get install -y -qq apache2 curl >/dev/null 2>&1 || fail "could not install apache2 for the test"
+systemctl start apache2; sleep 2
+[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/)" = 200 ] || fail "apache not serving"
+guard addon run install modsecurity || fail "install"
+grep -q "^ok" /var/lib/guard/addons/modsecurity.result || fail "install result"
+guard webfw status | head -1 | grep -q '^detect' || { guard webfw status; fail "should start in detect-only mode"; }
+guard webfw status | grep -q '^rules yes' || fail "OWASP rules not found"
+# detect-only: attacks are logged, not blocked
+curl -s -o /dev/null "http://127.0.0.1/?id=1%27%20OR%20%271%27=%271&q=%3Cscript%3Ealert(1)%3C/script%3E"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1/?id=1%27%20UNION%20SELECT%20password%20FROM%20users--")" = 200 ] || fail "detect-only blocked a request"
+sleep 2
+guard webfw recent | grep -qi "sql\|injection\|anomaly" || { guard webfw recent; ls -la /var/log/apache2/; fail "attack not logged"; }
+# blocking
+guard webfw block | grep -q "blocking mode" || fail "block"
+guard webfw status | head -1 | grep -q '^block' || fail "status block"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1/?id=1%27%20UNION%20SELECT%20password%20FROM%20users--")" = 403 ] || fail "attack not blocked"
+[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/)" = 200 ] || fail "normal request blocked"
+# a broken Apache configuration: the change is refused and the old setting stays
+echo "ThisIsNotADirective on" > /etc/apache2/conf-enabled/zz-guard-bad.conf
+guard webfw detect | grep -q "put back" || fail "broken config should refuse the change"
+grep -q "^SecRuleEngine On" /etc/modsecurity/modsecurity.conf || fail "old setting not restored"
+rm -f /etc/apache2/conf-enabled/zz-guard-bad.conf
+guard webfw detect | grep -q "detect-only mode" || fail "detect"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1/?id=1%27%20UNION%20SELECT%20password%20FROM%20users--")" = 200 ] || fail "still blocking after detect"
+guard addon run remove modsecurity || fail "remove"
+[ ! -e /usr/lib/apache2/modules/mod_security2.so ] || fail "module left"
+[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/)" = 200 ] || fail "apache broken after removal"
+guard webfw status | head -1 | grep -q '^off' || fail "status after remove"
+echo "WF OK"
+WF
+  run_remote "$tmp/webfw-test.sh" | tee "$REPORT/webfw.txt"
+  grep -q '^WF OK' "$REPORT/webfw.txt" || die "webfw case failed"
+}
+
 run_case() {
   local name=$1 fn=$2
   if [ -n "${GUARD_ONLY:-}" ] && [ "$GUARD_ONLY" != "$name" ]; then return 0; fi
@@ -1517,6 +1560,7 @@ run_case dockerports case_dockerports
 run_case updatecheck case_updatecheck
 run_case trapblock case_trapblock
 run_case watchalerts case_watchalerts
+run_case webfw case_webfw
 run_case keys case_keys
 run_case aide case_aide
 run_case personal_apply_undo case_personal_apply_undo

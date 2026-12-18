@@ -848,7 +848,7 @@ const CATALOG: &[Item] = &[
     later("Web shell watch", "built into Guard", Label::Optional, "Warns when a web server starts a shell, or a script appears in an upload folder or changes. Results show on Monitor, where you can quarantine a file and restore it. Turn on its phone alert in Settings; the watcher must be running.", "settings"),
     later("Secret and AI-setup scan", "built into Guard", Label::Optional, "Finds leaked keys and risky AI assistant setups, then tightens file permissions with an undo. Shown on Fixes.", "secrets"),
     later("Code watch", "OSV (api.osv.dev)", Label::Optional, "Warns when a package your project uses gets a known vulnerability. Off until you choose folders; sends only package names and versions, once a day. Set up on the Code watch page.", "code"),
-    later("Web app protection", "BunkerWeb, SafeLine, Anubis", Label::Optional, "Filters attacks and scraper bots in front of your website.", "Later"),
+    addon("Web firewall (Apache)", "ModSecurity, OWASP rules", Label::Optional, "Recognises common web attacks such as SQL injection in requests to your Apache sites. Starts in detect-only mode, so nothing is blocked until you choose to. Needs Apache already installed.", "modsecurity"),
     later("Practice attacks (guard drill)", "built into Guard", Label::Optional, "Harmless tests that prove your decoys and alerts really work. Run it from Traps or with sudo guard drill.", "traps"),
     later("Hide SSH behind a private network", "WireGuard, Tailscale", Label::Advanced, "Closes SSH to the internet so only your private network can reach it. It needs a login to your private network and is done in two steps from a terminal, so you cannot lock yourself out; see docs/design.md, private access.", "terminal"),
     later("Hardware or passkey SSH keys", "FIDO2", Label::Advanced, "Your login key lives on a physical device and cannot be copied. Guard checks whether any login key is hardware-backed (see ACCT-005 on Fixes); create one with ssh-keygen -t ed25519-sk, then add it with guard keys.", "terminal"),
@@ -1093,6 +1093,11 @@ fn addon_cell(id: &str, v: &View, csrf: &str, extra: &mut String) -> (String, St
         }
         "installed" if id == "restic" => {
             let mut btns = String::from("<a class=\"btn small\" href=\"/backup\">Manage backups</a>");
+            btns.push_str(&button_form("/addon/plan", csrf, &[("id", id), ("action", "remove")], "Remove", "ghost small"));
+            (btns, " <span class=\"st ok\">On</span>".to_owned())
+        }
+        "installed" if id == "modsecurity" => {
+            let mut btns = String::from("<a class=\"btn small\" href=\"/webfw\">Open Web firewall</a>");
             btns.push_str(&button_form("/addon/plan", csrf, &[("id", id), ("action", "remove")], "Remove", "ghost small"));
             (btns, " <span class=\"st ok\">On</span>".to_owned())
         }
@@ -1400,4 +1405,37 @@ pub fn outbound_page(on: bool, csrf: &str, shell: &Shell) -> String {
     }
     b.push_str("</div>");
     layout("Outgoing lock", "/addons", &b, shell)
+}
+
+/// The web firewall page.
+#[must_use]
+pub fn webfw_page(status: &str, recent: &str, csrf: &str, shell: &Shell) -> String {
+    let first = status.lines().next().unwrap_or("off");
+    let get = |k: &str| status.lines().find_map(|l| l.strip_prefix(&format!("{k} "))).unwrap_or("").to_owned();
+    let mut b = String::from("<div class=\"top\"><h1>Web firewall <small>for your Apache websites</small></h1></div>");
+    if first == "off" || first.is_empty() {
+        b.push_str("<div class=\"card\"><p>The web firewall is not installed yet.</p><a class=\"btn\" href=\"/addons\">Open Add-ons</a></div>");
+        return layout("Web firewall", "/addons", &b, shell);
+    }
+    b.push_str("<p class=\"sub wide\">It reads every request to your Apache websites and recognises common attacks such as SQL injection and cross-site scripting. Start in detect-only mode: attacks are logged and nothing is blocked. After a week, look at the list below. If it only names real attacks, switch to blocking.</p>");
+    b.push_str("<div class=\"card\"><h2>Mode</h2>");
+    match first {
+        "block" => {
+            b.push_str("<p><span class=\"pill ok\">Blocking</span> Requests the rules judge to be attacks are refused.</p>");
+            b.push_str(&button_form("/webfw/detect", csrf, &[], "Back to detect-only", "ghost"));
+        }
+        "detect" => {
+            b.push_str("<p><span class=\"pill mute\">Detect-only</span> Attacks are logged, nothing is blocked.</p>");
+            b.push_str(&format!("<p class=\"sub\">Requests that would have been blocked in the log so far: <b>{}</b>.</p>", esc(&get("would_block"))));
+            b.push_str(&button_form("/webfw/block", csrf, &[], "Start blocking", "btn"));
+        }
+        _ => b.push_str("<p>The mode could not be read. Run <code>sudo guard webfw status</code>.</p>"),
+    }
+    if get("rules") == "no" {
+        b.push_str("<p class=\"sub\">The OWASP rule set was not found, so little will be recognised.</p>");
+    }
+    b.push_str("</div><div class=\"card\"><h2>What it noticed</h2><pre class=\"plan\">");
+    b.push_str(&esc(recent));
+    b.push_str("</pre><p class=\"sub\">Rule names with how many times each fired in the recent log. Guard cannot tell which of them were real attacks: you can.</p></div>");
+    layout("Web firewall", "/addons", &b, shell)
 }
