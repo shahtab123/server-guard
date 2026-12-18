@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::sanitize;
 
 /// Add-ons Guard knows how to install.
-pub const IDS: &[&str] = &["crowdsec"];
+pub const IDS: &[&str] = &["crowdsec", "aide"];
 /// Where job files, logs and results live.
 pub const DIR: &str = "/var/lib/guard/addons";
 
@@ -171,6 +171,13 @@ pub fn info(id: &str) -> Option<Info> {
 It downloads about 90 MB and needs about 370 MB of disk. It installs a background service and a firewall blocker. \
 If you get blocked, open your hosting provider's web console and run: sudo cscli decisions delete --all",
         }),
+        "aide" => Some(Info {
+            name: "File change check (AIDE)",
+            source: "your distribution's own package archive (nothing is added to your package sources)",
+            risks: "AIDE takes a snapshot of your system files and later tells you which ones changed. It only reports and never changes a file. \
+The first snapshot reads the whole disk and can take several minutes of heavy disk use. Install it only while you believe the server is clean: \
+whatever is there now counts as normal. Ordinary updates will show up as changes until you press Accept changes.",
+        }),
         _ => None,
     }
 }
@@ -248,6 +255,20 @@ pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[St
                         apt(&["update"]),
                     ]
                 }
+            })
+        }
+        "aide" => {
+            if !matches!(os.id.as_str(), "debian" | "ubuntu") {
+                return Err(format!("Guard installs AIDE on Debian and Ubuntu. This server is {}.", if os.pretty.is_empty() { "not recognised" } else { &os.pretty }));
+            }
+            Ok(match action {
+                Action::Install => vec![
+                    apt(&["update"]),
+                    apt(&["install", "-y", "aide"]),
+                    Step::Run { prog: "aideinit".into(), args: vec!["-y".into(), "-f".into()] },
+                ],
+                Action::Remove => vec![apt(&["remove", "--purge", "-y", "aide", "aide-common"])],
+                Action::Update | Action::Rollback => return Err("AIDE comes from your distribution, so it updates with your normal system updates.".into()),
             })
         }
         _ => Err("Guard does not know that add-on.".into()),
@@ -396,6 +417,7 @@ fn pid_alive(pid: u32) -> bool {
 fn installed_marker(id: &str) -> &'static str {
     match id {
         "crowdsec" => "/usr/bin/cscli",
+        "aide" => "/usr/bin/aide",
         _ => "/nonexistent",
     }
 }
@@ -586,8 +608,81 @@ pub fn parse_decisions(json: &str) -> Vec<Block> {
     out
 }
 
+const AIDE_CONF: &str = "/etc/aide/aide.conf";
+
+/// Runs AIDE with its output in a private file (a pipe could fill up); returns its exit code and the text.
+fn run_aide(args: &[&str], secs: u64) -> anyhow::Result<(i32, String)> {
+    let aide = find_tool("aide").ok_or_else(|| anyhow::anyhow!("AIDE is not installed"))?;
+    std::fs::create_dir_all(DIR)?;
+    std::fs::set_permissions(DIR, std::fs::Permissions::from_mode(0o700))?;
+    let out = Path::new(DIR).join("aide.out");
+    let f = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&out)?;
+    let mut child = Command::new(aide)
+        .args(["--config", AIDE_CONF])
+        .args(args)
+        .env_clear()
+        .env("PATH", SAFE_PATH)
+        .env("LANG", "C")
+        .stdin(Stdio::null())
+        .stdout(f.try_clone()?)
+        .stderr(f)
+        .spawn()?;
+    let started = Instant::now();
+    let code = loop {
+        if let Some(s) = child.try_wait()? {
+            break s.code().unwrap_or(-1);
+        }
+        if started.elapsed() > Duration::from_secs(secs) {
+            let _ = child.kill();
+            let _ = child.wait();
+            anyhow::bail!("AIDE took too long and was stopped");
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    let text = std::fs::read_to_string(&out).unwrap_or_default();
+    let _ = std::fs::remove_file(&out);
+    Ok((code, text))
+}
+
+/// Turns AIDE's exit code and report into a short, cleaned text for the owner.
+#[must_use]
+pub fn aide_summary(code: i32, report: &str) -> String {
+    let head = match code {
+        0 => "No file changed since the snapshot.".to_owned(),
+        1..=7 => "Some files changed since the snapshot. Changes you made yourself or that came from updates are normal.".to_owned(),
+        n => format!("AIDE could not finish its check (exit {n})."),
+    };
+    let lines: Vec<String> = report.lines().filter(|l| !l.trim().is_empty()).take(60).map(|l| sanitize::clean(l)).collect();
+    format!("{head}\n\n{}", lines.join("\n"))
+}
+
+/// `guard addon data aide`: checks the files now. Can take a few minutes.
+fn aide_check() -> anyhow::Result<u8> {
+    anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
+    let (code, text) = run_aide(&["--check"], 280)?;
+    println!("{}", aide_summary(code, &text));
+    Ok(0)
+}
+
+/// `guard addon accept aide`: today's state becomes the new normal.
+fn aide_accept() -> anyhow::Result<u8> {
+    anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
+    let (code, _) = run_aide(&["--update"], 280)?;
+    anyhow::ensure!((0..=7).contains(&code), "AIDE could not make the new snapshot (exit {code})");
+    let new = Path::new("/var/lib/aide/aide.db.new");
+    let cur = Path::new("/var/lib/aide/aide.db");
+    anyhow::ensure!(new.is_file(), "AIDE did not write a new snapshot");
+    std::fs::copy(new, cur)?;
+    let _ = std::fs::remove_file(new);
+    println!("Done. Today's files are now the normal state.");
+    Ok(0)
+}
+
 /// `guard addon data crowdsec`: the block list as CrowdSec reports it.
 pub fn data(id: &str) -> anyhow::Result<u8> {
+    if id == "aide" {
+        return aide_check();
+    }
     anyhow::ensure!(id == "crowdsec", "no data for that add-on");
     anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
     let cscli = find_tool("cscli").ok_or_else(|| anyhow::anyhow!("CrowdSec is not installed"))?;
@@ -650,6 +745,7 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
             println!("{}", serde_json::to_string(&status(id))?);
             Ok(0)
         }
+        ["accept", "aide"] => aide_accept(),
         ["data", id] => data(id),
         ["unblock", id, ip] => unblock(id, ip),
         _ => anyhow::bail!("usage: guard addon plan|run <install|remove> <id> | status <id> | data <id> | unblock <id> <ip>"),
@@ -662,6 +758,25 @@ mod tests {
 
     fn os(id: &str, codename: &str) -> Os {
         Os { id: id.into(), codename: codename.into(), pretty: format!("{id} {codename}") }
+    }
+
+    #[test]
+    fn aide_steps_use_the_distro_archive_only() {
+        let i = steps("aide", Action::Install, &os("debian", "trixie")).unwrap();
+        assert!(i.iter().all(|s| !matches!(s, Step::Download { .. } | Step::Write { .. })), "no repository or key is added");
+        assert!(matches!(&i[2], Step::Run { prog, args } if prog == "aideinit" && args.contains(&"-y".to_owned())));
+        assert!(steps("aide", Action::Install, &os("fedora", "")).is_err());
+        assert!(steps("aide", Action::Update, &os("debian", "bookworm")).is_err());
+        let r = steps("aide", Action::Remove, &os("ubuntu", "noble")).unwrap();
+        assert!(matches!(&r[0], Step::Run { args, .. } if args.contains(&"--purge".to_owned()) && args.contains(&"aide".to_owned())));
+    }
+
+    #[test]
+    fn aide_summary_is_plain_and_cleaned() {
+        assert!(aide_summary(0, "").starts_with("No file changed"));
+        let t = aide_summary(4, "changed: /etc/passwd\n\x1b[31mred\n");
+        assert!(t.starts_with("Some files changed") && t.contains("/etc/passwd") && !t.contains('\x1b'));
+        assert!(aide_summary(17, "boom").contains("could not finish"));
     }
 
     #[test]

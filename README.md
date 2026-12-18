@@ -17,7 +17,7 @@
 - **See it from outside.** `guard outside <server>`, run on your own computer, lists the ports a stranger can reach and flags risky ones.
 - **Practice attacks.** `sudo guard drill` plants throwaway decoys, touches them and checks Guard noticed, then sends a practice alert. Nothing real is touched.
 - **Locks down secret files.** `sudo guard secrets plan` lists `.env` files and keys other users can read; `lock` removes group and other access (content untouched), `restore` puts the old permissions back. Also in the web page under Fixes.
-- **Add-ons you install on request** (for example CrowdSec, a shared attacker blocklist). Nothing is bundled; an add-on that is off installs nothing and uses no memory.
+- **Add-ons you install on request** (CrowdSec, a shared attacker blocklist; AIDE, which tells you when system files change). Nothing is bundled; an add-on that is off installs nothing and uses no memory.
 
 Every item is marked **Must** (leaving it open is a clear risk), **Optional** (worth it on most servers) or **Advanced** (for people who know what they are changing), so a beginner can start with Must and an expert can go further.
 

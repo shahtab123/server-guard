@@ -208,7 +208,8 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
             Ok(Answer { exit: 0, body: String::new() })
         }
         ("addon_status", [id]) if crate::addons::IDS.contains(id) => run_guard(exe, &["addon", "status", id]),
-        ("addon_data", [id]) if crate::addons::IDS.contains(id) => run_timed(exe, &["addon", "data", id], 25, false),
+        ("addon_data", [id]) if crate::addons::IDS.contains(id) => run_timed(exe, &["addon", "data", id], if *id == "aide" { 290 } else { 25 }, false),
+        ("addon_accept", [id]) if *id == "aide" => run_timed(exe, &["addon", "accept", id], 290, false),
         ("addon_unblock", [id, ip]) if *id == "crowdsec" && ip.parse::<std::net::IpAddr>().is_ok() => run_timed(exe, &["addon", "unblock", id, ip], 25, false),
         ("watch_service", [action]) if ["install", "remove", "status"].contains(action) => run_timed(exe, &["watch-service", action], 90, false),
         ("updates_status", []) => run_timed(exe, &["updates", "status"], 90, false),
