@@ -333,3 +333,4 @@ footer.ft{background:#fff3ea;color:#6f5e58;padding:56px 0 48px;border-top:1px so
 .get.gh-btn{padding:8px 13px;font-size:13.5px;gap:7px;border-radius:10px}
 .gh-btn .gh{width:16px;height:16px}
 }
+@media(max-width:560px){#prompt.bub{padding:52px 16px 16px}}
