@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 use serde_json::Value;
-use vps_ready::sys::{Cmd, Runner};
+use vps_ready::sys::{Cmd, Fs, Runner};
 
 use crate::finding::{Actor, GuardFinding, SeverityJson, Status};
 use crate::label::Label;
@@ -96,6 +96,93 @@ pub fn check(runner: &dyn Runner) -> GuardFinding {
     )
 }
 
+
+/// Server ports that must never face the internet, with what they are.
+const SENSITIVE: &[(u16, &str)] = &[(3306, "MySQL"), (5432, "PostgreSQL"), (6379, "Redis"), (27017, "MongoDB"), (9200, "Elasticsearch"), (11211, "Memcached"), (2375, "Docker control"), (5984, "CouchDB"), (1433, "SQL Server"), (9042, "Cassandra")];
+
+/// Containers that publish a database or control port to every network address: `(container, port label)`.
+#[must_use]
+pub fn open_ports(inspect: &Value) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for c in inspect.as_array().map(Vec::as_slice).unwrap_or_default() {
+        let name = c.get("Name").and_then(Value::as_str).unwrap_or("?").trim_start_matches('/').to_owned();
+        let Some(ports) = c.pointer("/NetworkSettings/Ports").and_then(Value::as_object) else { continue };
+        for binds in ports.values().filter_map(Value::as_array) {
+            for b in binds {
+                let ip = b.get("HostIp").and_then(Value::as_str).unwrap_or("");
+                let Some(port) = b.get("HostPort").and_then(Value::as_str).and_then(|p| p.parse::<u16>().ok()) else { continue };
+                if matches!(ip, "0.0.0.0" | "::" | "") {
+                    if let Some((_, what)) = SENSITIVE.iter().find(|(p, _)| *p == port) {
+                        let item = (name.clone(), format!("{what} (port {port})"));
+                        if !out.contains(&item) {
+                            out.push(item);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Whether Docker's own settings listen on the network without encryption (`tcp://` on a plain port).
+#[must_use]
+pub fn daemon_listens_openly(daemon_json: &str) -> bool {
+    serde_json::from_str::<Value>(daemon_json).ok().and_then(|v| v.get("hosts").cloned()).and_then(|h| h.as_array().cloned()).is_some_and(|hs| {
+        hs.iter().filter_map(Value::as_str).any(|h| h.starts_with("tcp://") && !h.starts_with("tcp://127.") && !h.starts_with("tcp://localhost"))
+    }) && serde_json::from_str::<Value>(daemon_json).ok().and_then(|v| v.get("tlsverify").and_then(Value::as_bool)) != Some(true)
+}
+
+/// `CONT-002`: Docker opens a hole in the firewall for every published port, so a database "behind the firewall" can still be public.
+#[must_use]
+pub fn check_ports(fs: &dyn Fs, runner: &dyn Runner) -> GuardFinding {
+    let id = "CONT-002";
+    let title = "No database or Docker control port is open to the internet through a container".to_owned();
+    let mk = |status, sev, explanation: String, detail: Option<UntrustedText>| GuardFinding {
+        id: id.into(),
+        status,
+        severity: sev,
+        label: Label::Must,
+        title: title.clone(),
+        explanation,
+        fix_id: None,
+        next_step: Actor::Owner,
+        detail,
+    };
+    let mut lines: Vec<String> = Vec::new();
+    if fs.read(std::path::Path::new("/etc/docker/daemon.json")).ok().is_some_and(|b| daemon_listens_openly(&String::from_utf8_lossy(&b))) {
+        lines.push("Docker itself listens on the network without encryption (anyone who reaches it controls the whole server)".into());
+    }
+    let run = |args: &[&str]| runner.run(&Cmd::new("docker").args(args.iter().copied()).timeout(Duration::from_secs(20)));
+    let Ok(ps) = run(&["ps", "-q", "--no-trunc"]) else {
+        return if lines.is_empty() { mk(Status::Skip, SeverityJson::High, "Docker is not installed or not running here.".into(), None) } else { fail(&mk, &lines) };
+    };
+    let ids: Vec<String> = String::from_utf8_lossy(&ps.stdout).split_whitespace().filter(|s| s.len() >= 12 && s.chars().all(|c| c.is_ascii_hexdigit())).take(100).map(str::to_owned).collect();
+    if ps.ok() && !ids.is_empty() {
+        let mut args = vec!["inspect".to_owned()];
+        args.extend(ids);
+        if let Ok(out) = runner.run(&Cmd::new("docker").args(args).timeout(Duration::from_secs(30))) {
+            if let Ok(json) = serde_json::from_slice::<Value>(&out.stdout) {
+                lines.extend(open_ports(&json).into_iter().map(|(n, p)| format!("{}: {} is published to every network address", sanitize::clean(&n), p)));
+            }
+        }
+    }
+    if lines.is_empty() {
+        mk(Status::Pass, SeverityJson::High, "No container publishes a database or Docker control port to the internet.".into(), None)
+    } else {
+        fail(&mk, &lines)
+    }
+}
+
+fn fail(mk: &dyn Fn(Status, SeverityJson, String, Option<UntrustedText>) -> GuardFinding, lines: &[String]) -> GuardFinding {
+    mk(
+        Status::Fail,
+        SeverityJson::High,
+        format!("Docker bypasses the server's firewall for ports it publishes, so these are reachable from outside even if the firewall looks closed:\n{}\nPublish them on 127.0.0.1 only (for example -p 127.0.0.1:5432:5432) or not at all.", sanitize::format_item_list(lines)),
+        Some(UntrustedText::from_raw(&lines.join("\n"))),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,6 +202,23 @@ mod tests {
         assert_eq!(r.len(), 1, "read-only root mount and plain containers are fine");
         assert_eq!(r[0].0, "agent");
         assert_eq!(r[0].1.len(), 4);
+    }
+
+    #[test]
+    fn published_database_ports_are_found() {
+        let j = json!([
+            {"Name": "/db", "NetworkSettings": {"Ports": {"5432/tcp": [{"HostIp": "0.0.0.0", "HostPort": "5432"}], "6379/tcp": [{"HostIp": "127.0.0.1", "HostPort": "6379"}], "80/tcp": [{"HostIp": "0.0.0.0", "HostPort": "80"}], "3306/tcp": null}}},
+            {"Name": "/cache", "NetworkSettings": {"Ports": {"6379/tcp": [{"HostIp": "::", "HostPort": "6379"}]}}}
+        ]);
+        assert_eq!(open_ports(&j), vec![("db".to_owned(), "PostgreSQL (port 5432)".to_owned()), ("cache".to_owned(), "Redis (port 6379)".to_owned())]);
+    }
+
+    #[test]
+    fn docker_listening_openly_is_found() {
+        assert!(daemon_listens_openly(r#"{"hosts":["unix:///var/run/docker.sock","tcp://0.0.0.0:2375"]}"#));
+        assert!(!daemon_listens_openly(r#"{"hosts":["tcp://127.0.0.1:2375"]}"#));
+        assert!(!daemon_listens_openly(r#"{"hosts":["tcp://0.0.0.0:2376"],"tlsverify":true}"#));
+        assert!(!daemon_listens_openly("{}") && !daemon_listens_openly("nonsense"));
     }
 
     #[test]
