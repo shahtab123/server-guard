@@ -117,6 +117,7 @@ pub fn run_check_with_facts(
     findings.push(crate::basics::check_old_services(fs));
     findings.push(crate::basics::check_logs(fs));
     findings.push(crate::basics::check_time(runner));
+    findings.push(crate::basics::check_hardware_keys(fs));
     findings.push(crate::hygiene::check_root_accounts(fs));
     findings.push(crate::hygiene::check_sudo(fs));
     findings.push(crate::hygiene::check_cron(fs));
