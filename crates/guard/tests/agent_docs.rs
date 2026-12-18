@@ -94,6 +94,8 @@ fn readme_paste_text_matches_the_program_and_the_rules() {
         .and_then(|s| s.split("<!-- paste:end -->").next())
         .expect("README has the paste block");
     let real = real_commands();
+    let inner = block.trim().trim_start_matches("```text").trim_end_matches("```").trim();
+    assert_eq!(inner, guard::agent::ASSISTANT_PROMPT, "README and the web page must show the same text");
     for part in block.split("`guard ").skip(1) {
         let word: String = part.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
         assert!(real.contains(&word), "README paste text names `guard {word}`");
