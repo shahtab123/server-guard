@@ -850,9 +850,9 @@ const CATALOG: &[Item] = &[
     addon("Shared attacker blocklist", "CrowdSec", Label::Advanced, "Blocks addresses other servers already caught attacking. Installed when you press Add; removable.", "crowdsec"),
     later("AI-service attacker blocklist", "trapline-ioc", Label::Advanced, "For servers that expose AI services. Shows what it would block first. Off by default.", "Later"),
     later("Container watch", "Falco", Label::Advanced, "Alerts when something odd runs inside a container.", "Later"),
-    later("Temporary access keys", "built into Guard", Label::Advanced, "Keys that expire by themselves, and a list of who can log in.", "Later"),
-    later("Rebuild file (guard.toml)", "built into Guard", Label::Advanced, "Sets a new server up exactly like this one. Recovery after a hack is a rebuild.", "Later"),
-    later("Compliance reports", "CIS, PCI DSS, SOC 2, ISO 27001", Label::Advanced, "Maps your server to the standard a client or auditor asks for.", "Later"),
+    later("Temporary access keys", "built into Guard", Label::Advanced, "Keys that expire by themselves, and a list of who can log in.", "access"),
+    later("Rebuild file (guard.toml)", "built into Guard", Label::Advanced, "Writes a file that sets a new server up like this one. Recovery after a hack is a rebuild. Run sudo guard rebuild export > guard.toml from a terminal.", "terminal"),
+    later("Compliance reports", "CIS, PCI DSS, SOC 2, ISO 27001", Label::Advanced, "Groups your results by area (who can log in, what the internet can reach, and so on) with the matching SOC 2 and ISO 27001 names. A guide, not an audit. On the History page.", "history"),
     later("Many servers from one file", "fleet", Label::Advanced, "Manage several servers together and connect to Wazuh.", "Later"),
 ];
 
@@ -894,7 +894,7 @@ An add-on that is off installs nothing and uses no memory.</p>",
         (Label::Advanced, "For people who know what they are changing."),
     ] {
         let items: Vec<&Item> = CATALOG.iter().filter(|i| i.label == label).collect();
-        let ready = items.iter().filter(|i| i.module.is_some() || i.addon.is_some() || i.when == "settings" || i.when == "traps" || i.when == "secrets" || i.when == "perms" || i.when == "code" || i.when == "outbound" || i.when == "updates").count();
+        let ready = items.iter().filter(|i| i.module.is_some() || i.addon.is_some() || i.when == "settings" || i.when == "traps" || i.when == "secrets" || i.when == "perms" || i.when == "code" || i.when == "access" || i.when == "history" || i.when == "outbound" || i.when == "updates").count();
         b.push_str(&format!(
             "<div class=\"card\"><div class=\"chead\"><h2>{} <span class=\"count\">{}</span></h2><span class=\"sub\">{blurb} {ready} can be turned on today.</span></div>",
             label.as_str(),
@@ -920,6 +920,8 @@ An add-on that is off installs nothing and uses no memory.</p>",
                 (None, None) if i.when == "secrets" => (button_form("/secrets/plan", csrf, &[], "Review fix", "primary small"), String::new()),
                 (None, None) if i.when == "perms" => (button_form("/perms/plan", csrf, &[], "Review fix", "primary small"), String::new()),
                 (None, None) if i.when == "updates" => ("<a class=\"btn ghost small\" href=\"/updates\">Open Updates</a>".to_owned(), String::new()),
+                (None, None) if i.when == "access" => ("<a class=\"btn ghost small\" href=\"/access\">Open Access</a>".to_owned(), String::new()),
+                (None, None) if i.when == "history" => ("<a class=\"btn ghost small\" href=\"/history\">Open History</a>".to_owned(), String::new()),
                 (None, None) if i.when == "outbound" => ("<a class=\"btn ghost small\" href=\"/outbound\">Open Outgoing lock</a>".to_owned(), String::new()),
                 (None, None) if i.when == "terminal" => ("<span class=\"you\">Set up from a terminal</span>".to_owned(), String::new()),
                 (None, None) if i.when == "code" => ("<a class=\"btn ghost small\" href=\"/code\">Set up Code watch</a>".to_owned(), String::new()),
