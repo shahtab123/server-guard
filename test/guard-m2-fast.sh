@@ -1327,7 +1327,8 @@ rm -f /run/reboot-required
 [ "$(st UPD-003)" = pass ] || fail "restart finding did not clear"
 # fake an old release inside a copy: check reads /etc/os-release, so swap it briefly
 cp /etc/os-release /root/os-release.keep
-sed -i 's/^VERSION_ID=.*/VERSION_ID="20.04"/' /etc/os-release
+v=20.04; grep -q "^ID=debian" /etc/os-release && v=10
+sed -i "s/^VERSION_ID=.*/VERSION_ID=\"$v\"/" /etc/os-release
 [ "$(st OS-001)" = fail ] || { cp /root/os-release.keep /etc/os-release; fail "old release not found"; }
 cp /root/os-release.keep /etc/os-release
 DEBIAN_FRONTEND=noninteractive apt-get install -y apache2 >/dev/null 2>&1 || fail "apache install"
