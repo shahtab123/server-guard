@@ -66,7 +66,7 @@ impl RescueSheet {
     }
 }
 
-fn format_unix(secs: u64) -> String {
+pub(crate) fn format_unix(secs: u64) -> String {
     // UTC rough formatting without chrono dependency.
     let days = secs / 86400;
     let rem = secs % 86400;

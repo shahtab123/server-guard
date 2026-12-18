@@ -315,6 +315,14 @@ pub fn history(json: bool) -> anyhow::Result<u8> {
         vec!["history"]
     };
     let code = run_vps(&args)?;
+    if !json {
+        // Add-on installs, updates and removals are not engine transactions; list them after.
+        let file = std::fs::read_to_string(crate::addons::HISTORY_FILE).unwrap_or_default();
+        let text = crate::addons::history_text(&file, 20);
+        if !text.is_empty() {
+            println!("\nAdd-on changes (newest first)\n{text}");
+        }
+    }
     if json {
         eprintln!(
             "{}",
