@@ -53,44 +53,71 @@
 </header>
 
 <main>
-<section class="sec wk" id="what"><div class="wk-in">
-  <div class="wk-head" data-r>
-    <p class="wk-k">What it does</p>
+<section class="sec wf" id="what"><div class="wf-in">
+  <div class="wf-head" data-r>
+    <p class="wf-k">What it does</p>
     <h2>Four jobs, <em>done carefully.</em></h2>
     <p>Guard looks at your server the way an attacker would, tells you in plain words what is wrong, and only touches what you pick.</p>
   </div>
-  <ol class="wk-list">
-    <li class="wk-row" data-r>
-      <span class="wk-n">01</span>
-      <div class="wk-t"><h3>Check</h3><p><code>guard check</code> reads the server and scores it out of 100. Open databases, exposed AI tools, readable keys and ways attackers stay are named in plain words.</p></div>
-      <div class="wk-v"><div class="v-score"><b>75</b><span>/100</span><i><u style="width:75%"></u></i></div></div>
-    </li>
-    <li class="wk-row" data-r>
-      <span class="wk-n">02</span>
-      <div class="wk-t"><h3>Fix, with a plan first</h3><p>You read the exact changes before anything happens. Everything touched is backed up, and Guard re-checks afterwards and says "confirmed" or "did not take effect".</p></div>
-      <div class="wk-v"><div class="v-diff"><small>/etc/ssh/sshd_config</small><span class="d">- PasswordAuthentication yes</span><span class="a">+ PasswordAuthentication no</span></div></div>
-    </li>
-    <li class="wk-row" data-r>
-      <span class="wk-n">03</span>
-      <div class="wk-t"><h3>Undo</h3><p><code>guard undo</code> restores the previous state. A risky SSH or firewall change reverts by itself after 5 minutes unless you confirm.</p></div>
-      <div class="wk-v"><div class="v-tl"><i></i><i></i><i class="x"></i><i></i><i></i></div><div class="v-tl-l"><span>before</span><span>apply</span><span>5 min</span></div></div>
-    </li>
-    <li class="wk-row" data-r>
-      <span class="wk-n">04</span>
-      <div class="wk-t"><h3>Watch</h3><p>New logins, new open ports, web shells and machine-speed activity reach your phone through ntfy, Telegram or a webhook.</p></div>
-      <div class="wk-v"><div class="v-alert"><b>Alert</b>New login for root from a new address</div></div>
-    </li>
-    <li class="wk-row" data-r>
-      <span class="wk-n">05</span>
-      <div class="wk-t"><h3>Traps</h3><p>Fake secrets and a fake AI service raise an alarm when scanners touch them. <code>guard drill</code> proves the alarm works.</p></div>
-      <div class="wk-v"><div class="v-alert warn"><b>Trap</b>Someone opened the fake .env file</div></div>
-    </li>
-    <li class="wk-row" data-r>
-      <span class="wk-n">06</span>
-      <div class="wk-t"><h3>Look from outside</h3><p><code>guard outside &lt;server&gt;</code>, run on your own computer, lists the ports a stranger can reach, and flags the risky ones.</p></div>
-      <div class="wk-v"><div class="v-diff"><span class="a">22/tcp&nbsp;&nbsp;open&nbsp;&nbsp;ssh</span><span class="a">443/tcp&nbsp;open&nbsp;https</span><span class="d">6379/tcp open&nbsp;redis, risky</span></div></div>
-    </li>
-  </ol>
+  <div class="wf-body" data-r>
+    <div class="wf-tabs" role="tablist" aria-label="What Guard does">
+      <button role="tab" aria-selected="true" data-i="0"><b>Check</b><span>Score the server out of 100, in plain words.</span></button>
+      <button role="tab" aria-selected="false" data-i="1"><b>Fix, with a plan first</b><span>Read the exact changes before anything happens.</span></button>
+      <button role="tab" aria-selected="false" data-i="2"><b>Undo</b><span>Restore the previous state, or let a risky change revert itself.</span></button>
+      <button role="tab" aria-selected="false" data-i="3"><b>Watch</b><span>New logins, ports and web shells reach your phone.</span></button>
+      <button role="tab" aria-selected="false" data-i="4"><b>Traps</b><span>Fake secrets raise an alarm when scanners touch them.</span></button>
+      <button role="tab" aria-selected="false" data-i="5"><b>Look from outside</b><span>See the ports a stranger can reach.</span></button>
+    </div>
+    <div class="wf-panel">
+      <div class="wf-bar"><i></i><i></i><i></i><span id="wf-t">guard check</span></div>
+      <div class="wf-pane" role="tabpanel">
+        <p class="wf-txt"><code>guard check</code> reads the server and scores it out of 100. Open databases, exposed AI tools, readable keys and ways attackers stay are named in plain words.</p>
+        <pre><span class="m">$ guard check</span>
+Score  <b>75</b> / 100
+
+<span class="r">HIGH</span>  Password login is on
+<span class="r">HIGH</span>  Port 6379 open to the internet
+<span class="y">MED </span>  Secret file readable by others
+<span class="g">PASS</span>  Firewall is on</pre>
+      </div>
+      <div class="wf-pane" role="tabpanel" hidden>
+        <p class="wf-txt">You read the exact changes before anything happens. Everything touched is backed up, and Guard re-checks afterwards and says "confirmed" or "did not take effect".</p>
+        <pre><span class="m">$ guard fix --plan</span>
+<span class="m">/etc/ssh/sshd_config</span>
+<span class="r">- PasswordAuthentication yes</span>
+<span class="g">+ PasswordAuthentication no</span>
+
+Backup saved. Apply?  <span class="m">[y/N]</span></pre>
+      </div>
+      <div class="wf-pane" role="tabpanel" hidden>
+        <p class="wf-txt"><code>guard undo</code> restores the previous state. A risky SSH or firewall change reverts by itself after 5 minutes unless you confirm.</p>
+        <pre><span class="m">$ guard undo</span>
+Restored /etc/ssh/sshd_config from backup
+
+<span class="m">risky change applied</span>
+<span class="y">revert in 4:59 unless confirmed</span></pre>
+      </div>
+      <div class="wf-pane" role="tabpanel" hidden>
+        <p class="wf-txt">New logins, new open ports, web shells and machine-speed activity reach your phone through ntfy, Telegram or a webhook.</p>
+        <div class="wf-notes"><div><b>Guard</b><span>New login for root from a new address</span></div><div><b>Guard</b><span>New port open: 8080/tcp</span></div><div><b>Guard</b><span>Possible web shell: uploads/x.php</span></div></div>
+      </div>
+      <div class="wf-pane" role="tabpanel" hidden>
+        <p class="wf-txt">Fake secrets and a fake AI service raise an alarm when scanners touch them. <code>guard drill</code> proves the alarm works.</p>
+        <pre><span class="m">$ guard drill</span>
+Touching the fake .env file…
+<span class="g">alarm raised and delivered</span>
+
+<span class="y">trap</span> fake-ai-service  hit from 203.0.113.9</pre>
+      </div>
+      <div class="wf-pane" role="tabpanel" hidden>
+        <p class="wf-txt"><code>guard outside &lt;server&gt;</code>, run on your own computer, lists the ports a stranger can reach, and flags the risky ones.</p>
+        <pre><span class="m">$ guard outside my-server</span>
+<span class="g">22/tcp   open  ssh</span>
+<span class="g">443/tcp  open  https</span>
+<span class="r">6379/tcp open  redis   risky</span></pre>
+      </div>
+    </div>
+  </div>
 </div></section>
 
 <section class="sec" id="install" style="background:var(--surface);border-block:1px solid var(--line)"><div class="wrap">
