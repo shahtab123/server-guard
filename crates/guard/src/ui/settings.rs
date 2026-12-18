@@ -14,6 +14,7 @@ pub const EVENTS: &[(&str, &str)] = &[
     ("cpu", "CPU stuck high"),
     ("webshell", "A possible web shell, or new scripts in a web folder"),
     ("decoy", "A decoy file touched, or the fake AI service used"),
+    ("audit", "A program started from /tmp or another folder anyone can write to"),
     ("speed", "A service account running commands at machine speed"),
 ];
 

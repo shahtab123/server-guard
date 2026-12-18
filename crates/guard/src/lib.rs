@@ -38,6 +38,7 @@ pub mod webroot;
 pub mod chain;
 pub mod https;
 pub mod outbound;
+pub mod auditlog;
 pub mod rebuild;
 pub mod changes;
 pub mod keys;
