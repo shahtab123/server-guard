@@ -169,3 +169,5 @@ footer b{color:#fff;font-size:22px;letter-spacing:-.03em;display:block;margin-bo
   .links{position:absolute;top:70px;left:0;right:0;flex-direction:column;gap:2px;margin:0;padding:8px;background:#fff;border:2px solid #221B3A;border-radius:18px;box-shadow:5px 5px 0 #221B3A;display:none}
   .links.open{display:flex}.links a{padding:14px 14px;font-size:17px}
 }
+@media(max-width:940px){.shot{padding-top:26px}.note.n2{top:0}.note.n1{bottom:-22px}.hero-in{padding-bottom:90px}}
+@media(max-width:560px){.cta .btn{flex:1 1 100%;justify-content:center}.hero h1{font-size:46px}.note{font-size:12px;padding:8px 12px}.win-body{padding:16px}.find{padding:11px 11px;gap:10px}.find small{display:none}}
