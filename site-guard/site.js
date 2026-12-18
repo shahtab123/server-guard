@@ -38,16 +38,23 @@
   const LABEL = { must: "Must", optional: "Optional", advanced: "Advanced" };
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const grid = document.getElementById("grid");
-  grid.innerHTML = TOOLS.map(([n, l, d, s]) => `<article class="tl" data-l="${l}" data-s="${esc((n + " " + d + " " + s).toLowerCase())}"><span class="lb ${l}">${LABEL[l]}</span><div><h3>${esc(n)}</h3><p>${esc(d)}</p><span class="src">${esc(s)}</span></div></article>`).join("");
+  const ORDER = [["must", "Must", "Leaving it open is a clear risk"], ["optional", "Optional", "Worth it on most servers"], ["advanced", "Advanced", "For people who know what they change"]];
+  grid.innerHTML = ORDER.map(([l, name, sub]) => {
+    const items = TOOLS.filter((t) => t[1] === l);
+    return `<section class="tc ${l}" data-l="${l}"><header><b>${name}</b><span>${items.length}</span><small>${sub}</small></header>${items.map(([n, , d, s]) => `<details class="tl" data-s="${esc((n + " " + d + " " + s).toLowerCase())}"><summary>${esc(n)}</summary><p>${esc(d)}</p><span class="src">${esc(s)}</span></details>`).join("")}</section>`;
+  }).join("");
   document.getElementById("count").textContent = TOOLS.length;
 
   let level = "all", text = "";
   function apply() {
     let shown = 0;
-    grid.querySelectorAll(".tl").forEach((t) => {
-      const ok = (level === "all" || t.dataset.l === level) && (!text || t.dataset.s.includes(text));
-      t.classList.toggle("hide", !ok); if (ok) shown++;
+    grid.querySelectorAll(".tc").forEach((c) => {
+      const lv = level === "all" || c.dataset.l === level; let n = 0;
+      c.querySelectorAll(".tl").forEach((t) => { const ok = lv && (!text || t.dataset.s.includes(text)); t.classList.toggle("hide", !ok); if (ok) { n++; if (text) t.open = true; } else t.open = false; });
+      if (!text) c.querySelectorAll(".tl").forEach((t) => { t.open = false; });
+      c.classList.toggle("hide", !n); shown += n;
     });
+    grid.classList.toggle("one", level !== "all");
     document.getElementById("none").style.display = shown ? "none" : "block";
   }
   document.querySelectorAll(".tchip").forEach((b) => b.addEventListener("click", () => {

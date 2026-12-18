@@ -248,3 +248,24 @@ footer b{color:#fff;font-size:22px;letter-spacing:-.03em;display:block;margin-bo
 .tx-none{display:none;text-align:center;color:#8a819e;padding:30px 0}
 @media(max-width:900px){.tx{padding:56px 0 48px}.tx-in{padding:0 18px}.tx-head{grid-template-columns:1fr;gap:14px}.tx-list{grid-template-columns:1fr}.tx-seg{width:100%}.tchip{flex:1;text-align:center;padding:8px 6px}.tx-search{max-width:none}}
 @media(max-width:480px){.tl{grid-template-columns:1fr;gap:6px}}
+/* ===== Tools v3: grouped by level ===== */
+.tx-list{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;border-top:0;align-items:start}
+.tx-list.one{grid-template-columns:minmax(0,640px)}
+.tc{background:#fff;border:1px solid #EADFD5;border-radius:16px;padding:6px 20px 10px;border-top:4px solid #ccc}
+.tc.must{border-top-color:#FF5E4D}.tc.optional{border-top-color:#1FBF8F}.tc.advanced{border-top-color:#6c5fb0}
+.tc.hide{display:none}
+.tc header{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;padding:16px 0 12px;border-bottom:1px solid #EADFD5}
+.tc header b{font:400 26px "Iowan Old Style",Georgia,serif;color:#221B3A;letter-spacing:-.02em}
+.tc header span{font:600 12px var(--mono);color:#fff;background:#221B3A;border-radius:20px;padding:1px 8px}
+.tc header small{flex:1 0 100%;font-size:13px;color:#8a819e}
+.tl{display:block;padding:0;border-bottom:1px solid #F3EAE1}
+.tl:last-child{border-bottom:0}
+.tl summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:center;padding:11px 2px;font:600 14.5px/1.35 var(--sans);color:#221B3A}
+.tl summary::-webkit-details-marker{display:none}
+.tl summary::after{content:"+";flex:none;font:400 20px/1 var(--sans);color:#b7abc9;transition:transform .2s}
+.tl[open] summary::after{transform:rotate(45deg);color:#FF5E4D}
+.tl summary:hover{color:#FF5E4D}
+.tl p{margin:0 2px 4px;font-size:14px;line-height:1.55;color:#6b6480}
+.tl .src{display:block;margin:0 2px 12px;font:500 11.5px var(--mono);color:#a398b8}
+.tl.hide{display:none}
+@media(max-width:980px){.tx-list{grid-template-columns:1fr}.tx-list.one{grid-template-columns:1fr}}
