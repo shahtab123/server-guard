@@ -171,7 +171,8 @@ impl App {
             ("GET", "/monitor") => {
                 let blocks = self.blocks();
                 let web = self.backend.call("webshell_list", &[]).ok().and_then(|a| serde_json::from_str::<crate::webshell::Overview>(&a.body).ok());
-                Response::html(200, pages::monitor(report.as_ref(), blocks.as_deref(), web.as_ref(), &csrf, &shell))
+                let speed = self.speed_status();
+                Response::html(200, pages::monitor(report.as_ref(), blocks.as_deref(), web.as_ref(), speed.as_ref(), &csrf, &shell))
             }
             ("POST", "/webshell/quarantine") => {
                 let path = req.form_value("path").unwrap_or_default();
@@ -241,7 +242,15 @@ impl App {
             }
             ("GET", "/settings") => {
                 let svc = self.backend.call("watch_service", &["status"]).ok().and_then(|a| serde_json::from_str::<crate::watchsvc::Status>(a.body.trim()).ok());
-                Response::html(200, pages::settings(env!("CARGO_PKG_VERSION"), self.port, &saved, &csrf, req.query_value("saved").is_some(), self.watch_age(), svc.as_ref(), &shell))
+                Response::html(200, pages::settings(env!("CARGO_PKG_VERSION"), self.port, &saved, &csrf, req.query_value("saved").is_some(), self.watch_age(), svc.as_ref(), self.speed_status().as_ref(), &shell))
+            }
+            ("POST", "/settings/speed") => {
+                let (c, m) = (req.form_value("count").unwrap_or_default(), req.form_value("minutes").unwrap_or_default());
+                match self.backend.call("speed_set", &[&c, &m]) {
+                    Ok(a) if a.exit == 0 => Response::redirect("/settings?saved=1"),
+                    Ok(a) => Response::html(200, pages::message("Not saved", "/settings", a.body.trim(), &shell)),
+                    Err(e) => Response::html(200, pages::message("Not saved", "/settings", &e, &shell)),
+                }
             }
             ("POST", "/settings/service") => {
                 let action = req.form_value("action").unwrap_or_default();
@@ -336,6 +345,10 @@ impl App {
         }
         let a = self.backend.call("addon_data", &["crowdsec"]).ok()?;
         (a.exit == 0).then(|| parse_decisions(&a.body))
+    }
+
+    fn speed_status(&self) -> Option<crate::speed::Status> {
+        self.backend.call("speed_status", &[]).ok().and_then(|a| serde_json::from_str(a.body.trim()).ok())
     }
 
     /// Seconds since the watcher last looked; `None` if it never has.
