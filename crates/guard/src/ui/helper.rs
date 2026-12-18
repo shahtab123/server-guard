@@ -221,6 +221,16 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         ("secrets_plan", []) => run_timed(exe, &["secrets", "plan"], 60, false),
         ("secrets_lock", [hash]) if !hash.is_empty() && hash.chars().all(|c| c.is_ascii_hexdigit()) => run_timed(exe, &["secrets", "lock", hash], 60, false),
         ("drill", []) => run_timed(exe, &["drill"], 90, false),
+        ("panic_status", []) => run_timed(exe, &["panic", "status"], 20, false),
+        ("panic_evidence", []) => run_timed(exe, &["panic", "evidence"], 120, false),
+        ("panic_undo", []) => run_timed(exe, &["panic", "undo"], 20, false),
+        ("panic_lock", [ip]) if ip.parse::<std::net::IpAddr>().is_ok() => {
+            let a = run_timed(exe, &["panic", "lock", ip], 20, false)?;
+            if a.exit == 0 {
+                spawn_detached(exe, &["panic", "undo-in", "900"])?;
+            }
+            Ok(a)
+        }
         ("secrets_count", []) => run_timed(exe, &["secrets", "count"], 20, false),
         ("secrets_restore", []) => run_timed(exe, &["secrets", "restore"], 60, false),
         ("webshell_list", []) => run_timed(exe, &["webshell", "list"], 25, false),

@@ -729,8 +729,19 @@ Give it the <code>guard-agent</code> account, not root: an assistant with root c
 
 /// Emergency screen: rescue sheet and Undo last.
 #[must_use]
-pub fn emergency(csrf: &str, shell: &Shell) -> String {
+pub fn emergency(locked: bool, csrf: &str, shell: &Shell) -> String {
     let mut b = String::from("<div class=\"top\"><h1>Emergency</h1></div>");
+    b.push_str("<div class=\"card\"><h2>If you think the server is hacked</h2><p class=\"sub\">Step 1 saves a copy of what is running, who is logged in, keys and logs, so nothing is lost. Step 2 blocks every incoming connection except from your own computer. Then rebuild the server from a clean image: a hacked server cannot be trusted again, even after cleaning.</p>");
+    b.push_str(&button_form("/emergency/evidence", csrf, &[], "1. Save evidence", "btn"));
+    if locked {
+        b.push_str("<p class=\"note bad\">The server is locked now. It opens again by itself 15 minutes after locking, or press the button.</p>");
+        b.push_str(&button_form("/emergency/undo", csrf, &[], "Open the server again", "ghost"));
+    } else {
+        b.push_str("<form method=\"post\" action=\"/emergency/lock\">");
+        b.push_str(&csrf_field(csrf));
+        b.push_str("<label>2. Your own computer's public address<input type=\"text\" name=\"ip\" placeholder=\"203.0.113.7\" maxlength=\"45\" required></label><p class=\"sub\">If you type the wrong address you lose this page and SSH. The lock lifts itself after 15 minutes, and a reboot also lifts it.</p><button class=\"btn danger\" type=\"submit\">Lock the server except for me</button></form>");
+    }
+    b.push_str("</div>");
     b.push_str(&rescue_box());
     b.push_str("<div class=\"card dangerzone\"><h2>Undo the last change</h2><p>Puts back what the last Guard fix changed.</p>");
     b.push_str(&button_form("/undo", csrf, &[], "Undo the last change", "danger"));

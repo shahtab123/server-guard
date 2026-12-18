@@ -942,6 +942,31 @@ WS
   grep -q '^WS OK' "$REPORT/watchsvc.txt" || die "watchsvc case failed"
 }
 
+case_aide() {
+  cat >"$tmp/aide-test.sh" <<'AI'
+#!/bin/bash
+set -u
+fail() { echo "AIFAIL: $*"; tail -25 /var/lib/guard/addons/aide.log 2>/dev/null; exit 1; }
+guard addon plan install aide | grep -q "aideinit" || fail "plan"
+guard addon run install aide || fail "install"
+grep -q "^ok" /var/lib/guard/addons/aide.result || fail "install result"
+[ -x /usr/bin/aide ] || fail "aide missing"
+guard addon data aide | tee /tmp/aide1.out; head -1 /tmp/aide1.out | grep -q "No file changed" || fail "fresh snapshot should be clean"
+echo x > /etc/guard-aide-probe
+guard addon data aide | tee /tmp/aide2.out; head -1 /tmp/aide2.out | grep -q "Some files changed" || fail "change not seen"
+grep -q guard-aide-probe /tmp/aide2.out || fail "changed file not named"
+guard addon accept aide | grep -q "normal state" || fail "accept"
+guard addon data aide | head -1 | grep -q "No file changed" || fail "still dirty after accept"
+rm -f /etc/guard-aide-probe
+guard addon run remove aide || fail "remove"
+[ -x /usr/bin/aide ] && fail "aide left behind"
+guard history | grep -q "install aide: done" || fail "history"
+echo "AI OK"
+AI
+  run_remote "$tmp/aide-test.sh" | tee "$REPORT/aide.txt"
+  grep -q '^AI OK' "$REPORT/aide.txt" || die "aide case failed"
+}
+
 case_tools() {
   cat >"$tmp/tools-test.sh" <<'TL'
 #!/bin/bash
@@ -989,6 +1014,7 @@ run_case ui case_ui
 run_case addon case_addon
 run_case watchsvc case_watchsvc
 run_case tools case_tools
+run_case aide case_aide
 run_case personal_apply_undo case_personal_apply_undo
 run_case personal_not_confirmed case_personal_not_confirmed
 run_case personal_same_session_confirm case_personal_same_session_confirm
