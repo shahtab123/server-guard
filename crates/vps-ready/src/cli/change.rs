@@ -354,8 +354,8 @@ pub(super) fn apply_profile(
             drop(engine);
             writeln!(
                 out,
-                "Applied {n} {} (transaction {txn}). Undo them now with `sudo vps-ready \
-                 rollback --last`.",
+                "Applied {n} {} (transaction {txn}). Undo them now with `sudo guard \
+                 undo --last`.",
                 plural(n, "change"),
             )?;
             print_clients(host, &plan, &facts, out)?;

@@ -123,8 +123,8 @@ fn apply_prints_the_confirm_command_and_ctrl_c_only_stops_waiting() {
     let txn = txn_ids(&fs).pop().unwrap();
     assert!(
         out.contains(&format!(
-            "Applied 1 change (transaction {txn}). Undo them now with `sudo vps-ready \
-             rollback --last`.\n"
+            "Applied 1 change (transaction {txn}). Undo them now with `sudo guard \
+             undo --last`.\n"
         )),
         "{out}"
     );

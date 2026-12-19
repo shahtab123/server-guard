@@ -715,9 +715,9 @@ fn header(facts: &Facts, out: &mut dyn Write) -> anyhow::Result<()> {
     line.push('.');
     match failed().filter(|f| f.control.fix.is_some()).count() {
         0 => {}
-        1 if s.failed == 1 => line.push_str(" vps-ready can fix it."),
-        n if n == s.failed => line.push_str(" vps-ready can fix all of them."),
-        n => line.push_str(&format!(" vps-ready can fix {n} of them.")),
+        1 if s.failed == 1 => line.push_str(" Guard can fix it."),
+        n if n == s.failed => line.push_str(" Guard can fix all of them."),
+        n => line.push_str(&format!(" Guard can fix {n} of them.")),
     }
     writeln!(out, "{line}\n")?;
     Ok(())

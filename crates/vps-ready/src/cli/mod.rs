@@ -848,7 +848,7 @@ fn print_report(
             }
             match (&control.fix, &finding.manual_fix) {
                 (Some(module), _) => {
-                    writeln!(out, "{INDENT}fix: sudo vps-ready apply --module {module}")?;
+                    writeln!(out, "{INDENT}fix: sudo guard apply --module {module}")?;
                 }
                 (None, Some(how)) => {
                     for line in wrap(&format!("fix: {how}"), WIDTH - INDENT.len()) {
@@ -912,7 +912,7 @@ fn print_report(
                 modules.push(module);
             }
         }
-        let mut plan = "sudo vps-ready plan".to_owned();
+        let mut plan = "sudo guard plan".to_owned();
         if modules.iter().any(|m| !change::DEFAULT_MODULES.contains(m)) {
             for module in modules {
                 plan.push_str(&format!(" --module {module}"));
@@ -923,7 +923,7 @@ fn print_report(
         } else {
             format!("{} of the {}", fixable.len(), s.failed)
         };
-        let line = format!("vps-ready can fix {count} ({ids}): run `{plan}`.");
+        let line = format!("Guard can fix {count} ({ids}): run `{plan}`.");
         for line in wrap(&line, WIDTH) {
             writeln!(out, "{line}")?;
         }
@@ -1399,7 +1399,7 @@ mod tests {
             ),
             "{text}"
         );
-        assert!(!text.contains("vps-ready can fix"), "{text}");
+        assert!(!text.contains("Guard can fix"), "{text}");
     }
 
     /// With a fixable failure the output ends with the next step; a failure
@@ -1438,7 +1438,7 @@ mod tests {
         assert!(both.contains("fix: not automated yet"), "{both}");
         assert!(
             both.ends_with(
-                "vps-ready can fix 1 of the 2 (KRN-001): run `sudo vps-ready plan`.\n\
+                "Guard can fix 1 of the 2 (KRN-001): run `sudo guard plan`.\n\
                  The other one needs a manual fix for now; it says so above.\n"
             ),
             "{both}"
@@ -1446,11 +1446,11 @@ mod tests {
 
         let two = text(&["KRN-001", "KRN-003", "MAC-001"]);
         assert!(
-            two.contains("\nvps-ready can fix 2 of the 3 (KRN-003, KRN-001): "),
+            two.contains("\nGuard can fix 2 of the 3 (KRN-003, KRN-001): "),
             "{two}"
         );
         let all = text(&["KRN-001", "KRN-003"]);
-        assert!(all.contains("\nvps-ready can fix all 2 ("), "{all}");
+        assert!(all.contains("\nGuard can fix all 2 ("), "{all}");
         assert!(!all.contains("manual fix"), "{all}");
 
         let unfixable = text(&["MAC-001"]);
