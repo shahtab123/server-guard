@@ -1,0 +1,62 @@
+# Checks a published release the way SECURITY.md tells users to: the cosign signature on checksums.txt, the
+# checksums, the build attestations, and a run of the binary on both architectures. Started by hand only.
+name: verify-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release to check, for example 0.9.1"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - name: Download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ inputs.version }}
+        run: |
+          set -eu
+          mkdir rel && cd rel
+          gh release download "v$V" -R "$GITHUB_REPOSITORY"
+          ls
+      - name: Signature, checksums, attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ inputs.version }}
+        run: |
+          set -eu
+          cd rel
+          cosign verify-blob \
+            --bundle checksums.txt.sigstore.json \
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/tags/v$V" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            checksums.txt
+          sha256sum --check checksums.txt
+          for f in guard-*.tar.gz; do gh attestation verify "$f" -R "$GITHUB_REPOSITORY"; done
+      - name: Run this architecture's binary
+        env:
+          V: ${{ inputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -eu
+          cd rel
+          tar -xzf "guard-$V-$TARGET.tar.gz"
+          b="guard-$V-$TARGET/guard"
+          uname -m
+          "$b" --version
+          sudo "$b" doctor || true
+          sudo "$b" check | head -5 || true
