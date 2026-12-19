@@ -5,7 +5,7 @@
 ![Guard Overview](docs/screenshots/overview-desktop.png)
 
 > [!NOTE]
-> Guard is at **v0.9.0, the first release**: [download it](https://github.com/shahtab123/server-guard/releases/tag/v0.9.0) and check it as described in [SECURITY.md](SECURITY.md), or build it from source (below). It is built for Debian 12/13 and Ubuntu 22.04/24.04/26.04 with systemd. The web page has been tried end to end on Ubuntu 24.04 only; the newer commands (basics checks, Code watch, backups, version notice, trap block) were also run in test VMs on Debian 12, Debian 13 and Ubuntu 22.04. The CrowdSec add-on (install, block, unblock, update, go back, remove) has been tried on Ubuntu 24.04 and Debian 13; on Debian 13 it uses CrowdSec's generic package repository, because CrowdSec has no Debian 13 one of its own. Expect changes before 1.0.
+> Guard is at **v0.9.1**: [download it](https://github.com/shahtab123/server-guard/releases/tag/v0.9.1) and check it as described in [SECURITY.md](SECURITY.md), or build it from source (below). It is built for Debian 12/13 and Ubuntu 22.04/24.04/26.04 with systemd. The web page has been tried end to end on Ubuntu 24.04 only; the newer commands (basics checks, Code watch, backups, version notice, trap block) were also run in test VMs on Debian 12, Debian 13 and Ubuntu 22.04. The CrowdSec add-on (install, block, unblock, update, go back, remove) has been tried on Ubuntu 24.04 and Debian 13; on Debian 13 it uses CrowdSec's generic package repository, because CrowdSec has no Debian 13 one of its own. Expect changes before 1.0.
 
 ## What it does
 
