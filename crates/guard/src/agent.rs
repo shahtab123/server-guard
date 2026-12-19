@@ -126,6 +126,7 @@ mod tests {
             "areas",
             "codewatch",
             "updatecheck",
+            "selfupdate",
             "trapblock",
             "fleet",
             "webfw",

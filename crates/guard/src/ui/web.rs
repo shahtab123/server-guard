@@ -949,6 +949,66 @@ impl App {
                     ),
                 )
             }
+            ("POST", "/updates/guard/check") => match self.backend.call("selfupdate_check", &[]) {
+                Ok(a) => Response::html(
+                    200,
+                    pages::message(
+                        if a.exit == 0 {
+                            "Guard version"
+                        } else {
+                            "Could not check"
+                        },
+                        "/updates",
+                        a.body.trim(),
+                        &shell,
+                    ),
+                ),
+                Err(e) => Response::html(
+                    200,
+                    pages::message("Could not check", "/updates", &e, &shell),
+                ),
+            },
+            ("POST", "/updates/guard/install") => {
+                match self.backend.call("selfupdate_install", &[]) {
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message(
+                            if a.exit == 0 {
+                                "Guard updated"
+                            } else {
+                                "Not updated"
+                            },
+                            "/updates",
+                            a.body.trim(),
+                            &shell,
+                        ),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not updated", "/updates", &e, &shell))
+                    }
+                }
+            }
+            ("POST", "/updates/guard/rollback") => {
+                match self.backend.call("selfupdate_rollback", &[]) {
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message(
+                            if a.exit == 0 {
+                                "Guard rolled back"
+                            } else {
+                                "Not rolled back"
+                            },
+                            "/updates",
+                            a.body.trim(),
+                            &shell,
+                        ),
+                    ),
+                    Err(e) => Response::html(
+                        200,
+                        pages::message("Not rolled back", "/updates", &e, &shell),
+                    ),
+                }
+            }
             ("POST", "/updates/refresh") => match self.backend.call("updates_refresh", &[]) {
                 Ok(a) if a.exit == 0 => Response::redirect("/updates?refreshed=1"),
                 Ok(a) => Response::html(
@@ -1383,6 +1443,9 @@ mod tests {
                 "plan" => Ok(Answer { exit: 0, body: format!("plan for {}", args[0]) }),
                 "history" => Ok(Answer { exit: 0, body: "none".into() }),
                 "fleet_dir" => Ok(Answer { exit: 0, body: "server  score  to fix  Must items failing\nbad<script>  40  3  1: Password login is on\n".into() }),
+                "selfupdate_check" => Ok(Answer { exit: 0, body: "Guard 9.9.9 is available <b>x</b>".into() }),
+                "selfupdate_install" => Ok(Answer { exit: 1, body: "the download does not match its checksum; nothing was changed".into() }),
+                "selfupdate_rollback" => Ok(Answer { exit: 0, body: "Guard is back to guard 0.9.1.".into() }),
                 "rebuild_export" => Ok(Answer { exit: 0, body: "purpose = \"web\"\nmodules = [\"ssh.server\"]\n".into() }),
                 _ => Err("no".into()),
             }
@@ -1541,6 +1604,29 @@ mod tests {
             !out.contains("<script>"),
             "server names must be escaped: {out}"
         );
+    }
+
+    #[test]
+    fn the_update_buttons_show_the_answer_and_a_failed_install_says_nothing_changed() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let check =
+            String::from_utf8(post(&a, "/updates/guard/check", &sid, &csrf, "").body).unwrap();
+        assert!(
+            check.contains("Guard 9.9.9 is available") && !check.contains("<b>x</b>"),
+            "{check}"
+        );
+        let install =
+            String::from_utf8(post(&a, "/updates/guard/install", &sid, &csrf, "").body).unwrap();
+        assert!(
+            install.contains("Not updated") && install.contains("nothing was changed"),
+            "{install}"
+        );
+        let back =
+            String::from_utf8(post(&a, "/updates/guard/rollback", &sid, &csrf, "").body).unwrap();
+        assert!(back.contains("Guard rolled back"), "{back}");
+        let no_csrf = post(&a, "/updates/guard/install", &sid, "wrong", "");
+        assert_ne!(no_csrf.status, 200);
     }
 
     #[test]
