@@ -388,7 +388,6 @@ fuzz/                      cargo-fuzz targets
 test/                      the container image, container-*.sh, vm-cycle.sh, fixture capture
 packaging/                 nFPM config for the .deb
 scripts/install.sh.tmpl    the per-release install script
-site/                      the user docs and landing page
 ```
 
 - **Library plus thin binary:** `main.rs` parses arguments and maps errors to exit codes; tests call the library directly.
