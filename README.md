@@ -13,24 +13,29 @@
 > [!NOTE]
 > **v0.9.2**: Debian 12/13 and Ubuntu 22.04/24.04/26.04 with systemd. Early release: expect changes before 1.0, and read [What is not proven yet](#what-is-not-proven-yet).
 
-## Quick start
+## Install
 
-On your server:
+Run this on your Linux server (Debian or Ubuntu, as a user with `sudo`). It downloads Guard, checks the download against the release's checksum list, and installs it:
 
 ```sh
-# 1. Download the file for your server from the latest release, then:
-tar -xzf guard-*-x86_64-unknown-linux-musl.tar.gz && cd guard-*/
-
-# 2. Look first. This changes nothing:
-./guard check
-
-# 3. Open the web page (prints a one-time link):
-sudo ./guard ui
+V=0.9.2; A=$(uname -m)   # x86_64 or aarch64
+B=https://github.com/shahtab123/server-guard/releases/download/v$V
+curl -fsSLO $B/guard-$V-$A-unknown-linux-musl.tar.gz -O $B/checksums.txt
+sha256sum -c --ignore-missing checksums.txt          # must say: OK
+tar -xzf guard-$V-$A-unknown-linux-musl.tar.gz
+sudo install -m 0755 guard-$V-$A-unknown-linux-musl/guard /usr/local/bin/guard
 ```
 
-To see the page, run `ssh -L 7420:127.0.0.1:7420 you@server` on your own computer, then open the link. Get the file from the [latest release](https://github.com/shahtab123/server-guard/releases/latest). Want to verify the download first? See [SECURITY.md](SECURITY.md).
+## Use it
 
-Prefer the terminal? `guard plan` shows the fixes, `sudo guard apply` makes them, `sudo guard undo --last` takes them back.
+```sh
+guard check       # look first; changes nothing
+sudo guard ui     # prints a one-time link to a web page on the server
+```
+
+To see the page, run `ssh -L 7420:127.0.0.1:7420 you@server` on your own computer, then open the link Guard printed.
+
+Prefer the terminal? `guard plan` shows the fixes, `sudo guard apply` makes them, `sudo guard undo --last` takes them back. Stronger checks of the download (signature, attestation) are in [SECURITY.md](SECURITY.md). To remove Guard, delete `/usr/local/bin/guard`.
 
 ## What you get
 
