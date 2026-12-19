@@ -60,11 +60,9 @@ pub fn score_of(findings: &[GuardFinding]) -> Score {
     let scored = passed_weight
         .saturating_add(failed_weight)
         .saturating_add(unknown_weight);
-    let value = if scored == 0 {
-        100
-    } else {
-        (100_u32.saturating_mul(passed_weight)) / scored
-    };
+    let value = (100_u32.saturating_mul(passed_weight))
+        .checked_div(scored)
+        .unwrap_or(100);
 
     Score {
         value,

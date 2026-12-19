@@ -23,14 +23,14 @@ pub fn clean(input: &str) -> String {
         }
     }
     let count = out.chars().count();
-    if input.chars().count() > count || count >= MAX_UNTRUSTED_CHARS {
-        if count >= MAX_UNTRUSTED_CHARS {
-            let keep: String = out
-                .chars()
-                .take(MAX_UNTRUSTED_CHARS.saturating_sub(1))
-                .collect();
-            return format!("{keep}…");
-        }
+    if (input.chars().count() > count || count >= MAX_UNTRUSTED_CHARS)
+        && count >= MAX_UNTRUSTED_CHARS
+    {
+        let keep: String = out
+            .chars()
+            .take(MAX_UNTRUSTED_CHARS.saturating_sub(1))
+            .collect();
+        return format!("{keep}…");
     }
     out
 }

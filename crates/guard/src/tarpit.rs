@@ -174,12 +174,12 @@ pub fn supervise() {
         let mut child: Option<std::process::Child> = None;
         loop {
             let want = Path::new(MARKER).exists();
-            if let Some(c) = child.as_mut() {
-                if c.try_wait().ok().flatten().is_some() || !want {
-                    let _ = c.kill();
-                    let _ = c.wait();
-                    child = None;
-                }
+            if let Some(c) = child.as_mut()
+                && (c.try_wait().ok().flatten().is_some() || !want)
+            {
+                let _ = c.kill();
+                let _ = c.wait();
+                child = None;
             }
             if want && child.is_none() {
                 match spawn_trap(&exe) {

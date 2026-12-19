@@ -209,10 +209,10 @@ pub fn add(user: &str, key: &PublicKey, hours: u64) -> Result<String, String> {
         );
     }
     let file = ssh.join("authorized_keys");
-    if let Ok(m) = std::fs::symlink_metadata(&file) {
-        if !m.is_file() {
-            return Err("authorized_keys is not a plain file, so Guard will not touch it.".into());
-        }
+    if let Ok(m) = std::fs::symlink_metadata(&file)
+        && !m.is_file()
+    {
+        return Err("authorized_keys is not a plain file, so Guard will not touch it.".into());
     }
     let id = random_id();
     let text = line(key, &id, now_secs() + hours * 3600);

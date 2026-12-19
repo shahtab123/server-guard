@@ -733,12 +733,11 @@ pub fn status_in(dir: &Path, id: &str, installed: bool, systemd: bool, os: &Os) 
             let mut it = t.split_whitespace();
             Some((it.next()?.parse::<u32>().ok()?, it.next()?.to_owned()))
         })
+        && pid_alive(pid)
     {
-        if pid_alive(pid) {
-            v.state = "working".into();
-            v.action = action;
-            return v;
-        }
+        v.state = "working".into();
+        v.action = action;
+        return v;
     }
     v.msg = std::fs::read_to_string(dir.join(format!("{id}.result")))
         .ok()
@@ -830,11 +829,11 @@ pub fn run(id: &str, action: Action) -> anyhow::Result<u8> {
     if !crate::root::running_as_root() {
         anyhow::bail!("this needs sudo");
     }
-    if action != Action::Remove {
-        if let Some(m) = crate::offline::refusal("download or update an add-on") {
-            println!("{m}");
-            return Ok(1);
-        }
+    if action != Action::Remove
+        && let Some(m) = crate::offline::refusal("download or update an add-on")
+    {
+        println!("{m}");
+        return Ok(1);
     }
     let os = parse_os_release(&std::fs::read_to_string("/etc/os-release").unwrap_or_default());
     let plan = steps(id, action, &os).map_err(anyhow::Error::msg)?;
@@ -849,10 +848,10 @@ pub fn run(id: &str, action: Action) -> anyhow::Result<u8> {
     if let Some(pid) = std::fs::read_to_string(job_path(id))
         .ok()
         .and_then(|t| t.split_whitespace().next()?.parse::<u32>().ok())
+        && pid_alive(pid)
+        && pid != std::process::id()
     {
-        if pid_alive(pid) && pid != std::process::id() {
-            anyhow::bail!("that add-on is already being changed");
-        }
+        anyhow::bail!("that add-on is already being changed");
     }
     write_file(
         &job_path(id),
@@ -882,23 +881,22 @@ pub fn run(id: &str, action: Action) -> anyhow::Result<u8> {
             .open(log_path(id))?;
         if let Err(e) = do_step(step, &rw) {
             log(&mut logf, &format!("FAILED: {e}"));
-            if let Step::Run { prog, args } = step {
-                if prog == "systemctl" {
-                    if let Some(svc) = args.last() {
-                        log(&mut logf, &format!("--- journal of {svc}"));
-                        let _ = run_program(
-                            "journalctl",
-                            &[
-                                "-u".into(),
-                                svc.clone(),
-                                "--no-pager".into(),
-                                "-n".into(),
-                                "25".into(),
-                            ],
-                            &rw,
-                        );
-                    }
-                }
+            if let Step::Run { prog, args } = step
+                && prog == "systemctl"
+                && let Some(svc) = args.last()
+            {
+                log(&mut logf, &format!("--- journal of {svc}"));
+                let _ = run_program(
+                    "journalctl",
+                    &[
+                        "-u".into(),
+                        svc.clone(),
+                        "--no-pager".into(),
+                        "-n".into(),
+                        "25".into(),
+                    ],
+                    &rw,
+                );
             }
             outcome = Err(e);
             break;
@@ -1014,7 +1012,7 @@ pub fn aide_summary(code: i32, report: &str) -> String {
         .lines()
         .filter(|l| !l.trim().is_empty())
         .take(60)
-        .map(|l| sanitize::clean(l))
+        .map(sanitize::clean)
         .collect();
     format!("{head}\n\n{}", lines.join("\n"))
 }

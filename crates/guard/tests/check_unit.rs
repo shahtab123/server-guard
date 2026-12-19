@@ -1,6 +1,7 @@
 //! Unit tests with FakeFs / FakeRunner. Linux-only (same as vps-ready).
 
 #![cfg(unix)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::path::Path;
 
@@ -145,12 +146,10 @@ fn world_readable_env_fails_secrets() {
 
 #[test]
 fn public_cert_names_are_not_secrets() {
-    assert!(!secret_name_for_test(
-        &Path::new("/etc/ssl/certs/fullchain.pem").to_path_buf()
-    ));
-    assert!(!secret_name_for_test(
-        &Path::new("/etc/ssl/certs/site.crt").to_path_buf()
-    ));
+    assert!(!secret_name_for_test(Path::new(
+        "/etc/ssl/certs/fullchain.pem"
+    )));
+    assert!(!secret_name_for_test(Path::new("/etc/ssl/certs/site.crt")));
 }
 
 #[test]

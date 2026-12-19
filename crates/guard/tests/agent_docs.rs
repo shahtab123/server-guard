@@ -1,6 +1,7 @@
 //! Keeps AGENTS.md, the skill file and llms.txt in step with the program.
 
 #![cfg(unix)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -183,14 +184,12 @@ fn every_helper_operation_and_add_on_is_in_the_docs() {
     let ui_doc = read("docs/ui.md");
     let mut ops = BTreeSet::new();
     for line in helper.lines() {
-        if let Some(rest) = line.trim_start().strip_prefix("(\"") {
-            if let Some((name, tail)) = rest.split_once('"') {
-                if tail.starts_with(", [")
-                    && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
-                {
-                    ops.insert(name.to_owned());
-                }
-            }
+        if let Some(rest) = line.trim_start().strip_prefix("(\"")
+            && let Some((name, tail)) = rest.split_once('"')
+            && tail.starts_with(", [")
+            && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+        {
+            ops.insert(name.to_owned());
         }
     }
     assert!(

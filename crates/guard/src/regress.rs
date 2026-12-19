@@ -99,16 +99,14 @@ pub fn due(now: u64, regress_on: bool, digest_on: bool) -> Vec<Alert> {
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok());
     let mut out = Vec::new();
-    if regress_on {
-        if let Some(b) = &before {
-            let bad = newly_failing(b, &report);
-            if !bad.is_empty() {
-                let list: Vec<String> = bad.iter().take(5).map(|(_, t)| t.clone()).collect();
-                out.push(Alert {
-                    title: "A protection stopped working".into(),
-                    body: list.join(" | "),
-                });
-            }
+    if regress_on && let Some(b) = &before {
+        let bad = newly_failing(b, &report);
+        if !bad.is_empty() {
+            let list: Vec<String> = bad.iter().take(5).map(|(_, t)| t.clone()).collect();
+            out.push(Alert {
+                title: "A protection stopped working".into(),
+                body: list.join(" | "),
+            });
         }
     }
     let mut digest_sent = last_digest;

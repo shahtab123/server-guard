@@ -48,7 +48,7 @@ fn run_vps(args: &[&str]) -> anyhow::Result<ExitCode> {
     let mut full = vec!["vps-ready".to_owned()];
     full.extend(args.iter().map(|s| (*s).to_owned()));
     let cli = vps_ready::cli::Cli::parse_from(&full);
-    vps_ready::cli::run(&cli).map_err(Into::into)
+    vps_ready::cli::run(&cli)
 }
 
 fn profile_arg(profile: Option<&str>, tmp: &Path) -> anyhow::Result<String> {

@@ -216,12 +216,12 @@ pub fn open_ports(inspect: &Value) -> Vec<(String, String)> {
                 else {
                     continue;
                 };
-                if matches!(ip, "0.0.0.0" | "::" | "") {
-                    if let Some((_, what)) = SENSITIVE.iter().find(|(p, _)| *p == port) {
-                        let item = (name.clone(), format!("{what} (port {port})"));
-                        if !out.contains(&item) {
-                            out.push(item);
-                        }
+                if matches!(ip, "0.0.0.0" | "::" | "")
+                    && let Some((_, what)) = SENSITIVE.iter().find(|(p, _)| *p == port)
+                {
+                    let item = (name.clone(), format!("{what} (port {port})"));
+                    if !out.contains(&item) {
+                        out.push(item);
                     }
                 }
             }
@@ -315,16 +315,15 @@ pub fn check_ports(fs: &dyn Fs, runner: &dyn Runner) -> GuardFinding {
             &Cmd::new("docker")
                 .args(args)
                 .timeout(Duration::from_secs(30)),
-        ) {
-            if let Ok(json) = serde_json::from_slice::<Value>(&out.stdout) {
-                lines.extend(open_ports(&json).into_iter().map(|(n, p)| {
-                    format!(
-                        "{}: {} is published to every network address",
-                        sanitize::clean(&n),
-                        p
-                    )
-                }));
-            }
+        ) && let Ok(json) = serde_json::from_slice::<Value>(&out.stdout)
+        {
+            lines.extend(open_ports(&json).into_iter().map(|(n, p)| {
+                format!(
+                    "{}: {} is published to every network address",
+                    sanitize::clean(&n),
+                    p
+                )
+            }));
         }
     }
     if lines.is_empty() {

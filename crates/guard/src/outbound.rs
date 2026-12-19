@@ -49,7 +49,7 @@ pub fn is_on() -> bool {
 
 /// Turn it on. Refuses to add the table twice.
 pub fn on(extra: &[u16]) -> Result<(), String> {
-    if extra.iter().any(|p| *p == 0) {
+    if extra.contains(&0) {
         return Err("A port number cannot be 0.".into());
     }
     if extra.len() > 20 {

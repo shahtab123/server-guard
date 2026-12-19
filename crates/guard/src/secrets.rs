@@ -303,7 +303,7 @@ fn is_distro_default_secret_path(path: &Path) -> bool {
 
 /// Helper for tests: whether a path would be flagged by name alone.
 #[must_use]
-pub fn secret_name_for_test(path: &PathBuf) -> bool {
+pub fn secret_name_for_test(path: &Path) -> bool {
     path.file_name()
         .and_then(|n| n.to_str())
         .is_some_and(is_secret_name)

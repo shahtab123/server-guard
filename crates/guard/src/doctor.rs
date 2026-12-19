@@ -50,11 +50,10 @@ pub struct DoctorReport {
 #[must_use]
 pub fn is_supported_release(id: &str, version_id: Option<&str>) -> bool {
     let id = id.to_ascii_lowercase();
-    match (id.as_str(), version_id) {
-        ("debian", Some("12") | Some("13")) => true,
-        ("ubuntu", Some("22.04") | Some("24.04")) => true,
-        _ => false,
-    }
+    matches!(
+        (id.as_str(), version_id),
+        ("debian", Some("12" | "13")) | ("ubuntu", Some("22.04" | "24.04"))
+    )
 }
 
 /// Builds a doctor report from facts and whether we are root.

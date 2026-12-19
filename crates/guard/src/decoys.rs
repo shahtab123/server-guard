@@ -178,10 +178,9 @@ fn write_private(path: &Path, text: &str) {
         .create_new(true)
         .mode(0o600)
         .open(&tmp)
+        && f.write_all(text.as_bytes()).is_ok()
     {
-        if f.write_all(text.as_bytes()).is_ok() {
-            let _ = std::fs::rename(&tmp, path);
-        }
+        let _ = std::fs::rename(&tmp, path);
     }
 }
 
@@ -624,12 +623,12 @@ pub fn supervise() {
         let mut child: Option<std::process::Child> = None;
         loop {
             let want = Path::new(AI_MARKER).exists();
-            if let Some(c) = child.as_mut() {
-                if c.try_wait().ok().flatten().is_some() || !want {
-                    let _ = c.kill();
-                    let _ = c.wait();
-                    child = None;
-                }
+            if let Some(c) = child.as_mut()
+                && (c.try_wait().ok().flatten().is_some() || !want)
+            {
+                let _ = c.kill();
+                let _ = c.wait();
+                child = None;
             }
             if want && child.is_none() {
                 match spawn_trap(&exe) {
@@ -722,7 +721,7 @@ pub fn status() -> Status {
     findings.extend(
         webshell::overview(Path::new(TRAP_FINDINGS), Path::new("/nonexistent"), &[]).findings,
     );
-    findings.sort_by(|a, b| b.time.cmp(&a.time));
+    findings.sort_by_key(|f| std::cmp::Reverse(f.time));
     findings.truncate(30);
     let on = Path::new(AI_MARKER).exists();
     let (drill_at, drill_steps) =

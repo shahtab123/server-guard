@@ -205,7 +205,7 @@ pub fn supervise() {
         let mut limit = Limit::default();
         let mut tick = 0u64;
         loop {
-            if tick % 30 == 0 {
+            if tick.is_multiple_of(30) {
                 accounts =
                     service_accounts(&std::fs::read_to_string("/etc/passwd").unwrap_or_default());
                 limit = Limit::parse(&std::fs::read_to_string(LIMIT_FILE).unwrap_or_default());

@@ -112,7 +112,7 @@ pub fn parse_requirements(text: &str) -> Vec<Pkg> {
 pub fn parse_cargo(text: &str) -> Vec<Pkg> {
     let mut out = Vec::new();
     let (mut name, mut ver, mut registry) = (String::new(), String::new(), false);
-    let mut flush = |n: &mut String, v: &mut String, r: &mut bool, out: &mut Vec<Pkg>| {
+    let flush = |n: &mut String, v: &mut String, r: &mut bool, out: &mut Vec<Pkg>| {
         if *r && !n.is_empty() {
             push(out, "crates.io", n, v);
         }
