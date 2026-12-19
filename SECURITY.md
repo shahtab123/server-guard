@@ -46,7 +46,7 @@ The latest minor version receives security fixes.
 
 ## Verifying a release
 
-**There is no signed release yet.** Once one exists, every release ships
+Every release since v0.9.0 ships
 `checksums.txt`, which lists the tarballs and the SBOM
 (`guard-<version>.cdx.json`). The release workflow signs it with Sigstore and
 attests the build provenance of each file.
