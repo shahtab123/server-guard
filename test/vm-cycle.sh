@@ -534,7 +534,7 @@ private_access_cycle() {
   [ "$rc" -eq 2 ] || die "apply from the public session exited $rc, expected 2"
   grep -q 'not through wg0: connect through wg0 first' "$tmp/public.out" ||
     die "apply from the public session was not refused as not through wg0"
-  grep -q 'ssh -t ci@10.77.0.1 sudo vps-ready apply' "$tmp/public.out" ||
+  grep -q 'ssh -t ci@10.77.0.1 sudo guard apply' "$tmp/public.out" ||
     die "the refusal does not give the command through wg0"
   vr history --json >"$tmp/history.json"
   [ "$(jq length "$tmp/history.json")" -eq 1 ] || die "the refused apply left a transaction"
@@ -1216,7 +1216,7 @@ wizard_done() {
   expect_rc /tmp/vr-wizard.rc 0
   vm cat /tmp/vr-wizard.out | tr -d '\r' >"$tmp/wizard.out"
   cat "$tmp/wizard.out"
-  grep -qF -- "-p 22 $1@127.0.0.1 sudo vps-ready confirm" "$tmp/wizard.out" ||
+  grep -qF -- "-p 22 $1@127.0.0.1 sudo guard confirm" "$tmp/wizard.out" ||
     die "the wizard's ssh line does not log in as $1"
   profile=$(sed -n 's/^  sudo vps-ready apply --profile //p' "$tmp/wizard.out")
   [ -n "$profile" ] || die "no \"Next time\" command"
