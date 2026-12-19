@@ -1701,9 +1701,32 @@ pub fn updates(
         return layout("Updates", "/updates", &b, shell);
     };
     b.push_str(&format!(
-        "<div class=\"card\"><h2>Guard <small>version {}</small></h2><p class=\"sub\">Guard never updates itself. Unless you turn on the <a href=\"/updatecheck\">version notice</a>, it never looks for new versions either, so nothing leaves this server. You install a new release yourself: download it, check its checksum, and replace the program file.</p></div>",
+        "<div class=\"card\"><h2>Guard <small>version {}</small></h2><p class=\"sub\">Guard never updates itself and never looks for new versions unless you press a button here or turn on the <a href=\"/updatecheck\">version notice</a>. Pressing a button asks GitHub (this project's own releases) and nothing about this server is sent. An update is downloaded, its checksum is compared with the release's list, its signature is checked when <code>cosign</code> is installed, and the old program is kept so you can go back.</p>",
         esc(&st.guard)
     ));
+    b.push_str("<div class=\"row\">");
+    b.push_str(&button_form(
+        "/updates/guard/check",
+        csrf,
+        &[],
+        "Look for a new version",
+        "ghost",
+    ));
+    b.push_str(&button_form(
+        "/updates/guard/install",
+        csrf,
+        &[],
+        "Update Guard now",
+        "btn",
+    ));
+    b.push_str(&button_form(
+        "/updates/guard/rollback",
+        csrf,
+        &[],
+        "Go back to the previous version",
+        "ghost",
+    ));
+    b.push_str("</div></div>");
     b.push_str("<div class=\"card\"><h2>Linux updates</h2>");
     if !st.apt {
         b.push_str("<p class=\"sub\">This server does not use apt (Debian or Ubuntu), so Guard cannot list its updates here.</p>");

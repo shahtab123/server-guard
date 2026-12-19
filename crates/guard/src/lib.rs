@@ -52,6 +52,7 @@ pub mod sanitize;
 pub mod score;
 pub mod secretfix;
 pub mod secrets;
+pub mod selfupdate;
 pub mod speed;
 pub mod tarpit;
 pub mod trapblock;

@@ -206,6 +206,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Replace this program with the newest release, only when you ask: `check`, `install`, `rollback`, `status`. Needs sudo.
+    Selfupdate {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Opt-in notice when a newer Guard exists (never updates itself): `status`, `on <https-address>`, `off`, `now`. Needs sudo.
     Updatecheck {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -526,6 +531,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Keys { args } => guard::keys::cli(&args),
         Commands::Changes { peek } => guard::changes::cli(peek),
         Commands::Areas => guard::areas::cli(),
+        Commands::Selfupdate { args } => guard::selfupdate::cli(&args),
         Commands::Updatecheck { args } => guard::updatecheck::cli(&args),
         Commands::Codewatch { args } => guard::codewatch::cli(&args),
         Commands::Rebuild { args } => guard::rebuild::cli(&args),

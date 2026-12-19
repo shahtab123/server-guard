@@ -286,6 +286,9 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         }
         ("codewatch_off", []) => run_timed(exe, &["codewatch", "off"], 20, false),
         ("codewatch_scan", []) => run_timed(exe, &["codewatch", "scan"], 400, false),
+        ("selfupdate_check", []) => run_timed(exe, &["selfupdate", "check"], 60, false),
+        ("selfupdate_install", []) => run_timed(exe, &["selfupdate", "install"], 400, false),
+        ("selfupdate_rollback", []) => run_timed(exe, &["selfupdate", "rollback"], 60, false),
         ("updatecheck_status", []) => run_timed(exe, &["updatecheck", "status"], 20, false),
         ("updatecheck_on", [u])
             if u.starts_with("https://")
