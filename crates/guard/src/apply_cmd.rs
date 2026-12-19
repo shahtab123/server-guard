@@ -106,12 +106,7 @@ pub fn plan(profile: Option<&str>, modules: &[String], json: bool) -> anyhow::Re
         // Upstream plan --json already printed; add a sibling line with map + next_step.
         let map: serde_json::Value = PERSONAL_MODULES
             .iter()
-            .map(|id| {
-                (
-                    (*id).to_owned(),
-                    json!(findings_cleared_by(id)),
-                )
-            })
+            .map(|id| ((*id).to_owned(), json!(findings_cleared_by(id))))
             .collect::<serde_json::Map<_, _>>()
             .into();
         let extra = json!({
@@ -343,8 +338,8 @@ pub fn setup_plan(config: Option<&Path>, json: bool) -> anyhow::Result<u8> {
     let tmp = tempfile_dir()?;
     let profile_path = if let Some(cfg) = config {
         // Accept a guard.toml that either is a profile or points at one.
-        let text = std::fs::read_to_string(cfg)
-            .with_context(|| format!("reading {}", cfg.display()))?;
+        let text =
+            std::fs::read_to_string(cfg).with_context(|| format!("reading {}", cfg.display()))?;
         if text.contains("[modules.") || text.contains("extends") {
             cfg.display().to_string()
         } else {
@@ -394,7 +389,7 @@ fn tempfile_dir() -> anyhow::Result<std::path::PathBuf> {
 }
 
 fn exit_u8(code: ExitCode) -> u8 {
-    // ExitCode has no public as_u8 on stable in all versions; use to_string trick via Debug? 
+    // ExitCode has no public as_u8 on stable in all versions; use to_string trick via Debug?
     // Actually we can use: code is SUCCESS -> 0, else try known constants.
     if code == ExitCode::SUCCESS {
         0
@@ -443,12 +438,23 @@ pub fn readback_lines(report: &crate::check::CheckReport, modules: &[String]) ->
         if ids.is_empty() {
             continue;
         }
-        let mine: Vec<_> = report.findings.iter().filter(|f| ids.contains(&f.id.as_str())).collect();
-        let bad: Vec<&str> = mine.iter().filter(|f| f.status == Status::Fail).map(|f| f.id.as_str()).collect();
+        let mine: Vec<_> = report
+            .findings
+            .iter()
+            .filter(|f| ids.contains(&f.id.as_str()))
+            .collect();
+        let bad: Vec<&str> = mine
+            .iter()
+            .filter(|f| f.status == Status::Fail)
+            .map(|f| f.id.as_str())
+            .collect();
         let line = if mine.is_empty() {
             format!("{m}: could not be read back")
         } else if !bad.is_empty() {
-            format!("{m}: DID NOT TAKE EFFECT ({} still failing)", bad.join(", "))
+            format!(
+                "{m}: DID NOT TAKE EFFECT ({} still failing)",
+                bad.join(", ")
+            )
         } else if mine.iter().any(|f| f.status == Status::Unknown) {
             format!("{m}: could not be confirmed")
         } else {
@@ -465,8 +471,18 @@ fn print_readback(modules: &[String], dry_run: bool) {
         println!("\nSimulated: nothing was changed.");
         return;
     }
-    let mods: Vec<String> = if modules.is_empty() { crate::profile::PERSONAL_MODULES.iter().map(|s| (*s).to_owned()).collect() } else { modules.to_vec() };
-    let options = crate::check::CheckOptions { kev: crate::check::kev_options(None, None, false, false, None), breakin: false };
+    let mods: Vec<String> = if modules.is_empty() {
+        crate::profile::PERSONAL_MODULES
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect()
+    } else {
+        modules.to_vec()
+    };
+    let options = crate::check::CheckOptions {
+        kev: crate::check::kev_options(None, None, false, false, None),
+        breakin: false,
+    };
     match crate::check::run_check_on_root(Path::new("/"), &options) {
         Ok(r) => {
             let lines = readback_lines(&r, &mods);
@@ -502,19 +518,41 @@ mod readback_tests {
             })
             .collect();
         let score = crate::score::score_of(&findings);
-        crate::check::CheckReport { tool: "guard".into(), schema: 1, things_to_fix: score.things_to_fix(), score, findings, notices: vec![], breakin: None }
+        crate::check::CheckReport {
+            tool: "guard".into(),
+            schema: 1,
+            things_to_fix: score.things_to_fix(),
+            score,
+            findings,
+            notices: vec![],
+            breakin: None,
+        }
     }
 
     #[test]
     fn a_fix_is_confirmed_only_when_the_fresh_check_says_so() {
-        let mods = vec!["ssh.bruteforce".to_owned(), "updates.auto".to_owned(), "nothing.known".to_owned()];
-        let r = report(&[("SSH-008", Status::Pass), ("UPD-001", Status::Fail), ("UPD-002", Status::Pass)]);
+        let mods = vec![
+            "ssh.bruteforce".to_owned(),
+            "updates.auto".to_owned(),
+            "nothing.known".to_owned(),
+        ];
+        let r = report(&[
+            ("SSH-008", Status::Pass),
+            ("UPD-001", Status::Fail),
+            ("UPD-002", Status::Pass),
+        ]);
         let l = readback_lines(&r, &mods);
         assert_eq!(l.len(), 2, "an unknown module is not mentioned");
         assert_eq!(l[0], "ssh.bruteforce: confirmed");
         assert!(l[1].contains("DID NOT TAKE EFFECT") && l[1].contains("UPD-001"));
         let unknown = report(&[("SSH-008", Status::Unknown)]);
-        assert!(readback_lines(&unknown, &["ssh.bruteforce".to_owned()])[0].contains("could not be confirmed"));
-        assert!(readback_lines(&report(&[]), &["ssh.bruteforce".to_owned()])[0].contains("could not be read back"));
+        assert!(
+            readback_lines(&unknown, &["ssh.bruteforce".to_owned()])[0]
+                .contains("could not be confirmed")
+        );
+        assert!(
+            readback_lines(&report(&[]), &["ssh.bruteforce".to_owned()])[0]
+                .contains("could not be read back")
+        );
     }
 }

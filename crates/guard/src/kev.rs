@@ -88,7 +88,11 @@ pub fn check(
     let catalog = match load_kev(fs, runner, options) {
         Ok(c) => c,
         Err(reason) => {
-            return unknown_finding(id, title, &format!("The KEV list could not be read. {reason}"));
+            return unknown_finding(
+                id,
+                title,
+                &format!("The KEV list could not be read. {reason}"),
+            );
         }
     };
 
@@ -154,19 +158,20 @@ pub fn check(
                 None => {
                     // Package not installed: this fix row does not apply.
                 }
-                Some(installed_ver) => match compare_versions(runner, installed_ver, &fix.version)
-                {
-                    Ok(OrderingResult::Less) => {
-                        failed.push(format!(
-                            "{cve}: {} {} is older than fixed {}",
-                            fix.package, installed_ver, fix.version
-                        ));
+                Some(installed_ver) => {
+                    match compare_versions(runner, installed_ver, &fix.version) {
+                        Ok(OrderingResult::Less) => {
+                            failed.push(format!(
+                                "{cve}: {} {} is older than fixed {}",
+                                fix.package, installed_ver, fix.version
+                            ));
+                        }
+                        Ok(OrderingResult::Greater | OrderingResult::Equal) => {}
+                        Err(reason) => {
+                            unknown_reasons.push(format!("{cve}: {reason}"));
+                        }
                     }
-                    Ok(OrderingResult::Greater | OrderingResult::Equal) => {}
-                    Err(reason) => {
-                        unknown_reasons.push(format!("{cve}: {reason}"));
-                    }
-                },
+                }
             }
         }
     }
@@ -295,11 +300,7 @@ fn compare_versions(
     }
 }
 
-fn load_kev(
-    fs: &dyn Fs,
-    runner: &dyn Runner,
-    options: &KevOptions,
-) -> Result<KevCatalog, String> {
+fn load_kev(fs: &dyn Fs, runner: &dyn Runner, options: &KevOptions) -> Result<KevCatalog, String> {
     if let Some(path) = &options.kev_file {
         let bytes = fs
             .read(path)
@@ -331,8 +332,7 @@ fn load_security(
     }
     if options.fetch_security {
         let url = options.security_url.as_deref().ok_or_else(|| {
-            " --fetch-security needs --security-url <https URL> (no default download)"
-                .to_owned()
+            " --fetch-security needs --security-url <https URL> (no default download)".to_owned()
         })?;
         if !url.starts_with("https://") {
             return Err("security URL must be https://".into());
@@ -365,10 +365,10 @@ fn curl_https(runner: &dyn Runner, url: &str) -> Result<String, String> {
 }
 
 fn installed_versions(runner: &dyn Runner) -> Result<BTreeMap<String, String>, String> {
-    let cmd = Cmd::new("dpkg-query").arg("-W").arg("-f=${Package}\t${Version}\n");
-    let out = runner
-        .run(&cmd)
-        .map_err(|e| format!("dpkg-query: {e}"))?;
+    let cmd = Cmd::new("dpkg-query")
+        .arg("-W")
+        .arg("-f=${Package}\t${Version}\n");
+    let out = runner.run(&cmd).map_err(|e| format!("dpkg-query: {e}"))?;
     if !out.ok() {
         return Err(format!("dpkg-query exited {}", out.status));
     }

@@ -60,15 +60,28 @@ fn path_for(domain: &str) -> String {
 #[must_use]
 pub fn list_in(dir: &Path) -> Vec<(String, u16)> {
     let mut out = Vec::new();
-    let Ok(rd) = std::fs::read_dir(dir) else { return out };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return out;
+    };
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
-        let Some(domain) = name.strip_prefix("guard-").and_then(|n| n.strip_suffix(".caddy")) else { continue };
+        let Some(domain) = name
+            .strip_prefix("guard-")
+            .and_then(|n| n.strip_suffix(".caddy"))
+        else {
+            continue;
+        };
         if !valid_domain(domain) || !e.file_type().is_ok_and(|t| t.is_file()) {
             continue;
         }
         let text = std::fs::read_to_string(e.path()).unwrap_or_default();
-        let port = text.lines().find_map(|l| l.trim().strip_prefix("reverse_proxy 127.0.0.1:")?.trim().parse::<u16>().ok());
+        let port = text.lines().find_map(|l| {
+            l.trim()
+                .strip_prefix("reverse_proxy 127.0.0.1:")?
+                .trim()
+                .parse::<u16>()
+                .ok()
+        });
         if let Some(p) = port {
             out.push((domain.to_owned(), p));
         }
@@ -85,8 +98,18 @@ fn caddy(args: &[&str]) -> Result<String, String> {
         .stdin(Stdio::null())
         .output()
         .map_err(|e| e.to_string())?;
-    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    if out.status.success() { Ok(text) } else { Err(sanitize::clean(text.lines().last().unwrap_or("caddy failed"))) }
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    if out.status.success() {
+        Ok(text)
+    } else {
+        Err(sanitize::clean(
+            text.lines().last().unwrap_or("caddy failed"),
+        ))
+    }
 }
 
 fn reload() -> Result<(), String> {
@@ -97,7 +120,11 @@ fn reload() -> Result<(), String> {
         .stdin(Stdio::null())
         .status()
         .map_err(|e| e.to_string())?;
-    if st.success() { Ok(()) } else { Err("Caddy would not reload.".into()) }
+    if st.success() {
+        Ok(())
+    } else {
+        Err("Caddy would not reload.".into())
+    }
 }
 
 /// Adds or replaces a site. The change is undone if Caddy does not accept the whole config.
@@ -107,7 +134,10 @@ pub fn add(domain: &str, port: u16) -> Result<(), String> {
         return Err("Easy HTTPS is not installed. Add it from the Add-ons page first.".into());
     }
     if !valid_domain(domain) {
-        return Err("Use a name like app.example.com (lower case letters, digits, hyphens and a dot).".into());
+        return Err(
+            "Use a name like app.example.com (lower case letters, digits, hyphens and a dot)."
+                .into(),
+        );
     }
     if !valid_port(port) {
         return Err("Use the port your app listens on (not 22, 80, 443, 2019 or 7420).".into());
@@ -115,8 +145,15 @@ pub fn add(domain: &str, port: u16) -> Result<(), String> {
     let path = path_for(domain);
     let old = std::fs::read(&path).ok();
     std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
-    let mut f = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o644).open(&path).map_err(|e| e.to_string())?;
-    f.write_all(site_text(domain, port).as_bytes()).map_err(|e| e.to_string())?;
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .mode(0o644)
+        .open(&path)
+        .map_err(|e| e.to_string())?;
+    f.write_all(site_text(domain, port).as_bytes())
+        .map_err(|e| e.to_string())?;
     drop(f);
     let undo = |old: &Option<Vec<u8>>| match old {
         Some(b) => {
@@ -126,7 +163,13 @@ pub fn add(domain: &str, port: u16) -> Result<(), String> {
             let _ = std::fs::remove_file(&path);
         }
     };
-    if let Err(e) = caddy(&["validate", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]) {
+    if let Err(e) = caddy(&[
+        "validate",
+        "--config",
+        "/etc/caddy/Caddyfile",
+        "--adapter",
+        "caddyfile",
+    ]) {
         undo(&old);
         return Err(format!("Caddy did not accept it, so nothing changed: {e}"));
     }
@@ -198,7 +241,24 @@ mod tests {
         for ok in ["app.example.com", "a-b.example.co.uk", "x1.io"] {
             assert!(valid_domain(ok), "{ok}");
         }
-        for bad in ["", "localhost", "Example.com", "a b.com", "a.com\nb.com", "a.com {", "1.2.3.4", "-a.com", "a-.com", ".a.com", "a.com.", "a..com", "*.example.com", "a.com/x", "a_b.com", "é.com"] {
+        for bad in [
+            "",
+            "localhost",
+            "Example.com",
+            "a b.com",
+            "a.com\nb.com",
+            "a.com {",
+            "1.2.3.4",
+            "-a.com",
+            "a-.com",
+            ".a.com",
+            "a.com.",
+            "a..com",
+            "*.example.com",
+            "a.com/x",
+            "a_b.com",
+            "é.com",
+        ] {
             assert!(!valid_domain(bad), "{bad}");
         }
         assert!(!valid_domain(&format!("{}.com", "a".repeat(64))));
@@ -216,7 +276,11 @@ mod tests {
     fn site_text_reaches_only_this_server_and_sets_headers() {
         let t = site_text("app.example.com", 3000);
         assert!(t.contains("app.example.com {") && t.contains("reverse_proxy 127.0.0.1:3000"));
-        assert!(t.contains("Strict-Transport-Security") && t.contains("nosniff") && t.contains("-Server"));
+        assert!(
+            t.contains("Strict-Transport-Security")
+                && t.contains("nosniff")
+                && t.contains("-Server")
+        );
     }
 
     #[test]
@@ -224,9 +288,17 @@ mod tests {
         let d = std::env::temp_dir().join(format!("guard-https-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("guard-app.example.com.caddy"), site_text("app.example.com", 3000)).unwrap();
+        std::fs::write(
+            d.join("guard-app.example.com.caddy"),
+            site_text("app.example.com", 3000),
+        )
+        .unwrap();
         std::fs::write(d.join("other.caddy"), site_text("x.example.com", 1)).unwrap();
-        std::fs::write(d.join("guard-bad name.caddy"), site_text("y.example.com", 2)).unwrap();
+        std::fs::write(
+            d.join("guard-bad name.caddy"),
+            site_text("y.example.com", 2),
+        )
+        .unwrap();
         assert_eq!(list_in(&d), vec![("app.example.com".to_owned(), 3000)]);
         let _ = std::fs::remove_dir_all(&d);
     }

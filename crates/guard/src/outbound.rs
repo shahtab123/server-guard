@@ -13,7 +13,11 @@ const BASE_TCP: &[u16] = &[22, 53, 80, 443, 853];
 const BASE_UDP: &[u16] = &[53, 123, 443, 853];
 
 fn list(ports: &[u16]) -> String {
-    ports.iter().map(u16::to_string).collect::<Vec<_>>().join(", ")
+    ports
+        .iter()
+        .map(u16::to_string)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The nft script. `extra` are more TCP ports the owner chose to allow (mail, a database service, and so on).
@@ -52,7 +56,9 @@ pub fn on(extra: &[u16]) -> Result<(), String> {
         return Err("Allow at most 20 extra ports.".into());
     }
     if is_on() {
-        return Err("The outgoing lock is already on. Run guard outbound off first to change it.".into());
+        return Err(
+            "The outgoing lock is already on. Run guard outbound off first to change it.".into(),
+        );
     }
     nft(Some(&rules(extra)), &["-f", "-"])
 }

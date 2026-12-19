@@ -47,13 +47,22 @@ pub fn inspect_dropping(path: &Path, drop: u32) -> Option<Candidate> {
     if !(md.is_file() || md.is_dir()) {
         return None;
     }
-    Some(Candidate { path: path.to_owned(), mode: md.mode() & 0o7777, id: (md.dev(), md.ino()), drop })
+    Some(Candidate {
+        path: path.to_owned(),
+        mode: md.mode() & 0o7777,
+        id: (md.dev(), md.ino()),
+        drop,
+    })
 }
 
 /// The ones in `paths` that others can currently write.
 #[must_use]
 pub fn candidates_from(paths: &[PathBuf]) -> Vec<Candidate> {
-    paths.iter().filter_map(|p| inspect(p)).filter(|c| c.new_mode() != c.mode).collect()
+    paths
+        .iter()
+        .filter_map(|p| inspect(p))
+        .filter(|c| c.new_mode() != c.mode)
+        .collect()
 }
 
 /// Every cron file, `authorized_keys` file and `.ssh` folder that may need tightening.
@@ -61,7 +70,13 @@ pub fn candidates_from(paths: &[PathBuf]) -> Vec<Candidate> {
 pub fn watched_paths(root: &Path) -> Vec<PathBuf> {
     let at = |p: &str| root.join(p.trim_start_matches('/'));
     let mut v = vec![at("/etc/crontab")];
-    for d in ["/etc/cron.d", "/etc/cron.hourly", "/etc/cron.daily", "/etc/cron.weekly", "/etc/cron.monthly"] {
+    for d in [
+        "/etc/cron.d",
+        "/etc/cron.hourly",
+        "/etc/cron.daily",
+        "/etc/cron.weekly",
+        "/etc/cron.monthly",
+    ] {
         if let Ok(rd) = std::fs::read_dir(at(d)) {
             let mut e: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
             e.sort();
@@ -93,15 +108,31 @@ pub fn plan_text(list: &[Candidate]) -> String {
     if list.is_empty() {
         return "Nothing to tighten. No scheduled job or SSH key list can be edited by other users.\n".into();
     }
-    let mut s = format!("Remove the right to write from group and others on {} item(s). Their content is not touched.\n", list.len());
+    let mut s = format!(
+        "Remove the right to write from group and others on {} item(s). Their content is not touched.\n",
+        list.len()
+    );
     for c in list {
-        let _ = writeln!(s, "  {}  {:04o} -> {:04o}", sanitize::clean(&c.path.to_string_lossy()), c.mode, c.new_mode());
+        let _ = writeln!(
+            s,
+            "  {}  {:04o} -> {:04o}",
+            sanitize::clean(&c.path.to_string_lossy()),
+            c.mode,
+            c.new_mode()
+        );
     }
     s
 }
 
 fn journal_line(c: &Candidate) -> String {
-    format!("{}\t{:o}\t{:o}\t{}\t{}", c.path.display(), c.mode, c.new_mode(), c.id.0, c.id.1)
+    format!(
+        "{}\t{:o}\t{:o}\t{}\t{}",
+        c.path.display(),
+        c.mode,
+        c.new_mode(),
+        c.id.0,
+        c.id.1
+    )
 }
 
 /// Applies the plan. Returns lines saying what happened.
@@ -131,9 +162,16 @@ pub fn apply(list: &[Candidate], journal: &Path) -> Vec<String> {
             let _ = std::fs::DirBuilder::new().recursive(true).create(parent);
             let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
         }
-        let saved = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(journal).and_then(|mut j| writeln!(j, "{}", journal_line(c)));
+        let saved = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .mode(0o600)
+            .open(journal)
+            .and_then(|mut j| writeln!(j, "{}", journal_line(c)));
         if let Err(e) = saved {
-            out.push(format!("{shown}: skipped, could not save the old permissions ({e})"));
+            out.push(format!(
+                "{shown}: skipped, could not save the old permissions ({e})"
+            ));
             continue;
         }
         match file.set_permissions(std::fs::Permissions::from_mode(c.new_mode())) {
@@ -150,8 +188,17 @@ pub fn restore(journal: &Path) -> Vec<String> {
     let (mut out, mut keep) = (Vec::new(), Vec::new());
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
         let f: Vec<&str> = line.split('\t').collect();
-        let [path, old, set, dev, ino] = f.as_slice() else { continue };
-        let (Ok(old), Ok(set), Ok(dev), Ok(ino)) = (u32::from_str_radix(old, 8), u32::from_str_radix(set, 8), dev.parse::<u64>(), ino.parse::<u64>()) else { continue };
+        let [path, old, set, dev, ino] = f.as_slice() else {
+            continue;
+        };
+        let (Ok(old), Ok(set), Ok(dev), Ok(ino)) = (
+            u32::from_str_radix(old, 8),
+            u32::from_str_radix(set, 8),
+            dev.parse::<u64>(),
+            ino.parse::<u64>(),
+        ) else {
+            continue;
+        };
         let shown = sanitize::clean(path);
         let Some(now) = inspect(Path::new(path)) else {
             out.push(format!("{shown}: gone, nothing to put back"));
@@ -160,8 +207,12 @@ pub fn restore(journal: &Path) -> Vec<String> {
         if now.id != (dev, ino) {
             out.push(format!("{shown}: is a different item now, left alone"));
         } else if now.mode != set {
-            out.push(format!("{shown}: permissions were changed by someone else, left alone"));
-        } else if let Err(e) = std::fs::File::open(path).and_then(|f| f.set_permissions(std::fs::Permissions::from_mode(old))) {
+            out.push(format!(
+                "{shown}: permissions were changed by someone else, left alone"
+            ));
+        } else if let Err(e) = std::fs::File::open(path)
+            .and_then(|f| f.set_permissions(std::fs::Permissions::from_mode(old)))
+        {
             out.push(format!("{shown}: could not put back ({e})"));
             keep.push(line.to_owned());
         } else {
@@ -179,21 +230,35 @@ pub fn restore(journal: &Path) -> Vec<String> {
 /// How many changes can still be put back.
 #[must_use]
 pub fn restorable(journal: &Path) -> usize {
-    std::fs::read_to_string(journal).map_or(0, |t| t.lines().filter(|l| !l.trim().is_empty()).count())
+    std::fs::read_to_string(journal)
+        .map_or(0, |t| t.lines().filter(|l| !l.trim().is_empty()).count())
 }
 
 fn note_history(what: &str) {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    crate::chain::append(Path::new(HISTORY), &format!("{}  {what}", crate::rescue::format_unix(now)));
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    crate::chain::append(
+        Path::new(HISTORY),
+        &format!("{}  {what}", crate::rescue::format_unix(now)),
+    );
 }
 
 /// `guard perms plan | hash | apply <hash> | count | restore`. Needs root.
 pub fn cli(args: &[String]) -> anyhow::Result<u8> {
     anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
     let journal = Path::new(JOURNAL);
-    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+    match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
         ["plan"] => print!("{}", plan_text(&candidates())),
-        ["hash"] => println!("{}", crate::ui::helper::plan_hash(&plan_text(&candidates()))),
+        ["hash"] => println!(
+            "{}",
+            crate::ui::helper::plan_hash(&plan_text(&candidates()))
+        ),
         ["apply", hash] => {
             let list = candidates();
             if crate::ui::helper::plan_hash(&plan_text(&list)) != *hash {
@@ -204,7 +269,10 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
             for l in &done {
                 println!("{l}");
             }
-            note_history(&format!("tighten permissions: {} item(s) changed", done.iter().filter(|l| l.contains(" -> ")).count()));
+            note_history(&format!(
+                "tighten permissions: {} item(s) changed",
+                done.iter().filter(|l| l.contains(" -> ")).count()
+            ));
         }
         ["count"] => println!("{}", restorable(journal)),
         ["restore"] => {
@@ -215,7 +283,10 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
             if done.is_empty() {
                 println!("Nothing to put back.");
             }
-            note_history(&format!("restore permissions: {} item(s) put back", done.iter().filter(|l| l.contains(" -> ")).count()));
+            note_history(&format!(
+                "restore permissions: {} item(s) put back",
+                done.iter().filter(|l| l.contains(" -> ")).count()
+            ));
         }
         _ => anyhow::bail!("usage: guard perms plan | apply <hash> | restore"),
     }
@@ -252,14 +323,31 @@ mod tests {
         mk(&cron, 0o666);
         mk(&keys, 0o664);
         mk(&fine, 0o644);
-        std::fs::set_permissions(d.join("home/bob/.ssh"), std::fs::Permissions::from_mode(0o777)).unwrap();
+        std::fs::set_permissions(
+            d.join("home/bob/.ssh"),
+            std::fs::Permissions::from_mode(0o777),
+        )
+        .unwrap();
         let list = candidates_from(&watched_paths(&d));
-        let names: Vec<String> = list.iter().map(|c| c.path.strip_prefix(&d).unwrap().display().to_string()).collect();
-        assert_eq!(names, ["etc/cron.d/job", "home/bob/.ssh", "home/bob/.ssh/authorized_keys"]);
+        let names: Vec<String> = list
+            .iter()
+            .map(|c| c.path.strip_prefix(&d).unwrap().display().to_string())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "etc/cron.d/job",
+                "home/bob/.ssh",
+                "home/bob/.ssh/authorized_keys"
+            ]
+        );
         let j = d.join("journal");
         let done = apply(&list, &j);
         assert!(done.iter().all(|l| l.contains(" -> ")), "{done:?}");
-        assert_eq!((mode_of(&cron), mode_of(&keys), mode_of(&fine)), (0o644, 0o644, 0o644));
+        assert_eq!(
+            (mode_of(&cron), mode_of(&keys), mode_of(&fine)),
+            (0o644, 0o644, 0o644)
+        );
         assert_eq!(mode_of(&d.join("home/bob/.ssh")), 0o755);
         assert_eq!(std::fs::read_to_string(&cron).unwrap(), "x\n");
         assert_eq!(restorable(&j), 3);

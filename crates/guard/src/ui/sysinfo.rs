@@ -45,7 +45,11 @@ pub fn cpu_percent(loadavg: &str, cores: usize) -> Option<u32> {
 #[must_use]
 pub fn disk_percent(df: &str) -> Option<u32> {
     let line = df.lines().nth(1)?;
-    line.split_whitespace().nth(4)?.trim_end_matches('%').parse().ok()
+    line.split_whitespace()
+        .nth(4)?
+        .trim_end_matches('%')
+        .parse()
+        .ok()
 }
 
 /// "3d 4h", "5h 12m" or "7m".
@@ -86,8 +90,12 @@ pub fn read() -> Sys {
             .map(|s| s.trim().to_owned())
             .unwrap_or_else(|_| "this server".into()),
         os: os_name(),
-        cpu_pct: std::fs::read_to_string("/proc/loadavg").ok().and_then(|t| cpu_percent(&t, cores)),
-        mem_pct: std::fs::read_to_string("/proc/meminfo").ok().and_then(|t| mem_percent(&t)),
+        cpu_pct: std::fs::read_to_string("/proc/loadavg")
+            .ok()
+            .and_then(|t| cpu_percent(&t, cores)),
+        mem_pct: std::fs::read_to_string("/proc/meminfo")
+            .ok()
+            .and_then(|t| mem_percent(&t)),
         disk_pct: df.as_deref().and_then(disk_percent),
         uptime: std::fs::read_to_string("/proc/uptime")
             .ok()

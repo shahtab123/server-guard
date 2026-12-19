@@ -20,7 +20,10 @@ const TAIL: u64 = 4 << 20;
 /// Whether `text` sets the engine to `On`, `DetectionOnly` or `Off` (the last setting wins), as Apache would read it.
 #[must_use]
 pub fn engine(text: &str) -> Option<String> {
-    text.lines().filter_map(|l| l.trim().strip_prefix("SecRuleEngine ")).map(|v| v.trim().to_owned()).next_back()
+    text.lines()
+        .filter_map(|l| l.trim().strip_prefix("SecRuleEngine "))
+        .map(|v| v.trim().to_owned())
+        .next_back()
 }
 
 /// The same text with the engine line set to `mode` (added when missing).
@@ -47,10 +50,14 @@ pub fn with_engine(text: &str, mode: &str) -> String {
 #[must_use]
 pub fn messages(log: &str) -> Vec<(String, u32)> {
     let mut m: BTreeMap<String, u32> = BTreeMap::new();
-    for l in log.lines().filter(|l| l.starts_with("Message:") || l.starts_with("ModSecurity:")) {
+    for l in log
+        .lines()
+        .filter(|l| l.starts_with("Message:") || l.starts_with("ModSecurity:"))
+    {
         if let Some(rest) = l.split("[msg \"").nth(1) {
             if let Some(msg) = rest.split('"').next() {
-                *m.entry(sanitize::clean(msg).chars().take(120).collect()).or_default() += 1;
+                *m.entry(sanitize::clean(msg).chars().take(120).collect())
+                    .or_default() += 1;
             }
         }
     }
@@ -62,11 +69,16 @@ pub fn messages(log: &str) -> Vec<(String, u32)> {
 /// How many logged requests the anomaly score says would be (or were) refused.
 #[must_use]
 pub fn would_block(msgs: &[(String, u32)]) -> u32 {
-    msgs.iter().filter(|(m, _)| m.contains("Anomaly Score Exceeded")).map(|(_, n)| n).sum()
+    msgs.iter()
+        .filter(|(m, _)| m.contains("Anomaly Score Exceeded"))
+        .map(|(_, n)| n)
+        .sum()
 }
 
 fn tail_of(path: &str) -> String {
-    let Ok(mut f) = std::fs::File::open(path) else { return String::new() };
+    let Ok(mut f) = std::fs::File::open(path) else {
+        return String::new();
+    };
     let len = f.metadata().map_or(0, |m| m.len());
     let _ = f.seek(SeekFrom::Start(len.saturating_sub(TAIL)));
     let mut buf = Vec::new();
@@ -75,13 +87,33 @@ fn tail_of(path: &str) -> String {
 }
 
 fn tool(name: &str) -> Option<String> {
-    ["/usr/sbin", "/usr/bin", "/sbin", "/bin"].iter().map(|d| format!("{d}/{name}")).find(|p| Path::new(p).exists())
+    ["/usr/sbin", "/usr/bin", "/sbin", "/bin"]
+        .iter()
+        .map(|d| format!("{d}/{name}"))
+        .find(|p| Path::new(p).exists())
 }
 
 fn quiet(name: &str, args: &[&str]) -> Result<(), String> {
     let p = tool(name).ok_or_else(|| format!("{name} is not installed"))?;
-    let o = Command::new(p).args(args).env_clear().env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output().map_err(|e| e.to_string())?;
-    if o.status.success() { Ok(()) } else { Err(sanitize::clean(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("failed"))) }
+    let o = Command::new(p)
+        .args(args)
+        .env_clear()
+        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .output()
+        .map_err(|e| e.to_string())?;
+    if o.status.success() {
+        Ok(())
+    } else {
+        Err(sanitize::clean(
+            String::from_utf8_lossy(&o.stderr)
+                .lines()
+                .last()
+                .unwrap_or("failed"),
+        ))
+    }
 }
 
 /// Whether the add-on is installed.
@@ -103,22 +135,34 @@ pub fn set_mode(mode: &str) -> Result<String, String> {
     std::fs::write(CONF, with_engine(&old, mode)).map_err(|e| e.to_string())?;
     if let Err(e) = quiet("apache2ctl", &["configtest"]) {
         let _ = std::fs::write(CONF, &old);
-        return Err(format!("Apache refused the new setting, so the old one was put back: {e}"));
+        return Err(format!(
+            "Apache refused the new setting, so the old one was put back: {e}"
+        ));
     }
     if let Err(e) = quiet("systemctl", &["reload", "apache2"]) {
         let _ = std::fs::write(CONF, &old);
         let _ = quiet("systemctl", &["reload", "apache2"]);
-        return Err(format!("Apache could not reload, so the old setting was put back: {e}"));
+        return Err(format!(
+            "Apache could not reload, so the old setting was put back: {e}"
+        ));
     }
     Ok(format!("The web firewall is now in {} mode.", label(mode)))
 }
 
 fn anyhow_free(mode: &str) -> Result<(), String> {
-    if matches!(mode, "On" | "DetectionOnly") { Ok(()) } else { Err("Unknown mode.".into()) }
+    if matches!(mode, "On" | "DetectionOnly") {
+        Ok(())
+    } else {
+        Err("Unknown mode.".into())
+    }
 }
 
 fn label(mode: &str) -> &'static str {
-    if mode == "On" { "blocking" } else { "detect-only" }
+    if mode == "On" {
+        "blocking"
+    } else {
+        "detect-only"
+    }
 }
 
 /// Status text: first line `off`, `detect`, `block` or `unknown`.
@@ -134,8 +178,13 @@ pub fn status_text() -> String {
         _ => "unknown",
     };
     let m = messages(&tail_of(AUDIT));
-    let rules = Path::new("/usr/share/modsecurity-crs").exists() || Path::new("/etc/modsecurity/crs").exists();
-    format!("{mode}\nrules {}\nwould_block {}\n", if rules { "yes" } else { "no" }, would_block(&m))
+    let rules = Path::new("/usr/share/modsecurity-crs").exists()
+        || Path::new("/etc/modsecurity/crs").exists();
+    format!(
+        "{mode}\nrules {}\nwould_block {}\n",
+        if rules { "yes" } else { "no" },
+        would_block(&m)
+    )
 }
 
 /// The most common recent rule messages, one per line: `count message`.
@@ -145,7 +194,10 @@ pub fn recent_text() -> String {
     if m.is_empty() {
         return "Nothing logged yet.\n".into();
     }
-    m.iter().take(10).map(|(t, n)| format!("{n} {t}\n")).collect()
+    m.iter()
+        .take(10)
+        .map(|(t, n)| format!("{n} {t}\n"))
+        .collect()
 }
 
 /// `sudo guard webfw status | block | detect | recent`.
@@ -161,7 +213,14 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
     };
     match r {
         Ok(t) => {
-            print!("{}", if t.ends_with('\n') { t } else { format!("{t}\n") });
+            print!(
+                "{}",
+                if t.ends_with('\n') {
+                    t
+                } else {
+                    format!("{t}\n")
+                }
+            );
             Ok(0)
         }
         Err(e) => {
@@ -180,22 +239,41 @@ mod tests {
         let t = "SecRuleEngine DetectionOnly\nSecAuditEngine RelevantOnly\n";
         assert_eq!(engine(t).as_deref(), Some("DetectionOnly"));
         assert_eq!(engine("# SecRuleEngine On\n"), None);
-        assert_eq!(with_engine(t, "On"), "SecRuleEngine On\nSecAuditEngine RelevantOnly\n");
+        assert_eq!(
+            with_engine(t, "On"),
+            "SecRuleEngine On\nSecAuditEngine RelevantOnly\n"
+        );
         assert_eq!(with_engine("A\n", "On"), "A\nSecRuleEngine On\n");
-        assert_eq!(with_engine("SecRuleEngine Off\nSecRuleEngine Off\n", "DetectionOnly").matches("DetectionOnly").count(), 2);
+        assert_eq!(
+            with_engine("SecRuleEngine Off\nSecRuleEngine Off\n", "DetectionOnly")
+                .matches("DetectionOnly")
+                .count(),
+            2
+        );
     }
 
     #[test]
     fn log_messages_are_counted_and_cleaned() {
         let log = "Message: Warning. Matched [id \"942100\"] [msg \"SQL Injection Attack Detected via libinjection\"]\nMessage: x [msg \"SQL Injection Attack Detected via libinjection\"]\nMessage: y [msg \"Inbound Anomaly Score Exceeded (Total Score: 10)\"]\nGET /evil [msg \"not a message line\"]\nMessage: z [msg \"bad\u{1b}[31m\"]\n";
         let m = messages(log);
-        assert_eq!(m[0], ("SQL Injection Attack Detected via libinjection".to_owned(), 2));
+        assert_eq!(
+            m[0],
+            (
+                "SQL Injection Attack Detected via libinjection".to_owned(),
+                2
+            )
+        );
         assert_eq!(would_block(&m), 1);
         assert!(m.iter().all(|(t, _)| !t.contains('\u{1b}')) && m.len() == 3);
     }
 
     #[test]
     fn only_known_modes_are_accepted() {
-        assert!(anyhow_free("On").is_ok() && anyhow_free("DetectionOnly").is_ok() && anyhow_free("Off").is_err() && anyhow_free("On\nInclude /x").is_err());
+        assert!(
+            anyhow_free("On").is_ok()
+                && anyhow_free("DetectionOnly").is_ok()
+                && anyhow_free("Off").is_err()
+                && anyhow_free("On\nInclude /x").is_err()
+        );
     }
 }

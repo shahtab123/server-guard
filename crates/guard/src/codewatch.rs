@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::alerts::Alert;
 use crate::sanitize;
@@ -35,12 +35,19 @@ pub struct Pkg {
 }
 
 fn sane(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 120 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"@/_.-+~:".contains(&b))
+    !s.is_empty()
+        && s.len() <= 120
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"@/_.-+~:".contains(&b))
 }
 
 fn push(out: &mut Vec<Pkg>, eco: &'static str, name: &str, version: &str) {
     if sane(name) && sane(version) {
-        out.push(Pkg { eco, name: name.to_owned(), version: version.to_owned() });
+        out.push(Pkg {
+            eco,
+            name: name.to_owned(),
+            version: version.to_owned(),
+        });
     }
 }
 
@@ -48,13 +55,19 @@ fn push(out: &mut Vec<Pkg>, eco: &'static str, name: &str, version: &str) {
 #[must_use]
 pub fn parse_npm(text: &str) -> Vec<Pkg> {
     let mut out = Vec::new();
-    let Ok(v) = serde_json::from_str::<Value>(text) else { return out };
+    let Ok(v) = serde_json::from_str::<Value>(text) else {
+        return out;
+    };
     if let Some(p) = v.get("packages").and_then(Value::as_object) {
         for (k, e) in p {
             if k.is_empty() || e.get("link").and_then(Value::as_bool) == Some(true) {
                 continue;
             }
-            let name = e.get("name").and_then(Value::as_str).map(str::to_owned).or_else(|| k.rsplit_once("node_modules/").map(|(_, n)| n.to_owned()));
+            let name = e
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .or_else(|| k.rsplit_once("node_modules/").map(|(_, n)| n.to_owned()));
             if let (Some(n), Some(ver)) = (name, e.get("version").and_then(Value::as_str)) {
                 push(&mut out, "npm", &n, ver);
             }
@@ -74,9 +87,21 @@ pub fn parse_npm(text: &str) -> Vec<Pkg> {
 pub fn parse_requirements(text: &str) -> Vec<Pkg> {
     let mut out = Vec::new();
     for l in text.lines() {
-        let l = l.split('#').next().unwrap_or("").split(';').next().unwrap_or("").trim();
+        let l = l
+            .split('#')
+            .next()
+            .unwrap_or("")
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim();
         if let Some((n, v)) = l.split_once("==") {
-            push(&mut out, "PyPI", n.split('[').next().unwrap_or("").trim(), v.trim());
+            push(
+                &mut out,
+                "PyPI",
+                n.split('[').next().unwrap_or("").trim(),
+                v.trim(),
+            );
         }
     }
     out
@@ -114,10 +139,20 @@ pub fn parse_cargo(text: &str) -> Vec<Pkg> {
 #[must_use]
 pub fn parse_composer(text: &str) -> Vec<Pkg> {
     let mut out = Vec::new();
-    let Ok(v) = serde_json::from_str::<Value>(text) else { return out };
+    let Ok(v) = serde_json::from_str::<Value>(text) else {
+        return out;
+    };
     for key in ["packages", "packages-dev"] {
-        for p in v.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default() {
-            if let (Some(n), Some(ver)) = (p.get("name").and_then(Value::as_str), p.get("version").and_then(Value::as_str)) {
+        for p in v
+            .get(key)
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+        {
+            if let (Some(n), Some(ver)) = (
+                p.get("name").and_then(Value::as_str),
+                p.get("version").and_then(Value::as_str),
+            ) {
                 push(&mut out, "Packagist", n, ver.trim_start_matches('v'));
             }
         }
@@ -126,7 +161,9 @@ pub fn parse_composer(text: &str) -> Vec<Pkg> {
 }
 
 fn find_locks(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten().take(5000) {
         let Ok(t) = e.file_type() else { continue };
         let name = e.file_name().to_string_lossy().into_owned();
@@ -134,10 +171,18 @@ fn find_locks(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
             continue;
         }
         if t.is_dir() {
-            if depth < 4 && !matches!(name.as_str(), "node_modules" | ".git" | "target" | "vendor" | ".cache") {
+            if depth < 4
+                && !matches!(
+                    name.as_str(),
+                    "node_modules" | ".git" | "target" | "vendor" | ".cache"
+                )
+            {
                 find_locks(&e.path(), depth + 1, out);
             }
-        } else if matches!(name.as_str(), "package-lock.json" | "requirements.txt" | "Cargo.lock" | "composer.lock") {
+        } else if matches!(
+            name.as_str(),
+            "package-lock.json" | "requirements.txt" | "Cargo.lock" | "composer.lock"
+        ) {
             out.push(e.path());
         }
     }
@@ -155,7 +200,9 @@ pub fn collect(folders: &[String]) -> Vec<Pkg> {
         if std::fs::metadata(p).map_or(true, |m| m.len() > MAX_FILE) {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(p) else { continue };
+        let Ok(text) = std::fs::read_to_string(p) else {
+            continue;
+        };
         all.extend(match p.file_name().and_then(|n| n.to_str()) {
             Some("package-lock.json") => parse_npm(&text),
             Some("requirements.txt") => parse_requirements(&text),
@@ -206,9 +253,28 @@ fn ask_osv(body: &str) -> Result<String, String> {
     if let Some(m) = crate::offline::refusal("ask OSV about packages") {
         return Err(m);
     }
-    let curl = ["/usr/bin/curl", "/bin/curl"].into_iter().find(|p| Path::new(p).exists()).ok_or("curl is not installed. Install it with: apt install curl")?;
+    let curl = ["/usr/bin/curl", "/bin/curl"]
+        .into_iter()
+        .find(|p| Path::new(p).exists())
+        .ok_or("curl is not installed. Install it with: apt install curl")?;
     let mut child = Command::new(curl)
-        .args(["--silent", "--show-error", "--fail", "--max-time", "60", "--proto", "=https", "--tlsv1.2", "--max-redirs", "0", "-H", "Content-Type: application/json", "--data-binary", "@-", OSV_URL])
+        .args([
+            "--silent",
+            "--show-error",
+            "--fail",
+            "--max-time",
+            "60",
+            "--proto",
+            "=https",
+            "--tlsv1.2",
+            "--max-redirs",
+            "0",
+            "-H",
+            "Content-Type: application/json",
+            "--data-binary",
+            "@-",
+            OSV_URL,
+        ])
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .stdin(Stdio::piped())
@@ -216,10 +282,23 @@ fn ask_osv(body: &str) -> Result<String, String> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("could not run curl: {e}"))?;
-    child.stdin.take().ok_or("no input")?.write_all(body.as_bytes()).map_err(|e| e.to_string())?;
+    child
+        .stdin
+        .take()
+        .ok_or("no input")?
+        .write_all(body.as_bytes())
+        .map_err(|e| e.to_string())?;
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if !out.status.success() {
-        return Err(format!("the vulnerability database did not answer: {}", sanitize::clean(String::from_utf8_lossy(&out.stderr).lines().next().unwrap_or(""))));
+        return Err(format!(
+            "the vulnerability database did not answer: {}",
+            sanitize::clean(
+                String::from_utf8_lossy(&out.stderr)
+                    .lines()
+                    .next()
+                    .unwrap_or("")
+            )
+        ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -229,14 +308,23 @@ pub fn lookup(pkgs: &[Pkg]) -> Result<Vec<(Pkg, Vec<String>)>, String> {
     let mut out = Vec::new();
     for chunk in pkgs.chunks(500) {
         let ans = ask_osv(&query_body(chunk))?;
-        let ids = parse_answer(&ans, chunk.len()).ok_or("the vulnerability database gave an answer Guard could not read")?;
-        out.extend(chunk.iter().cloned().zip(ids).filter(|(_, i)| !i.is_empty()));
+        let ids = parse_answer(&ans, chunk.len())
+            .ok_or("the vulnerability database gave an answer Guard could not read")?;
+        out.extend(
+            chunk
+                .iter()
+                .cloned()
+                .zip(ids)
+                .filter(|(_, i)| !i.is_empty()),
+        );
     }
     Ok(out)
 }
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
@@ -246,7 +334,12 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     }
     let tmp = path.with_extension("tmp");
     let _ = std::fs::remove_file(&tmp);
-    std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp).and_then(|mut f| f.write_all(text.as_bytes()))?;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&tmp)
+        .and_then(|mut f| f.write_all(text.as_bytes()))?;
     std::fs::rename(&tmp, path)
 }
 
@@ -256,9 +349,17 @@ pub fn validate(folders: &[String]) -> Result<Vec<String>, String> {
         return Err("Name between 1 and 10 project folders.".into());
     }
     for f in folders {
-        let ok = f.starts_with('/') && f.len() <= 200 && !f.contains("..") && !f.contains("//") && f.bytes().all(|b| b.is_ascii_alphanumeric() || b"/_.-".contains(&b));
+        let ok = f.starts_with('/')
+            && f.len() <= 200
+            && !f.contains("..")
+            && !f.contains("//")
+            && f.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"/_.-".contains(&b));
         if !ok || f == "/" {
-            return Err(format!("{} is not a plain full folder path such as /var/www/shop.", sanitize::clean(f)));
+            return Err(format!(
+                "{} is not a plain full folder path such as /var/www/shop.",
+                sanitize::clean(f)
+            ));
         }
         if !Path::new(f).is_dir() {
             return Err(format!("{} is not a folder.", sanitize::clean(f)));
@@ -268,19 +369,34 @@ pub fn validate(folders: &[String]) -> Result<Vec<String>, String> {
 }
 
 fn folders() -> Vec<String> {
-    std::fs::read_to_string(Path::new(DIR).join("folders")).unwrap_or_default().lines().filter(|l| !l.is_empty()).map(str::to_owned).collect()
+    std::fs::read_to_string(Path::new(DIR).join("folders"))
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Lines `eco name version id` for the results.
 fn render(found: &[(Pkg, Vec<String>)]) -> String {
-    found.iter().flat_map(|(p, ids)| ids.iter().map(move |i| format!("{} {} {} {}", p.eco, p.name, p.version, i))).collect::<Vec<_>>().join("\n")
+    found
+        .iter()
+        .flat_map(|(p, ids)| {
+            ids.iter()
+                .map(move |i| format!("{} {} {} {}", p.eco, p.name, p.version, i))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Scans now. Returns the report text and the advisory lines that were not known before.
 pub fn scan() -> Result<(String, Vec<String>), String> {
     let f = folders();
     if f.is_empty() {
-        return Err("Code watch is off. Turn it on first with: sudo guard codewatch on /path/to/project".into());
+        return Err(
+            "Code watch is off. Turn it on first with: sudo guard codewatch on /path/to/project"
+                .into(),
+        );
     }
     let pkgs = collect(&f);
     if pkgs.is_empty() {
@@ -289,15 +405,37 @@ pub fn scan() -> Result<(String, Vec<String>), String> {
     let found = lookup(&pkgs)?;
     let lines = render(&found);
     let old = std::fs::read_to_string(Path::new(DIR).join("known")).unwrap_or_default();
-    let new: Vec<String> = lines.lines().filter(|l| !old.lines().any(|o| o == *l)).map(str::to_owned).collect();
-    write_private(&Path::new(DIR).join("known"), &format!("{lines}\n")).map_err(|e| e.to_string())?;
-    write_private(&Path::new(DIR).join("last"), &format!("{} {}\n", now(), pkgs.len())).map_err(|e| e.to_string())?;
+    let new: Vec<String> = lines
+        .lines()
+        .filter(|l| !old.lines().any(|o| o == *l))
+        .map(str::to_owned)
+        .collect();
+    write_private(&Path::new(DIR).join("known"), &format!("{lines}\n"))
+        .map_err(|e| e.to_string())?;
+    write_private(
+        &Path::new(DIR).join("last"),
+        &format!("{} {}\n", now(), pkgs.len()),
+    )
+    .map_err(|e| e.to_string())?;
     let text = if found.is_empty() {
-        format!("Checked {} packages. None has a known vulnerability.", pkgs.len())
+        format!(
+            "Checked {} packages. None has a known vulnerability.",
+            pkgs.len()
+        )
     } else {
-        let mut t = format!("Checked {} packages. {} have known vulnerabilities:\n", pkgs.len(), found.len());
+        let mut t = format!(
+            "Checked {} packages. {} have known vulnerabilities:\n",
+            pkgs.len(),
+            found.len()
+        );
         for (p, ids) in &found {
-            t.push_str(&format!("  - {} {} ({}): {}\n", sanitize::clean(&p.name), sanitize::clean(&p.version), p.eco, ids.join(", ")));
+            t.push_str(&format!(
+                "  - {} {} ({}): {}\n",
+                sanitize::clean(&p.name),
+                sanitize::clean(&p.version),
+                p.eco,
+                ids.join(", ")
+            ));
         }
         t.push_str("Update those packages in your project. Look up an id at https://osv.dev/<id>. Guard changes nothing in your project.");
         t
@@ -311,12 +449,23 @@ pub fn due(alert_on: bool) -> Option<Alert> {
     if folders().is_empty() {
         return None;
     }
-    let last: u64 = std::fs::read_to_string(Path::new(DIR).join("last")).ok().and_then(|t| t.split_whitespace().next().and_then(|x| x.parse().ok())).unwrap_or(0);
+    let last: u64 = std::fs::read_to_string(Path::new(DIR).join("last"))
+        .ok()
+        .and_then(|t| t.split_whitespace().next().and_then(|x| x.parse().ok()))
+        .unwrap_or(0);
     if now().saturating_sub(last) < SCAN_EVERY {
         return None;
     }
     let (_, new) = scan().ok()?;
-    (alert_on && !new.is_empty()).then(|| Alert { title: "A package your project uses has a known vulnerability".into(), body: new.iter().take(5).map(|l| sanitize::clean(l)).collect::<Vec<_>>().join(" | ") })
+    (alert_on && !new.is_empty()).then(|| Alert {
+        title: "A package your project uses has a known vulnerability".into(),
+        body: new
+            .iter()
+            .take(5)
+            .map(|l| sanitize::clean(l))
+            .collect::<Vec<_>>()
+            .join(" | "),
+    })
 }
 
 /// What is set up.
@@ -328,9 +477,23 @@ pub fn status_text() -> String {
     }
     let last = std::fs::read_to_string(Path::new(DIR).join("last")).unwrap_or_default();
     let mut it = last.split_whitespace();
-    let (t, n) = (it.next().and_then(|x| x.parse::<u64>().ok()), it.next().unwrap_or("0"));
-    let known = std::fs::read_to_string(Path::new(DIR).join("known")).unwrap_or_default().lines().count();
-    format!("on\nfolders {}\nlast {} ({} packages)\nknown {}\n", f.join(" "), t.map_or("never".into(), |t| crate::changes::age_words(now().saturating_sub(t))), n, known)
+    let (t, n) = (
+        it.next().and_then(|x| x.parse::<u64>().ok()),
+        it.next().unwrap_or("0"),
+    );
+    let known = std::fs::read_to_string(Path::new(DIR).join("known"))
+        .unwrap_or_default()
+        .lines()
+        .count();
+    format!(
+        "on\nfolders {}\nlast {} ({} packages)\nknown {}\n",
+        f.join(" "),
+        t.map_or("never".into(), |t| crate::changes::age_words(
+            now().saturating_sub(t)
+        )),
+        n,
+        known
+    )
 }
 
 /// `guard codewatch status | on <folder>... | off | scan`. Needs root.
@@ -370,30 +533,74 @@ mod tests {
     #[test]
     fn lock_files_are_read() {
         let npm = r#"{"packages":{"":{"name":"app"},"node_modules/lodash":{"version":"4.17.20"},"node_modules/a/node_modules/@s/b":{"version":"1.0.0"},"../x":{"link":true,"version":"9"}}}"#;
-        assert_eq!(parse_npm(npm).iter().map(|p| format!("{}@{}", p.name, p.version)).collect::<Vec<_>>(), vec!["lodash@4.17.20", "@s/b@1.0.0"]);
-        assert_eq!(parse_requirements("Django==3.2.0  # web\nrequests[socks]==2.0\nflask>=1\n-r other.txt\n").len(), 2);
+        assert_eq!(
+            parse_npm(npm)
+                .iter()
+                .map(|p| format!("{}@{}", p.name, p.version))
+                .collect::<Vec<_>>(),
+            vec!["lodash@4.17.20", "@s/b@1.0.0"]
+        );
+        assert_eq!(
+            parse_requirements(
+                "Django==3.2.0  # web\nrequests[socks]==2.0\nflask>=1\n-r other.txt\n"
+            )
+            .len(),
+            2
+        );
         let cargo = "[[package]]\nname = \"mine\"\nversion = \"0.1.0\"\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.1\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
-        assert_eq!(parse_cargo(cargo), vec![Pkg { eco: "crates.io", name: "serde".into(), version: "1.0.1".into() }]);
-        assert_eq!(parse_composer(r#"{"packages":[{"name":"a/b","version":"v1.2.3"}],"packages-dev":[]}"#)[0].version, "1.2.3");
+        assert_eq!(
+            parse_cargo(cargo),
+            vec![Pkg {
+                eco: "crates.io",
+                name: "serde".into(),
+                version: "1.0.1".into()
+            }]
+        );
+        assert_eq!(
+            parse_composer(r#"{"packages":[{"name":"a/b","version":"v1.2.3"}],"packages-dev":[]}"#)
+                [0]
+            .version,
+            "1.2.3"
+        );
     }
 
     #[test]
     fn odd_names_are_dropped_and_the_request_has_only_names_and_versions() {
-        assert!(parse_requirements("evil;rm==1\nok==1.0\nbad name==1\n").iter().all(|p| p.name == "ok"));
-        let body = query_body(&[Pkg { eco: "npm", name: "lodash".into(), version: "4.17.20".into() }]);
-        assert_eq!(body, r#"{"queries":[{"package":{"name":"lodash","ecosystem":"npm"},"version":"4.17.20"}]}"#);
+        assert!(
+            parse_requirements("evil;rm==1\nok==1.0\nbad name==1\n")
+                .iter()
+                .all(|p| p.name == "ok")
+        );
+        let body = query_body(&[Pkg {
+            eco: "npm",
+            name: "lodash".into(),
+            version: "4.17.20".into(),
+        }]);
+        assert_eq!(
+            body,
+            r#"{"queries":[{"package":{"name":"lodash","ecosystem":"npm"},"version":"4.17.20"}]}"#
+        );
     }
 
     #[test]
     fn answers_are_matched_by_position_and_odd_ones_refused() {
-        let a = r#"{"results":[{},{"vulns":[{"id":"GHSA-xxxx-1","modified":"x"},{"id":"bad id!"}]}]}"#;
-        assert_eq!(parse_answer(a, 2), Some(vec![vec![], vec!["GHSA-xxxx-1".to_owned()]]));
+        let a =
+            r#"{"results":[{},{"vulns":[{"id":"GHSA-xxxx-1","modified":"x"},{"id":"bad id!"}]}]}"#;
+        assert_eq!(
+            parse_answer(a, 2),
+            Some(vec![vec![], vec!["GHSA-xxxx-1".to_owned()]])
+        );
         assert!(parse_answer(a, 3).is_none() && parse_answer("nope", 1).is_none());
     }
 
     #[test]
     fn folders_are_checked() {
-        assert!(validate(&[]).is_err() && validate(&["relative".into()]).is_err() && validate(&["/a/../b".into()]).is_err() && validate(&["/nonexistent-zz".into()]).is_err());
+        assert!(
+            validate(&[]).is_err()
+                && validate(&["relative".into()]).is_err()
+                && validate(&["/a/../b".into()]).is_err()
+                && validate(&["/nonexistent-zz".into()]).is_err()
+        );
         assert!(validate(&["/tmp".into()]).is_ok());
     }
 }

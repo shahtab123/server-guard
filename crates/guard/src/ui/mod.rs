@@ -81,14 +81,18 @@ fn print_instructions(port: u16, code: &str) {
         .ok()
         .and_then(|s| s.split_whitespace().nth(2).map(str::to_owned))
         .unwrap_or_else(|| "your-server".into());
-    println!("Guard UI is running on this server at 127.0.0.1:{port} (not reachable from the internet).");
+    println!(
+        "Guard UI is running on this server at 127.0.0.1:{port} (not reachable from the internet)."
+    );
     println!();
     println!("1. On your own computer, open a tunnel:");
     println!("   ssh -N -L {port}:127.0.0.1:{port} {user}@{server}");
     println!("2. Open this link once (it works one time only):");
     println!("   http://127.0.0.1:{port}/enter?code={code}");
     println!();
-    println!("To keep a change that touches SSH or the firewall, use a NEW SSH window and run: sudo guard confirm");
+    println!(
+        "To keep a change that touches SSH or the firewall, use a NEW SSH window and run: sudo guard confirm"
+    );
     println!("Press Ctrl-C here to stop.");
 }
 
@@ -97,7 +101,10 @@ pub fn run_web(port: u16) -> anyhow::Result<u8> {
     let token = std::env::var("GUARD_UI_TOKEN").context("missing token")?;
     let code = std::env::var("GUARD_UI_CODE").context("missing code")?;
     let socket = std::env::var("GUARD_UI_SOCKET").context("missing socket")?;
-    let backend = helper::SocketBackend { path: PathBuf::from(socket), token };
+    let backend = helper::SocketBackend {
+        path: PathBuf::from(socket),
+        token,
+    };
     let app = Arc::new(web::App::new(Box::new(backend), port, code));
     let listener = TcpListener::bind(("127.0.0.1", port))
         .with_context(|| format!("port {port} is busy; try --port"))?;

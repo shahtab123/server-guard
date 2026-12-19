@@ -120,12 +120,7 @@ fn open_ports_finding(
         };
     }
 
-    let name_of = |port: u16| {
-        table
-            .iter()
-            .find(|(p, _)| *p == port)
-            .map(|(_, n)| *n)
-    };
+    let name_of = |port: u16| table.iter().find(|(p, _)| *p == port).map(|(_, n)| *n);
 
     let describe = |p: &ExposedPort| -> Option<String> {
         if p.proto != Proto::Tcp {

@@ -12,15 +12,30 @@ pub const EVENTS: &[(&str, &str)] = &[
     ("port", "A new open port"),
     ("disk", "Disk almost full"),
     ("cpu", "CPU stuck high"),
-    ("webshell", "A possible web shell, or new scripts in a web folder"),
+    (
+        "webshell",
+        "A possible web shell, or new scripts in a web folder",
+    ),
     ("decoy", "A decoy file touched, or the fake AI service used"),
-    ("audit", "A program started from /tmp or another folder anyone can write to"),
-    ("code", "A package your project uses has a known vulnerability"),
+    (
+        "audit",
+        "A program started from /tmp or another folder anyone can write to",
+    ),
+    (
+        "code",
+        "A package your project uses has a known vulnerability",
+    ),
     ("guardupdate", "A newer version of Guard is available"),
     ("container", "A new container appeared on this server"),
-    ("regress", "A protection that was working has stopped working"),
+    (
+        "regress",
+        "A protection that was working has stopped working",
+    ),
     ("digest", "A short summary of your server once a week"),
-    ("speed", "A service account running commands at machine speed"),
+    (
+        "speed",
+        "A service account running commands at machine speed",
+    ),
 ];
 
 /// Channels alerts can go to.
@@ -56,16 +71,35 @@ fn clean(s: &str, max: usize) -> Result<(), String> {
 /// The part of an address before the first `/`, `?` or `#` must be an ordinary public name:
 /// no user info, no port tricks, no IP numbers, nothing that points at this machine or its network.
 fn public_name(rest: &str) -> Result<(), String> {
-    let bad = || "Use a normal public web address with a name (not an IP number, localhost or a local name).".to_owned();
+    let bad = || {
+        "Use a normal public web address with a name (not an IP number, localhost or a local name)."
+            .to_owned()
+    };
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
     if authority.contains('@') || authority.starts_with('[') {
         return Err(bad());
     }
-    let host = authority.split(':').next().unwrap_or("").to_ascii_lowercase();
+    let host = authority
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
     let labels: Vec<&str> = host.split('.').collect();
-    let last_has_letter = labels.last().is_some_and(|l| l.chars().any(|c| c.is_ascii_alphabetic()));
+    let last_has_letter = labels
+        .last()
+        .is_some_and(|l| l.chars().any(|c| c.is_ascii_alphabetic()));
     let internal = host == "localhost"
-        || [".local", ".localhost", ".internal", ".lan", ".home", ".corp", ".intranet"].iter().any(|s| host.ends_with(s));
+        || [
+            ".local",
+            ".localhost",
+            ".internal",
+            ".lan",
+            ".home",
+            ".corp",
+            ".intranet",
+        ]
+        .iter()
+        .any(|s| host.ends_with(s));
     if labels.len() < 2 || labels.iter().any(|l| l.is_empty()) || !last_has_letter || internal {
         return Err(bad());
     }
@@ -82,7 +116,13 @@ impl Settings {
         let [purpose, channel, target, chat, events] = args else {
             return Err("refused: wrong number of settings".into());
         };
-        let un = |s: &&str| if *s == "-" { String::new() } else { (*s).to_owned() };
+        let un = |s: &&str| {
+            if *s == "-" {
+                String::new()
+            } else {
+                (*s).to_owned()
+            }
+        };
         let (purpose, channel, target, chat) = (un(purpose), un(channel), un(target), un(chat));
         for v in [&purpose, &channel, &target, &chat] {
             clean(v, 300)?;
@@ -100,11 +140,17 @@ impl Settings {
             }
             "telegram" => {
                 let tok = target.split_once(':').is_some_and(|(a, b)| {
-                    is_digits(a) && !b.is_empty() && b.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+                    is_digits(a)
+                        && !b.is_empty()
+                        && b.bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
                 });
                 let chat_ok = is_digits(chat.trim_start_matches('-'));
                 if !tok || !chat_ok {
-                    return Err("Telegram needs the bot token (like 123456:ABC...) and the chat number.".into());
+                    return Err(
+                        "Telegram needs the bot token (like 123456:ABC...) and the chat number."
+                            .into(),
+                    );
                 }
             }
             _ => {}
@@ -118,15 +164,37 @@ impl Settings {
                 evs.push(e.to_owned());
             }
         }
-        let (target, chat) = if channel == "none" { (String::new(), String::new()) } else { (target, chat) };
-        Ok(Self { purpose, channel, target, chat, events: evs })
+        let (target, chat) = if channel == "none" {
+            (String::new(), String::new())
+        } else {
+            (target, chat)
+        };
+        Ok(Self {
+            purpose,
+            channel,
+            target,
+            chat,
+            events: evs,
+        })
     }
 
     /// Five helper arguments for these settings.
     #[must_use]
     pub fn to_args(&self) -> [String; 5] {
-        let d = |s: &str| if s.is_empty() { "-".to_owned() } else { s.to_owned() };
-        [d(&self.purpose), d(&self.channel), d(&self.target), d(&self.chat), d(&self.events.join(","))]
+        let d = |s: &str| {
+            if s.is_empty() {
+                "-".to_owned()
+            } else {
+                s.to_owned()
+            }
+        };
+        [
+            d(&self.purpose),
+            d(&self.channel),
+            d(&self.target),
+            d(&self.chat),
+            d(&self.events.join(",")),
+        ]
     }
 
     /// File text.
@@ -156,7 +224,11 @@ impl Settings {
             channel: get("channel"),
             target: get("target"),
             chat: get("chat"),
-            events: get("events").split(',').filter(|e| !e.is_empty()).map(str::to_owned).collect(),
+            events: get("events")
+                .split(',')
+                .filter(|e| !e.is_empty())
+                .map(str::to_owned)
+                .collect(),
         };
         if s.channel.is_empty() {
             s.channel = "none".into();
@@ -170,15 +242,23 @@ impl Settings {
         if self.target.is_empty() {
             return String::new();
         }
-        let tail: String = self.target.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
+        let tail: String = self
+            .target
+            .chars()
+            .rev()
+            .take(4)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
         format!("saved, ends in {tail}")
     }
 }
 
 /// Writes the file for root: directory 0755, file 0600, replaced atomically.
 pub fn save(path: &Path, s: &Settings) -> Result<(), String> {
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     let dir = path.parent().ok_or("bad path")?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755));
@@ -190,7 +270,8 @@ pub fn save(path: &Path, s: &Settings) -> Result<(), String> {
         .mode(0o600)
         .open(&tmp)
         .map_err(|e| e.to_string())?;
-    f.write_all(s.render().as_bytes()).map_err(|e| e.to_string())?;
+    f.write_all(s.render().as_bytes())
+        .map_err(|e| e.to_string())?;
     f.sync_all().map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
@@ -201,23 +282,55 @@ mod tests {
 
     #[test]
     fn accepts_good_and_refuses_bad() {
-        let ok = Settings::from_args(&["website", "ntfy", "https://ntfy.sh/my-topic", "-", "login,disk"]).unwrap();
+        let ok = Settings::from_args(&[
+            "website",
+            "ntfy",
+            "https://ntfy.sh/my-topic",
+            "-",
+            "login,disk",
+        ])
+        .unwrap();
         assert_eq!(ok.events, ["login", "disk"]);
-        assert!(Settings::from_args(&["-", "ntfy", "http://ntfy.sh/x", "-", "-"]).is_err(), "http refused");
-        assert!(Settings::from_args(&["-", "webhook", "https://a.b/x y", "-", "-"]).is_err(), "space refused");
-        for bad in ["https://127.0.0.1/x", "https://localhost/x", "https://10.0.0.5/x", "https://[::1]/x", "https://u@ntfy.sh/x", "https://printer.local/x", "https://169.254.169.254/x", "https://ntfy/x"] {
-            assert!(Settings::from_args(&["-", "webhook", bad, "-", "-"]).is_err(), "{bad} refused");
+        assert!(
+            Settings::from_args(&["-", "ntfy", "http://ntfy.sh/x", "-", "-"]).is_err(),
+            "http refused"
+        );
+        assert!(
+            Settings::from_args(&["-", "webhook", "https://a.b/x y", "-", "-"]).is_err(),
+            "space refused"
+        );
+        for bad in [
+            "https://127.0.0.1/x",
+            "https://localhost/x",
+            "https://10.0.0.5/x",
+            "https://[::1]/x",
+            "https://u@ntfy.sh/x",
+            "https://printer.local/x",
+            "https://169.254.169.254/x",
+            "https://ntfy/x",
+        ] {
+            assert!(
+                Settings::from_args(&["-", "webhook", bad, "-", "-"]).is_err(),
+                "{bad} refused"
+            );
         }
         assert!(Settings::from_args(&["-", "telegram", "123:ABC_d-e", "-5001", "login"]).is_ok());
         assert!(Settings::from_args(&["-", "telegram", "nope", "12", "-"]).is_err());
-        assert!(Settings::from_args(&["evil", "none", "-", "-", "-"]).is_err(), "unknown purpose");
-        assert!(Settings::from_args(&["-", "none", "-", "-", "rm"]).is_err(), "unknown event");
+        assert!(
+            Settings::from_args(&["evil", "none", "-", "-", "-"]).is_err(),
+            "unknown purpose"
+        );
+        assert!(
+            Settings::from_args(&["-", "none", "-", "-", "rm"]).is_err(),
+            "unknown event"
+        );
         assert!(Settings::from_args(&["-", "none"]).is_err(), "wrong count");
     }
 
     #[test]
     fn round_trips_through_text_and_hides_secret() {
-        let s = Settings::from_args(&["ai", "telegram", "123456:SECRETtoken", "-100200", "port"]).unwrap();
+        let s = Settings::from_args(&["ai", "telegram", "123456:SECRETtoken", "-100200", "port"])
+            .unwrap();
         let back = Settings::parse(&s.render());
         assert_eq!(back, s);
         assert!(!back.masked_target().contains("SECRET"));

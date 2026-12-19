@@ -37,7 +37,13 @@ NoNewPrivileges=yes\nPrivateTmp=yes\nProtectKernelModules=yes\nProtectControlGro
 
 /// Only a plain, absolute path may go into the unit file.
 pub fn plain_path(exe: &str) -> Result<(), String> {
-    if !exe.starts_with('/') || exe.is_empty() || !exe.bytes().all(|b| b.is_ascii_alphanumeric() || b"/_.-".contains(&b)) || exe.contains("..") {
+    if !exe.starts_with('/')
+        || exe.is_empty()
+        || !exe
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/_.-".contains(&b))
+        || exe.contains("..")
+    {
         return Err("Guard is installed at a path with unusual characters, so it will not be put in a service file. Move it to /usr/local/bin/guard.".into());
     }
     Ok(())
@@ -47,9 +53,13 @@ pub fn plain_path(exe: &str) -> Result<(), String> {
 /// service runs it as root on every boot.
 pub fn root_only(path: &Path) -> Result<(), String> {
     for p in [path, path.parent().unwrap_or(Path::new("/"))] {
-        let md = std::fs::metadata(p).map_err(|e| format!("cannot look at {}: {e}", p.display()))?;
+        let md =
+            std::fs::metadata(p).map_err(|e| format!("cannot look at {}: {e}", p.display()))?;
         if md.uid() != 0 || md.permissions().mode() & 0o022 != 0 {
-            return Err(format!("{} is not owned by root or can be changed by others, so it will not run as a service.", p.display()));
+            return Err(format!(
+                "{} is not owned by root or can be changed by others, so it will not run as a service.",
+                p.display()
+            ));
         }
     }
     Ok(())
@@ -87,7 +97,11 @@ fn run_ok(args: &[&str]) -> Result<(), String> {
     if o.status.success() {
         Ok(())
     } else {
-        Err(format!("systemctl {} failed: {}", args.join(" "), crate::sanitize::clean(String::from_utf8_lossy(&o.stderr).trim())))
+        Err(format!(
+            "systemctl {} failed: {}",
+            args.join(" "),
+            crate::sanitize::clean(String::from_utf8_lossy(&o.stderr).trim())
+        ))
     }
 }
 
@@ -96,8 +110,14 @@ fn run_ok(args: &[&str]) -> Result<(), String> {
 pub fn status() -> Status {
     let systemd = systemd_here();
     let installed = Path::new(UNIT_FILE).exists();
-    let active = systemd && installed && systemctl(&["is-active", "--quiet", UNIT_NAME]).is_ok_and(|o| o.status.success());
-    Status { systemd, installed, active }
+    let active = systemd
+        && installed
+        && systemctl(&["is-active", "--quiet", UNIT_NAME]).is_ok_and(|o| o.status.success());
+    Status {
+        systemd,
+        installed,
+        active,
+    }
 }
 
 /// Installs and starts the service.
@@ -109,8 +129,10 @@ pub fn install() -> Result<String, String> {
     let exe_s = exe.to_string_lossy().into_owned();
     plain_path(&exe_s)?;
     root_only(&exe)?;
-    std::fs::write(UNIT_FILE, unit_text(&exe_s)).map_err(|e| format!("cannot write {UNIT_FILE}: {e}"))?;
-    std::fs::set_permissions(UNIT_FILE, std::fs::Permissions::from_mode(0o644)).map_err(|e| e.to_string())?;
+    std::fs::write(UNIT_FILE, unit_text(&exe_s))
+        .map_err(|e| format!("cannot write {UNIT_FILE}: {e}"))?;
+    std::fs::set_permissions(UNIT_FILE, std::fs::Permissions::from_mode(0o644))
+        .map_err(|e| e.to_string())?;
     run_ok(&["daemon-reload"])?;
     run_ok(&["enable", "--now", UNIT_NAME])?;
     Ok("The watcher now starts on boot and restarts if it stops.".into())
@@ -141,7 +163,12 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
             1
         }
     };
-    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+    match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
         ["status"] => {
             println!("{}", serde_json::to_string(&status())?);
             Ok(0)
@@ -160,13 +187,24 @@ mod tests {
     fn unit_runs_the_watcher_with_limits() {
         let t = unit_text("/usr/local/bin/guard");
         assert!(t.contains("ExecStart=/usr/local/bin/guard watch --interval 60"));
-        assert!(t.contains("Restart=on-failure") && t.contains("NoNewPrivileges=yes") && t.contains("WantedBy=multi-user.target"));
+        assert!(
+            t.contains("Restart=on-failure")
+                && t.contains("NoNewPrivileges=yes")
+                && t.contains("WantedBy=multi-user.target")
+        );
     }
 
     #[test]
     fn only_plain_paths_go_into_the_unit() {
         assert!(plain_path("/usr/local/bin/guard").is_ok());
-        for bad in ["guard", "/tmp/a b/guard", "/tmp/x\nExecStartPre=/bin/evil", "/tmp/../etc/guard", "/tmp/$(x)", ""] {
+        for bad in [
+            "guard",
+            "/tmp/a b/guard",
+            "/tmp/x\nExecStartPre=/bin/evil",
+            "/tmp/../etc/guard",
+            "/tmp/$(x)",
+            "",
+        ] {
             assert!(plain_path(bad).is_err(), "{bad:?}");
         }
     }

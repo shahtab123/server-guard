@@ -17,8 +17,8 @@ use std::io::{Read, Write};
 use std::net::{IpAddr, TcpListener, TcpStream};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -72,7 +72,9 @@ impl Rng {
         z ^ (z >> 31)
     }
     fn text(&mut self, alphabet: &[u8], n: usize) -> String {
-        (0..n).map(|_| alphabet[(self.next() % alphabet.len() as u64) as usize] as char).collect()
+        (0..n)
+            .map(|_| alphabet[(self.next() % alphabet.len() as u64) as usize] as char)
+            .collect()
     }
 }
 
@@ -83,7 +85,11 @@ const B64: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456
 /// This server's seed, so decoys differ from one server to the next.
 #[must_use]
 pub fn seed() -> String {
-    std::fs::read_to_string("/etc/machine-id").map(|s| s.trim().to_owned()).ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "guard".into())
+    std::fs::read_to_string("/etc/machine-id")
+        .map(|s| s.trim().to_owned())
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "guard".into())
 }
 
 /// Fake content for a decoy path. Looks real, opens nothing.
@@ -91,7 +97,11 @@ pub fn seed() -> String {
 pub fn content(path: &str, seed: &str) -> String {
     let mut r = Rng::new(seed, path);
     if path.ends_with("credentials.bak") {
-        format!("[default]\naws_access_key_id = AKIA{}\naws_secret_access_key = {}\nregion = eu-west-1\n", r.text(UPPER_DIGITS, 16), r.text(MIXED, 40))
+        format!(
+            "[default]\naws_access_key_id = AKIA{}\naws_secret_access_key = {}\nregion = eu-west-1\n",
+            r.text(UPPER_DIGITS, 16),
+            r.text(MIXED, 40)
+        )
     } else if path.ends_with("id_rsa.old") {
         let mut s = String::from("-----BEGIN OPENSSH PRIVATE KEY-----\n");
         for _ in 0..7 {
@@ -104,9 +114,19 @@ pub fn content(path: &str, seed: &str) -> String {
     } else if path.ends_with("db-password.txt") {
         format!("mysql root: {}\n", r.text(MIXED, 16))
     } else if path.ends_with(".env.bak") {
-        format!("APP_ENV=production\nAPP_KEY=base64:{}=\nDB_PASSWORD={}\nMAIL_PASSWORD={}\n", r.text(B64, 43), r.text(MIXED, 18), r.text(MIXED, 14))
+        format!(
+            "APP_ENV=production\nAPP_KEY=base64:{}=\nDB_PASSWORD={}\nMAIL_PASSWORD={}\n",
+            r.text(B64, 43),
+            r.text(MIXED, 18),
+            r.text(MIXED, 14)
+        )
     } else {
-        format!("# backup of production settings\nDATABASE_URL=postgres://app:{}@127.0.0.1:5432/app\nSECRET_KEY={}\nSMTP_PASSWORD={}\n", r.text(MIXED, 14), r.text(MIXED, 40), r.text(MIXED, 12))
+        format!(
+            "# backup of production settings\nDATABASE_URL=postgres://app:{}@127.0.0.1:5432/app\nSECRET_KEY={}\nSMTP_PASSWORD={}\n",
+            r.text(MIXED, 14),
+            r.text(MIXED, 40),
+            r.text(MIXED, 12)
+        )
     }
 }
 
@@ -153,7 +173,12 @@ fn write_private(path: &Path, text: &str) {
     }
     let tmp = path.with_extension("tmp");
     let _ = std::fs::remove_file(&tmp);
-    if let Ok(mut f) = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&tmp)
+    {
         if f.write_all(text.as_bytes()).is_ok() {
             let _ = std::fs::rename(&tmp, path);
         }
@@ -172,16 +197,28 @@ fn sig_of(path: &Path) -> std::io::Result<Sig> {
 }
 
 fn write_decoy(path: &Path, text: &str, now: SystemTime) -> std::io::Result<Sig> {
-    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)?;
     f.write_all(text.as_bytes())?;
     drop(f);
-    let secs = now.duration_since(UNIX_EPOCH).map(|d| i64::try_from(d.as_secs()).unwrap_or(0)).unwrap_or(0);
+    let secs = now
+        .duration_since(UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_secs()).unwrap_or(0))
+        .unwrap_or(0);
     set_both_times(path, secs)?;
     sig_of(path)
 }
 
 /// Plants decoys at `defs` where nothing is yet. Returns one line of result per path.
-pub fn plant_into(defs: &[String], seed: &str, index: &Path, now: SystemTime) -> Vec<(String, String)> {
+pub fn plant_into(
+    defs: &[String],
+    seed: &str,
+    index: &Path,
+    now: SystemTime,
+) -> Vec<(String, String)> {
     let mut idx = read_index(index);
     let mut out = Vec::new();
     let mut tested = false;
@@ -196,7 +233,9 @@ pub fn plant_into(defs: &[String], seed: &str, index: &Path, now: SystemTime) ->
         } else {
             // Look like an old backup, and keep the read test far from "now".
             let days = 3 + Rng::new(seed, &format!("age{p}")).next() % 50;
-            let planted_at = now.checked_sub(Duration::from_secs(86_400 * days)).unwrap_or(now);
+            let planted_at = now
+                .checked_sub(Duration::from_secs(86_400 * days))
+                .unwrap_or(now);
             match write_decoy(path, &content(p, seed), planted_at) {
                 Ok(sig) => {
                     idx.entries.insert(p.clone(), sig);
@@ -237,7 +276,8 @@ pub fn look(index: &Path) -> Vec<Finding> {
                 "a decoy file was replaced by something else"
             }
             Ok(md) if md.mtime() != m || md.len() != s => {
-                idx.entries.insert(p.clone(), (md.mtime(), md.len(), md.mtime()));
+                idx.entries
+                    .insert(p.clone(), (md.mtime(), md.len(), md.mtime()));
                 let _ = set_both_times(path, md.mtime());
                 changed = true;
                 "a decoy file was changed"
@@ -248,7 +288,12 @@ pub fn look(index: &Path) -> Vec<Finding> {
             }
             Ok(_) => continue,
         };
-        out.push(Finding { kind: "decoy".into(), target: sanitize::clean(&p), reason: why.into(), urgent: true });
+        out.push(Finding {
+            kind: "decoy".into(),
+            target: sanitize::clean(&p),
+            reason: why.into(),
+            urgent: true,
+        });
     }
     if changed {
         write_index(index, &idx);
@@ -261,7 +306,9 @@ pub fn remove_all(index: &Path) -> usize {
     let idx = read_index(index);
     let mut n = 0;
     for p in idx.entries.keys() {
-        if std::fs::symlink_metadata(p).is_ok_and(|m| m.is_file()) && std::fs::remove_file(p).is_ok() {
+        if std::fs::symlink_metadata(p).is_ok_and(|m| m.is_file())
+            && std::fs::remove_file(p).is_ok()
+        {
             n += 1;
         }
     }
@@ -279,11 +326,27 @@ pub fn parse_request(buf: &[u8]) -> Option<(String, String, String)> {
     let mut first = lines.next()?.split_whitespace();
     let method = first.next()?;
     let path = first.next()?;
-    if !first.next()?.starts_with("HTTP/") || !path.starts_with('/') || method.len() > 8 || !method.bytes().all(|b| b.is_ascii_uppercase()) {
+    if !first.next()?.starts_with("HTTP/")
+        || !path.starts_with('/')
+        || method.len() > 8
+        || !method.bytes().all(|b| b.is_ascii_uppercase())
+    {
         return None;
     }
-    let ua = lines.find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case("user-agent")).map(|(_, v)| v.trim().to_owned())).unwrap_or_default();
-    let cap = |s: &str, n: usize| sanitize::clean(s).replace('\t', " ").chars().take(n).collect::<String>();
+    let ua = lines
+        .find_map(|l| {
+            l.split_once(':')
+                .filter(|(k, _)| k.eq_ignore_ascii_case("user-agent"))
+                .map(|(_, v)| v.trim().to_owned())
+        })
+        .unwrap_or_default();
+    let cap = |s: &str, n: usize| {
+        sanitize::clean(s)
+            .replace('\t', " ")
+            .chars()
+            .take(n)
+            .collect::<String>()
+    };
     Some((method.to_owned(), cap(path, 100), cap(&ua, 60)))
 }
 
@@ -291,10 +354,21 @@ pub fn parse_request(buf: &[u8]) -> Option<(String, String, String)> {
 #[must_use]
 pub fn is_use(method: &str, path: &str) -> bool {
     let p = path.split('?').next().unwrap_or("");
-    method == "POST" || p.starts_with("/mcp") || p.starts_with("/api/pull") || p.starts_with("/api/generate") || p.starts_with("/api/chat")
+    method == "POST"
+        || p.starts_with("/mcp")
+        || p.starts_with("/api/pull")
+        || p.starts_with("/api/generate")
+        || p.starts_with("/api/chat")
 }
 
-const MODELS: &[&str] = &["llama3.1:8b", "mistral:7b", "qwen2.5:7b", "gemma2:9b", "deepseek-r1:7b", "phi3:mini"];
+const MODELS: &[&str] = &[
+    "llama3.1:8b",
+    "mistral:7b",
+    "qwen2.5:7b",
+    "gemma2:9b",
+    "deepseek-r1:7b",
+    "phi3:mini",
+];
 
 /// The reply for a request: status, content type, body. Different models per server.
 #[must_use]
@@ -306,15 +380,35 @@ pub fn answer(method: &str, path: &str, seed: &str) -> (u16, &'static str, Strin
     match (method, p) {
         ("GET" | "HEAD", "/") => (200, "text/plain; charset=utf-8", "Ollama is running".into()),
         ("GET", "/api/version") => (200, "application/json", "{\"version\":\"0.5.4\"}".into()),
-        ("GET", "/api/tags") => (200, "application/json", format!("{{\"models\":[{{\"name\":\"{model}\",\"model\":\"{model}\",\"size\":{size}}}]}}")),
-        ("GET", "/v1/models") => (200, "application/json", format!("{{\"object\":\"list\",\"data\":[{{\"id\":\"{model}\",\"object\":\"model\",\"owned_by\":\"library\"}}]}}")),
-        (_, _) if is_use(method, path) => (503, "application/json", "{\"error\":\"model is loading, try again shortly\"}".into()),
+        ("GET", "/api/tags") => (
+            200,
+            "application/json",
+            format!(
+                "{{\"models\":[{{\"name\":\"{model}\",\"model\":\"{model}\",\"size\":{size}}}]}}"
+            ),
+        ),
+        ("GET", "/v1/models") => (
+            200,
+            "application/json",
+            format!(
+                "{{\"object\":\"list\",\"data\":[{{\"id\":\"{model}\",\"object\":\"model\",\"owned_by\":\"library\"}}]}}"
+            ),
+        ),
+        (_, _) if is_use(method, path) => (
+            503,
+            "application/json",
+            "{\"error\":\"model is loading, try again shortly\"}".into(),
+        ),
         _ => (404, "application/json", "{\"error\":\"not found\"}".into()),
     }
 }
 
 fn hit_line(ip: IpAddr, method: &str, path: &str, ua: &str, used: bool, stolen: bool) -> String {
-    format!("{ip}\t{method}\t{path}\t{ua}\t{}\t{}", u8::from(used || stolen), u8::from(stolen))
+    format!(
+        "{ip}\t{method}\t{path}\t{ua}\t{}\t{}",
+        u8::from(used || stolen),
+        u8::from(stolen)
+    )
 }
 
 /// Every password or key a decoy file on this server holds (long runs of letters and digits, never the file names).
@@ -359,16 +453,37 @@ fn handle(mut s: TcpStream, seed: &str, secrets: &[String]) {
     let line = match parse_request(&buf) {
         Some((m, p, ua)) => {
             let (code, ctype, body) = answer(&m, &p, seed);
-            let head = format!("HTTP/1.1 {code} {}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", if code == 200 { "OK" } else { "Error" }, body.len());
+            let head = format!(
+                "HTTP/1.1 {code} {}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                if code == 200 { "OK" } else { "Error" },
+                body.len()
+            );
             let _ = s.write_all(head.as_bytes());
             if m != "HEAD" {
                 let _ = s.write_all(body.as_bytes());
             }
-            hit_line(peer.ip(), &m, &p, &ua, is_use(&m, &p), carries_secret(&buf, secrets))
+            hit_line(
+                peer.ip(),
+                &m,
+                &p,
+                &ua,
+                is_use(&m, &p),
+                carries_secret(&buf, secrets),
+            )
         }
-        None => hit_line(peer.ip(), "-", "(not a web request)", "", false, carries_secret(&buf, secrets)),
+        None => hit_line(
+            peer.ip(),
+            "-",
+            "(not a web request)",
+            "",
+            false,
+            carries_secret(&buf, secrets),
+        ),
     };
-    if writeln!(std::io::stdout(), "{line}").and_then(|()| std::io::stdout().flush()).is_err() {
+    if writeln!(std::io::stdout(), "{line}")
+        .and_then(|()| std::io::stdout().flush())
+        .is_err()
+    {
         std::process::exit(1);
     }
 }
@@ -406,31 +521,60 @@ pub fn on_hit(line: &str, seen: &mut BTreeMap<String, u64>, now: u64) -> Option<
     let stolen = *stolen == "1";
     let used = *used == "1" || stolen;
     let key = format!("{ip} {method} {path}");
-    let quiet = if used { USE_QUIET_SECS } else { PROBE_QUIET_SECS };
-    if seen.get(&key).is_some_and(|t| now.saturating_sub(*t) < quiet) {
+    let quiet = if used {
+        USE_QUIET_SECS
+    } else {
+        PROBE_QUIET_SECS
+    };
+    if seen
+        .get(&key)
+        .is_some_and(|t| now.saturating_sub(*t) < quiet)
+    {
         return None;
     }
     if seen.len() > 1000 {
         seen.clear();
     }
     seen.insert(key.clone(), now);
-    let ua = if ua.is_empty() { "no user agent".to_owned() } else { sanitize::clean(ua) };
+    let ua = if ua.is_empty() {
+        "no user agent".to_owned()
+    } else {
+        sanitize::clean(ua)
+    };
     Some(Finding {
         kind: "trap".into(),
         target: sanitize::clean(&key),
-        reason: if stolen { format!("someone presented a password or key that exists only in a decoy file on this server, so they read it from here ({ua})") } else if used { format!("someone tried to use the fake AI service ({ua})") } else { format!("a scanner looked at the fake AI service ({ua})") },
+        reason: if stolen {
+            format!(
+                "someone presented a password or key that exists only in a decoy file on this server, so they read it from here ({ua})"
+            )
+        } else if used {
+            format!("someone tried to use the fake AI service ({ua})")
+        } else {
+            format!("a scanner looked at the fake AI service ({ua})")
+        },
         urgent: used,
     })
 }
 
 fn now_secs() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 fn spawn_trap(exe: &Path) -> std::io::Result<std::process::Child> {
     use std::process::{Command, Stdio};
     Command::new("setpriv")
-        .args(["--reuid=65534", "--regid=65534", "--clear-groups", "--no-new-privs", "--inh-caps=-all", "--bounding-set=-all"])
+        .args([
+            "--reuid=65534",
+            "--regid=65534",
+            "--clear-groups",
+            "--no-new-privs",
+            "--inh-caps=-all",
+            "--bounding-set=-all",
+        ])
         .arg(exe)
         .arg("trap-serve")
         .arg("--port")
@@ -446,14 +590,27 @@ fn spawn_trap(exe: &Path) -> std::io::Result<std::process::Child> {
 fn read_visits(out: std::process::ChildStdout) {
     use std::io::BufRead;
     let mut seen = BTreeMap::new();
-    for line in std::io::BufReader::new(out.take(1 << 24)).lines().map_while(Result::ok) {
-        let Some(finding) = on_hit(&line, &mut seen, now_secs()) else { continue };
+    for line in std::io::BufReader::new(out.take(1 << 24))
+        .lines()
+        .map_while(Result::ok)
+    {
+        let Some(finding) = on_hit(&line, &mut seen, now_secs()) else {
+            continue;
+        };
         webshell::record(std::slice::from_ref(&finding), Path::new(TRAP_FINDINGS));
         if finding.urgent {
-            if let Some(ip) = line.split('\t').next().and_then(|s| s.parse::<IpAddr>().ok()) {
+            if let Some(ip) = line
+                .split('\t')
+                .next()
+                .and_then(|s| s.parse::<IpAddr>().ok())
+            {
                 crate::trapblock::block(ip);
             }
-            crate::watch::send_event_alert("decoy", "Fake AI service used", &format!("{}: {}", finding.target, finding.reason));
+            crate::watch::send_event_alert(
+                "decoy",
+                "Fake AI service used",
+                &format!("{}: {}", finding.target, finding.reason),
+            );
         }
     }
 }
@@ -461,7 +618,9 @@ fn read_visits(out: std::process::ChildStdout) {
 /// Keeps the fake AI service running while its marker exists. Called once by `guard watch`.
 pub fn supervise() {
     std::thread::spawn(|| {
-        let Ok(exe) = std::env::current_exe() else { return };
+        let Ok(exe) = std::env::current_exe() else {
+            return;
+        };
         let mut child: Option<std::process::Child> = None;
         loop {
             let want = Path::new(AI_MARKER).exists();
@@ -480,7 +639,12 @@ pub fn supervise() {
                         }
                         std::thread::sleep(Duration::from_secs(1));
                         if c.try_wait().ok().flatten().is_some() {
-                            write_private(Path::new(TRAP_STATE), &format!("not running: could not listen on port {AI_PORT} (in use?)\n"));
+                            write_private(
+                                Path::new(TRAP_STATE),
+                                &format!(
+                                    "not running: could not listen on port {AI_PORT} (in use?)\n"
+                                ),
+                            );
                         } else {
                             write_private(Path::new(TRAP_STATE), "running\n");
                             child = Some(c);
@@ -547,14 +711,22 @@ pub fn status() -> Status {
     let files = idx
         .entries
         .iter()
-        .map(|(p, (m, s, _))| Planted { path: sanitize::clean(p), intact: std::fs::symlink_metadata(p).is_ok_and(|md| md.is_file() && md.mtime() == *m && md.len() == *s) })
+        .map(|(p, (m, s, _))| Planted {
+            path: sanitize::clean(p),
+            intact: std::fs::symlink_metadata(p)
+                .is_ok_and(|md| md.is_file() && md.mtime() == *m && md.len() == *s),
+        })
         .collect();
-    let mut findings = webshell::overview(Path::new(FINDINGS), Path::new("/nonexistent"), &[]).findings;
-    findings.extend(webshell::overview(Path::new(TRAP_FINDINGS), Path::new("/nonexistent"), &[]).findings);
+    let mut findings =
+        webshell::overview(Path::new(FINDINGS), Path::new("/nonexistent"), &[]).findings;
+    findings.extend(
+        webshell::overview(Path::new(TRAP_FINDINGS), Path::new("/nonexistent"), &[]).findings,
+    );
     findings.sort_by(|a, b| b.time.cmp(&a.time));
     findings.truncate(30);
     let on = Path::new(AI_MARKER).exists();
-    let (drill_at, drill_steps) = crate::drill::last(Path::new(crate::drill::LAST)).unwrap_or((0, Vec::new()));
+    let (drill_at, drill_steps) =
+        crate::drill::last(Path::new(crate::drill::LAST)).unwrap_or((0, Vec::new()));
     Status {
         drill_at,
         drill_steps,
@@ -563,7 +735,15 @@ pub fn status() -> Status {
         reads_visible: idx.reads_visible,
         ai_on: on,
         ai_port: AI_PORT,
-        ai_state: if on { sanitize::clean(std::fs::read_to_string(TRAP_STATE).unwrap_or_default().trim()) } else { String::new() },
+        ai_state: if on {
+            sanitize::clean(
+                std::fs::read_to_string(TRAP_STATE)
+                    .unwrap_or_default()
+                    .trim(),
+            )
+        } else {
+            String::new()
+        },
         findings,
     }
 }
@@ -571,7 +751,12 @@ pub fn status() -> Status {
 /// `guard decoys plant|remove|status|ai-on|ai-off`. Needs root.
 pub fn cli(args: &[String]) -> anyhow::Result<u8> {
     anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
-    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+    match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
         ["status"] => println!("{}", serde_json::to_string(&status())?),
         ["plant"] => {
             let defs: Vec<String> = DEFAULT_PATHS.iter().map(|s| (*s).to_owned()).collect();
@@ -582,7 +767,9 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
         ["remove"] => println!("Removed {} decoy file(s).", remove_all(Path::new(INDEX))),
         ["ai-on"] => {
             write_private(Path::new(AI_MARKER), "on\n");
-            println!("The fake AI service is on (port {AI_PORT}). The watcher starts it within seconds.");
+            println!(
+                "The fake AI service is on (port {AI_PORT}). The watcher starts it within seconds."
+            );
         }
         ["ai-off"] => {
             let _ = std::fs::remove_file(AI_MARKER);
@@ -590,7 +777,9 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
         }
         ["ssh-on"] => println!("{}", crate::tarpit::set(true)),
         ["ssh-off"] => println!("{}", crate::tarpit::set(false)),
-        _ => anyhow::bail!("usage: guard decoys plant | remove | status | ai-on | ai-off | ssh-on | ssh-off"),
+        _ => anyhow::bail!(
+            "usage: guard decoys plant | remove | status | ai-on | ai-off | ssh-on | ssh-off"
+        ),
     }
     Ok(0)
 }
@@ -609,11 +798,20 @@ mod tests {
 
     #[test]
     fn content_is_stable_per_server_and_differs_between_servers() {
-        assert_eq!(content("/root/.env.backup", "a"), content("/root/.env.backup", "a"));
-        assert_ne!(content("/root/.env.backup", "a"), content("/root/.env.backup", "b"));
+        assert_eq!(
+            content("/root/.env.backup", "a"),
+            content("/root/.env.backup", "a")
+        );
+        assert_ne!(
+            content("/root/.env.backup", "a"),
+            content("/root/.env.backup", "b")
+        );
         let aws = content("/root/.aws/credentials.bak", "a");
         assert!(aws.contains("AKIA") && aws.contains("aws_secret_access_key"));
-        assert!(content("/root/.ssh/id_rsa.old", "a").starts_with("-----BEGIN OPENSSH PRIVATE KEY-----"));
+        assert!(
+            content("/root/.ssh/id_rsa.old", "a")
+                .starts_with("-----BEGIN OPENSSH PRIVATE KEY-----")
+        );
         assert!(content("/var/www/.env.bak", "a").contains("APP_KEY=base64:"));
     }
 
@@ -622,13 +820,23 @@ mod tests {
         let d = tmp("plant");
         std::fs::write(d.join("real.env"), "keep me").unwrap();
         let idx = d.join("index");
-        let defs = vec![d.join("real.env").to_string_lossy().into_owned(), d.join("new.env.bak").to_string_lossy().into_owned(), d.join("nope/x.txt").to_string_lossy().into_owned()];
+        let defs = vec![
+            d.join("real.env").to_string_lossy().into_owned(),
+            d.join("new.env.bak").to_string_lossy().into_owned(),
+            d.join("nope/x.txt").to_string_lossy().into_owned(),
+        ];
         let r = plant_into(&defs, "s", &idx, SystemTime::now());
         assert!(r[0].1.starts_with("skipped: a file"));
         assert_eq!(r[1].1, "planted");
         assert!(r[2].1.contains("folder"));
-        assert_eq!(std::fs::read_to_string(d.join("real.env")).unwrap(), "keep me");
-        assert_eq!(plant_into(&defs, "s", &idx, SystemTime::now())[1].1, "already planted");
+        assert_eq!(
+            std::fs::read_to_string(d.join("real.env")).unwrap(),
+            "keep me"
+        );
+        assert_eq!(
+            plant_into(&defs, "s", &idx, SystemTime::now())[1].1,
+            "already planted"
+        );
         let _ = std::fs::remove_dir_all(d);
     }
 
@@ -664,7 +872,12 @@ mod tests {
         let d = tmp("remove");
         let a = d.join("a.txt");
         let idx = d.join("index");
-        plant_into(&[a.to_string_lossy().into_owned()], "s", &idx, SystemTime::now());
+        plant_into(
+            &[a.to_string_lossy().into_owned()],
+            "s",
+            &idx,
+            SystemTime::now(),
+        );
         std::fs::write(d.join("keep.txt"), "x").unwrap();
         assert_eq!(remove_all(&idx), 1);
         assert!(!a.exists() && d.join("keep.txt").exists() && !idx.exists());
@@ -673,7 +886,10 @@ mod tests {
 
     #[test]
     fn requests_are_parsed_and_cleaned() {
-        let (m, p, ua) = parse_request(b"GET /api/tags?x=1 HTTP/1.1\r\nHost: a\r\nUser-Agent: curl/8\x1b[31m\ttab\r\n\r\n").unwrap();
+        let (m, p, ua) = parse_request(
+            b"GET /api/tags?x=1 HTTP/1.1\r\nHost: a\r\nUser-Agent: curl/8\x1b[31m\ttab\r\n\r\n",
+        )
+        .unwrap();
         assert_eq!((m.as_str(), p.as_str()), ("GET", "/api/tags?x=1"));
         assert!(!ua.contains('\u{1b}') && !ua.contains('\t'));
         assert!(parse_request(b"\x16\x03\x01 binary").is_none());
@@ -686,10 +902,21 @@ mod tests {
         assert_eq!(answer("GET", "/", "s").2, "Ollama is running");
         let (code, _, body) = answer("GET", "/api/tags", "s");
         assert!(code == 200 && body.contains("\"models\""));
-        assert_ne!(answer("GET", "/api/tags", "s").2, answer("GET", "/api/tags", "other-server").2.replace("other", ""), "model name varies by server");
+        assert_ne!(
+            answer("GET", "/api/tags", "s").2,
+            answer("GET", "/api/tags", "other-server")
+                .2
+                .replace("other", ""),
+            "model name varies by server"
+        );
         assert_eq!(answer("POST", "/v1/chat/completions", "s").0, 503);
         assert_eq!(answer("GET", "/whatever", "s").0, 404);
-        assert!(is_use("POST", "/x") && is_use("GET", "/api/pull") && is_use("GET", "/mcp/sse") && !is_use("GET", "/api/tags"));
+        assert!(
+            is_use("POST", "/x")
+                && is_use("GET", "/api/pull")
+                && is_use("GET", "/mcp/sse")
+                && !is_use("GET", "/api/tags")
+        );
     }
 
     #[test]
@@ -698,7 +925,10 @@ mod tests {
         let probe = "203.0.113.9\tGET\t/api/tags\tcurl/8\t0";
         let f = on_hit(probe, &mut seen, 1000).unwrap();
         assert!(!f.urgent && f.reason.contains("looked at"));
-        assert!(on_hit(probe, &mut seen, 1100).is_none(), "same probe within 10 minutes");
+        assert!(
+            on_hit(probe, &mut seen, 1100).is_none(),
+            "same probe within 10 minutes"
+        );
         assert!(on_hit(probe, &mut seen, 1700).is_some());
         let used = "203.0.113.9\tPOST\t/api/generate\t\t1";
         let f = on_hit(used, &mut seen, 1000).unwrap();
@@ -716,10 +946,14 @@ mod tests {
             handle(s, "s", &[]);
         });
         let mut c = TcpStream::connect(addr).unwrap();
-        c.write_all(b"GET /api/tags HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+        c.write_all(b"GET /api/tags HTTP/1.1\r\nHost: x\r\n\r\n")
+            .unwrap();
         let mut reply = String::new();
         c.read_to_string(&mut reply).unwrap();
-        assert!(reply.starts_with("HTTP/1.1 200") && reply.contains("\"models\""), "{reply}");
+        assert!(
+            reply.starts_with("HTTP/1.1 200") && reply.contains("\"models\""),
+            "{reply}"
+        );
         t.join().unwrap();
     }
 }
@@ -733,20 +967,49 @@ mod stolen_tests {
         let secrets = decoy_secrets("seed-one");
         assert!(secrets.len() >= 6, "{secrets:?}");
         let key = content("/root/.aws/credentials.bak", "seed-one");
-        let secret = key.lines().find(|l| l.starts_with("aws_secret_access_key")).unwrap().rsplit(' ').next().unwrap().to_owned();
+        let secret = key
+            .lines()
+            .find(|l| l.starts_with("aws_secret_access_key"))
+            .unwrap()
+            .rsplit(' ')
+            .next()
+            .unwrap()
+            .to_owned();
         let req = format!("GET /api/tags HTTP/1.1\r\nAuthorization: Bearer {secret}\r\n\r\n");
         assert!(carries_secret(req.as_bytes(), &secrets));
-        assert!(!carries_secret(b"GET /api/tags HTTP/1.1\r\nAuthorization: Bearer sk-abcdefghijklmnop1234\r\n\r\n", &secrets));
-        assert!(!decoy_secrets("seed-two").iter().any(|s| secrets.contains(s)), "another server has other secrets");
+        assert!(!carries_secret(
+            b"GET /api/tags HTTP/1.1\r\nAuthorization: Bearer sk-abcdefghijklmnop1234\r\n\r\n",
+            &secrets
+        ));
+        assert!(
+            !decoy_secrets("seed-two")
+                .iter()
+                .any(|s| secrets.contains(s)),
+            "another server has other secrets"
+        );
     }
 
     #[test]
     fn a_stolen_secret_is_urgent_even_on_a_plain_page_view() {
         let mut seen = BTreeMap::new();
-        let line = hit_line("203.0.113.9".parse().unwrap(), "GET", "/api/tags", "curl/8", false, true);
+        let line = hit_line(
+            "203.0.113.9".parse().unwrap(),
+            "GET",
+            "/api/tags",
+            "curl/8",
+            false,
+            true,
+        );
         let f = on_hit(&line, &mut seen, 100).unwrap();
         assert!(f.urgent && f.reason.contains("only in a decoy file"));
-        let calm = hit_line("203.0.113.9".parse().unwrap(), "GET", "/", "curl/8", false, false);
+        let calm = hit_line(
+            "203.0.113.9".parse().unwrap(),
+            "GET",
+            "/",
+            "curl/8",
+            false,
+            false,
+        );
         assert!(!on_hit(&calm, &mut BTreeMap::new(), 100).unwrap().urgent);
     }
 }

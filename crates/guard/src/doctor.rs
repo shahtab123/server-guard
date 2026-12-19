@@ -73,8 +73,8 @@ pub fn run_doctor(facts: &Facts, root: bool) -> DoctorReport {
         "unknown".into()
     };
 
-    let supported = facts.os.family == OsFamily::Debian
-        && is_supported_release(&facts.os.id, version);
+    let supported =
+        facts.os.family == OsFamily::Debian && is_supported_release(&facts.os.id, version);
 
     if supported {
         items.push(DoctorItem {
@@ -120,8 +120,7 @@ pub fn run_doctor(facts: &Facts, root: bool) -> DoctorReport {
         items.push(DoctorItem {
             id: "DOC-ROOT-001".into(),
             level: DoctorLevel::Warn,
-            message: "Not running as root. Some checks will be unknown until you use sudo."
-                .into(),
+            message: "Not running as root. Some checks will be unknown until you use sudo.".into(),
             detail: None,
         });
     }

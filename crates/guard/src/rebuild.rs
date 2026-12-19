@@ -30,7 +30,14 @@ pub struct Spec {
 }
 
 fn list(items: &[String]) -> String {
-    format!("[{}]", items.iter().map(|i| format!("\"{i}\"")).collect::<Vec<_>>().join(", "))
+    format!(
+        "[{}]",
+        items
+            .iter()
+            .map(|i| format!("\"{i}\""))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
 }
 
 /// The file text.
@@ -59,18 +66,32 @@ pub fn render(s: &Spec) -> String {
 }
 
 fn word_ok(w: &str) -> bool {
-    !w.is_empty() && w.len() <= 40 && w.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    !w.is_empty()
+        && w.len() <= 40
+        && w.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
 fn parse_list(v: &str) -> Result<Vec<String>, String> {
-    let inner = v.trim().strip_prefix('[').and_then(|x| x.strip_suffix(']')).ok_or("a list must look like [\"a\", \"b\"]")?;
+    let inner = v
+        .trim()
+        .strip_prefix('[')
+        .and_then(|x| x.strip_suffix(']'))
+        .ok_or("a list must look like [\"a\", \"b\"]")?;
     inner
         .split(',')
         .map(str::trim)
         .filter(|x| !x.is_empty())
         .map(|x| {
-            let w = x.strip_prefix('"').and_then(|y| y.strip_suffix('"')).ok_or("list items need double quotes")?;
-            if word_ok(w) { Ok(w.to_owned()) } else { Err("a list item has odd characters".to_owned()) }
+            let w = x
+                .strip_prefix('"')
+                .and_then(|y| y.strip_suffix('"'))
+                .ok_or("list items need double quotes")?;
+            if word_ok(w) {
+                Ok(w.to_owned())
+            } else {
+                Err("a list item has odd characters".to_owned())
+            }
         })
         .collect()
 }
@@ -84,13 +105,29 @@ pub fn parse(text: &str) -> Result<Spec, String> {
             continue;
         }
         let at = |m: &str| format!("line {}: {m}", n + 1);
-        let (k, v) = line.split_once('=').ok_or_else(|| at("expected key = value"))?;
+        let (k, v) = line
+            .split_once('=')
+            .ok_or_else(|| at("expected key = value"))?;
         let (k, v) = (k.trim(), v.trim());
         let text_val = || -> Result<String, String> {
-            let t = v.strip_prefix('"').and_then(|y| y.strip_suffix('"')).ok_or_else(|| at("text needs double quotes"))?;
-            if t.is_empty() || word_ok(t) || (k == "speed" && t.chars().all(|c| c.is_ascii_digit() || c == ' ')) { Ok(t.to_owned()) } else { Err(at("odd characters")) }
+            let t = v
+                .strip_prefix('"')
+                .and_then(|y| y.strip_suffix('"'))
+                .ok_or_else(|| at("text needs double quotes"))?;
+            if t.is_empty()
+                || word_ok(t)
+                || (k == "speed" && t.chars().all(|c| c.is_ascii_digit() || c == ' '))
+            {
+                Ok(t.to_owned())
+            } else {
+                Err(at("odd characters"))
+            }
         };
-        let flag = || match v { "true" => Ok(true), "false" => Ok(false), _ => Err(at("expected true or false")) };
+        let flag = || match v {
+            "true" => Ok(true),
+            "false" => Ok(false),
+            _ => Err(at("expected true or false")),
+        };
         match k {
             "purpose" => s.purpose = text_val()?,
             "alert_channel" => s.alert_channel = text_val()?,
@@ -103,16 +140,32 @@ pub fn parse(text: &str) -> Result<Spec, String> {
             _ => return Err(at(&format!("unknown setting {}", sanitize::clean(k)))),
         }
     }
-    if let Some(m) = s.modules.iter().find(|m| !crate::profile::PERSONAL_MODULES.contains(&m.as_str())) {
+    if let Some(m) = s
+        .modules
+        .iter()
+        .find(|m| !crate::profile::PERSONAL_MODULES.contains(&m.as_str()))
+    {
         return Err(format!("unknown fix {m}"));
     }
-    if let Some(a) = s.addons.iter().find(|a| !crate::addons::IDS.contains(&a.as_str())) {
+    if let Some(a) = s
+        .addons
+        .iter()
+        .find(|a| !crate::addons::IDS.contains(&a.as_str()))
+    {
         return Err(format!("unknown add-on {a}"));
     }
-    if let Some(e) = s.alert_events.iter().find(|e| !crate::ui::settings::EVENTS.iter().any(|(k, _)| k == e)) {
+    if let Some(e) = s
+        .alert_events
+        .iter()
+        .find(|e| !crate::ui::settings::EVENTS.iter().any(|(k, _)| k == e))
+    {
         return Err(format!("unknown alert kind {e}"));
     }
-    if !s.alert_channel.is_empty() && !crate::ui::settings::CHANNELS.iter().any(|(k, _)| *k == s.alert_channel) {
+    if !s.alert_channel.is_empty()
+        && !crate::ui::settings::CHANNELS
+            .iter()
+            .any(|(k, _)| *k == s.alert_channel)
+    {
         return Err(format!("unknown alert channel {}", s.alert_channel));
     }
     Ok(s)
@@ -143,7 +196,8 @@ pub fn commands(s: &Spec) -> Vec<String> {
 /// Text for the owner: what the file asks for, the commands, and what must be done by hand.
 #[must_use]
 pub fn plan_text(s: &Spec) -> String {
-    let mut t = String::from("Steps for a new server, in this order. Guard runs none of them for you:\n");
+    let mut t =
+        String::from("Steps for a new server, in this order. Guard runs none of them for you:\n");
     let cmds = commands(s);
     if cmds.is_empty() {
         t.push_str("  (nothing was on)\n");
@@ -156,7 +210,11 @@ pub fn plan_text(s: &Spec) -> String {
     if s.alert_channel.is_empty() || s.alert_channel == "none" {
         t.push_str("  - alerts were off.\n");
     } else {
-        t.push_str(&format!("  - alerts: choose {} again in Settings and enter its address ({}).\n", s.alert_channel, s.alert_events.join(", ")));
+        t.push_str(&format!(
+            "  - alerts: choose {} again in Settings and enter its address ({}).\n",
+            s.alert_channel,
+            s.alert_events.join(", ")
+        ));
     }
     t.push_str("Then run: sudo guard check, and compare with sudo guard changes.\n");
     t
@@ -164,34 +222,72 @@ pub fn plan_text(s: &Spec) -> String {
 
 /// Reads this server's state (needs root for the add-on and decoy files).
 fn current() -> Spec {
-    let settings = crate::ui::settings::Settings::parse(&std::fs::read_to_string(crate::ui::settings::FILE).unwrap_or_default());
-    let on: Vec<String> = crate::check::run_check_on_root(Path::new("/"), &crate::check::CheckOptions { kev: crate::check::kev_options(None, None, false, false, None), breakin: false })
-        .map(|r| {
-            crate::profile::PERSONAL_MODULES
-                .iter()
-                .filter(|m| {
-                    let mine: Vec<_> = r.findings.iter().filter(|f| f.fix_id.as_deref() == Some(**m)).collect();
-                    !mine.is_empty() && mine.iter().all(|f| f.status == crate::finding::Status::Pass)
-                })
-                .map(|m| (*m).to_owned())
-                .collect()
-        })
-        .unwrap_or_default();
+    let settings = crate::ui::settings::Settings::parse(
+        &std::fs::read_to_string(crate::ui::settings::FILE).unwrap_or_default(),
+    );
+    let on: Vec<String> = crate::check::run_check_on_root(
+        Path::new("/"),
+        &crate::check::CheckOptions {
+            kev: crate::check::kev_options(None, None, false, false, None),
+            breakin: false,
+        },
+    )
+    .map(|r| {
+        crate::profile::PERSONAL_MODULES
+            .iter()
+            .filter(|m| {
+                let mine: Vec<_> = r
+                    .findings
+                    .iter()
+                    .filter(|f| f.fix_id.as_deref() == Some(**m))
+                    .collect();
+                !mine.is_empty()
+                    && mine
+                        .iter()
+                        .all(|f| f.status == crate::finding::Status::Pass)
+            })
+            .map(|m| (*m).to_owned())
+            .collect()
+    })
+    .unwrap_or_default();
     Spec {
-        purpose: if settings.purpose.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') { settings.purpose.clone() } else { String::new() },
+        purpose: if settings
+            .purpose
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            settings.purpose.clone()
+        } else {
+            String::new()
+        },
         modules: on,
-        addons: crate::addons::IDS.iter().filter(|id| crate::addons::status(id).state == "installed").map(|s| (*s).to_owned()).collect(),
+        addons: crate::addons::IDS
+            .iter()
+            .filter(|id| crate::addons::status(id).state == "installed")
+            .map(|s| (*s).to_owned())
+            .collect(),
         decoys: std::fs::read_to_string(crate::decoys::INDEX).is_ok_and(|t| !t.trim().is_empty()),
         fake_ai: Path::new(crate::decoys::AI_MARKER).exists(),
         alert_channel: settings.channel.clone(),
         alert_events: settings.events.clone(),
-        speed: std::fs::read_to_string(crate::speed::LIMIT_FILE).map(|t| t.trim().to_owned()).ok().filter(|t| t.split(' ').count() == 2 && t.chars().all(|c| c.is_ascii_digit() || c == ' ')).unwrap_or_default(),
+        speed: std::fs::read_to_string(crate::speed::LIMIT_FILE)
+            .map(|t| t.trim().to_owned())
+            .ok()
+            .filter(|t| {
+                t.split(' ').count() == 2 && t.chars().all(|c| c.is_ascii_digit() || c == ' ')
+            })
+            .unwrap_or_default(),
     }
 }
 
 /// `guard rebuild export | plan <file>`.
 pub fn cli(args: &[String]) -> anyhow::Result<u8> {
-    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+    match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
         ["export"] => {
             anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
             print!("{}", render(&current()));
@@ -199,7 +295,10 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
         }
         ["plan", file] => {
             let md = std::fs::metadata(file)?;
-            anyhow::ensure!(md.is_file() && md.len() < 100_000, "that is not a guard.toml");
+            anyhow::ensure!(
+                md.is_file() && md.len() < 100_000,
+                "that is not a guard.toml"
+            );
             match parse(&std::fs::read_to_string(file)?) {
                 Ok(s) => {
                     print!("{}", plan_text(&s));

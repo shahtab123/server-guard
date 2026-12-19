@@ -35,7 +35,24 @@ const NAMESPACE: &str = "guard-fixpack";
 const MAX_BYTES: u64 = 16 * 1024;
 const MAX_STEPS: usize = 50;
 /// A pack may never touch these.
-const FORBIDDEN: &[&str] = &["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/boot", "/proc", "/sys", "/dev", "/run", "/etc/passwd", "/etc/shadow", "/etc/group", "/etc/sudoers", "/etc/ssh/sshd_config"];
+const FORBIDDEN: &[&str] = &[
+    "/usr",
+    "/bin",
+    "/sbin",
+    "/lib",
+    "/lib32",
+    "/lib64",
+    "/boot",
+    "/proc",
+    "/sys",
+    "/dev",
+    "/run",
+    "/etc/passwd",
+    "/etc/shadow",
+    "/etc/group",
+    "/etc/sudoers",
+    "/etc/ssh/sshd_config",
+];
 
 /// One step of a pack.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,7 +75,9 @@ pub struct Pack {
 }
 
 fn forbidden(path: &Path) -> bool {
-    FORBIDDEN.iter().any(|f| path == Path::new(f) || path.starts_with(f))
+    FORBIDDEN
+        .iter()
+        .any(|f| path == Path::new(f) || path.starts_with(f))
 }
 
 /// Reads the text of a pack. Anything it does not understand is an error, never ignored.
@@ -78,35 +97,75 @@ pub fn parse(text: &str) -> Result<Pack, String> {
         } else if let Some(v) = line.strip_prefix("title:") {
             title = Some(v.trim().to_owned());
         } else if let Some(rest) = line.strip_prefix("tighten ") {
-            let (mask, path) = rest.trim().split_once(' ').ok_or("a tighten step needs a mask and a path")?;
-            let mask = u32::from_str_radix(mask, 8).map_err(|_| format!("bad mask {}", sanitize::clean(mask)))?;
+            let (mask, path) = rest
+                .trim()
+                .split_once(' ')
+                .ok_or("a tighten step needs a mask and a path")?;
+            let mask = u32::from_str_radix(mask, 8)
+                .map_err(|_| format!("bad mask {}", sanitize::clean(mask)))?;
             if mask == 0 || mask & !0o077 != 0 {
-                return Err(format!("mask {mask:04o} is not allowed: only group and other bits (up to 0077) can be removed"));
+                return Err(format!(
+                    "mask {mask:04o} is not allowed: only group and other bits (up to 0077) can be removed"
+                ));
             }
             let path = PathBuf::from(path.trim());
-            if !path.is_absolute() || path.components().any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::CurDir)) {
-                return Err(format!("{}: the path must be absolute with no . or ..", sanitize::clean(&path.to_string_lossy())));
+            if !path.is_absolute()
+                || path.components().any(|c| {
+                    matches!(
+                        c,
+                        std::path::Component::ParentDir | std::path::Component::CurDir
+                    )
+                })
+            {
+                return Err(format!(
+                    "{}: the path must be absolute with no . or ..",
+                    sanitize::clean(&path.to_string_lossy())
+                ));
             }
             if forbidden(&path) {
-                return Err(format!("{}: a fix pack may not touch this", sanitize::clean(&path.to_string_lossy())));
+                return Err(format!(
+                    "{}: a fix pack may not touch this",
+                    sanitize::clean(&path.to_string_lossy())
+                ));
             }
             steps.push(Step { mask, path });
         } else {
             return Err(format!("unknown line: {}", sanitize::clean(line)));
         }
     }
-    let signer = signer.filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))).ok_or("the pack needs a signer: line (letters, digits and @ . _ + - only)")?;
+    let signer = signer
+        .filter(|s| {
+            !s.is_empty()
+                && s.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))
+        })
+        .ok_or("the pack needs a signer: line (letters, digits and @ . _ + - only)")?;
     if steps.is_empty() || steps.len() > MAX_STEPS {
         return Err(format!("a pack has 1 to {MAX_STEPS} steps"));
     }
-    Ok(Pack { signer, title: sanitize::clean(&title.unwrap_or_default()), steps })
+    Ok(Pack {
+        signer,
+        title: sanitize::clean(&title.unwrap_or_default()),
+        steps,
+    })
 }
 
 /// Checks the detached signature with the system `ssh-keygen`. `Ok` only when the signer is trusted.
-pub fn verify_signature(pack: &Path, sig: &Path, signers: &Path, signer: &str) -> Result<(), String> {
-    let tool = ["/usr/bin/ssh-keygen", "/bin/ssh-keygen"].into_iter().find(|p| Path::new(p).exists()).ok_or("ssh-keygen is not installed (apt install openssh-client)")?;
+pub fn verify_signature(
+    pack: &Path,
+    sig: &Path,
+    signers: &Path,
+    signer: &str,
+) -> Result<(), String> {
+    let tool = ["/usr/bin/ssh-keygen", "/bin/ssh-keygen"]
+        .into_iter()
+        .find(|p| Path::new(p).exists())
+        .ok_or("ssh-keygen is not installed (apt install openssh-client)")?;
     if !signers.exists() {
-        return Err(format!("{} does not exist: nobody is trusted to sign packs yet", signers.display()));
+        return Err(format!(
+            "{} does not exist: nobody is trusted to sign packs yet",
+            signers.display()
+        ));
     }
     let input = std::fs::File::open(pack).map_err(|e| e.to_string())?;
     let out = Command::new(tool)
@@ -121,7 +180,11 @@ pub fn verify_signature(pack: &Path, sig: &Path, signers: &Path, signer: &str) -
         .stderr(Stdio::null())
         .status()
         .map_err(|e| e.to_string())?;
-    if out.success() { Ok(()) } else { Err("the signature does not match a trusted signer, or the pack was changed".into()) }
+    if out.success() {
+        Ok(())
+    } else {
+        Err("the signature does not match a trusted signer, or the pack was changed".into())
+    }
 }
 
 /// Reads, checks the signature of, and parses a pack file.
@@ -141,14 +204,23 @@ pub fn load(file: &Path, signers: &Path) -> Result<Pack, String> {
 /// What would change, one line per step that has something to do.
 #[must_use]
 pub fn candidates(pack: &Pack) -> Vec<permfix::Candidate> {
-    pack.steps.iter().filter_map(|s| permfix::inspect_dropping(&s.path, s.mask)).filter(|c| c.new_mode() != c.mode).collect()
+    pack.steps
+        .iter()
+        .filter_map(|s| permfix::inspect_dropping(&s.path, s.mask))
+        .filter(|c| c.new_mode() != c.mode)
+        .collect()
 }
 
 /// The plan as text, with the pack's title and signer first.
 #[must_use]
 pub fn plan_text(pack: &Pack) -> String {
     let mut s = String::new();
-    let _ = writeln!(s, "Fix pack: {} (signed by {})", pack.title, sanitize::clean(&pack.signer));
+    let _ = writeln!(
+        s,
+        "Fix pack: {} (signed by {})",
+        pack.title,
+        sanitize::clean(&pack.signer)
+    );
     let list = candidates(pack);
     if list.is_empty() {
         s.push_str("Nothing to change: every listed item is already as tight, or missing.\n");
@@ -159,8 +231,13 @@ pub fn plan_text(pack: &Pack) -> String {
 }
 
 fn note_history(what: &str) {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    crate::chain::append(Path::new(HISTORY), &format!("{}  {what}", crate::rescue::format_unix(now)));
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    crate::chain::append(
+        Path::new(HISTORY),
+        &format!("{}  {what}", crate::rescue::format_unix(now)),
+    );
 }
 
 /// `guard fixpack plan <file> | hash <file> | apply <file> <hash> | restore`. Needs root.
@@ -169,7 +246,12 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
     let signers = Path::new(SIGNERS);
     let journal = Path::new(JOURNAL);
     let _ = std::io::stdout().flush();
-    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+    match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
         ["plan", file] => match load(Path::new(file), signers) {
             Ok(p) => print!("{}", plan_text(&p)),
             Err(e) => {
@@ -200,7 +282,11 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
             for l in &done {
                 println!("{l}");
             }
-            note_history(&format!("fix pack \"{}\": {} item(s) changed", pack.title, done.iter().filter(|l| l.contains(" -> ")).count()));
+            note_history(&format!(
+                "fix pack \"{}\": {} item(s) changed",
+                pack.title,
+                done.iter().filter(|l| l.contains(" -> ")).count()
+            ));
         }
         ["restore"] => {
             let done = permfix::restore(journal);
@@ -210,7 +296,10 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
             if done.is_empty() {
                 println!("Nothing to put back.");
             }
-            note_history(&format!("restore fix pack changes: {} item(s) put back", done.iter().filter(|l| l.contains(" -> ")).count()));
+            note_history(&format!(
+                "restore fix pack changes: {} item(s) put back",
+                done.iter().filter(|l| l.contains(" -> ")).count()
+            ));
         }
         _ => anyhow::bail!("usage: guard fixpack plan <file> | apply <file> <hash> | restore"),
     }
@@ -269,8 +358,22 @@ mod tests {
         std::fs::create_dir_all(&d).expect("dir");
         let f = d.join("secret");
         std::fs::write(&f, "x").expect("write");
-        std::fs::set_permissions(&f, std::os::unix::fs::PermissionsExt::from_mode(0o644)).expect("chmod");
-        let pack = Pack { signer: "a".into(), title: "t".into(), steps: vec![Step { mask: 0o077, path: f.clone() }, Step { mask: 0o077, path: d.join("missing") }] };
+        std::fs::set_permissions(&f, std::os::unix::fs::PermissionsExt::from_mode(0o644))
+            .expect("chmod");
+        let pack = Pack {
+            signer: "a".into(),
+            title: "t".into(),
+            steps: vec![
+                Step {
+                    mask: 0o077,
+                    path: f.clone(),
+                },
+                Step {
+                    mask: 0o077,
+                    path: d.join("missing"),
+                },
+            ],
+        };
         let list = candidates(&pack);
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].new_mode(), 0o600);

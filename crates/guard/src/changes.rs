@@ -7,8 +7,8 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::check::{kev_options, run_check_on_root, CheckOptions, CheckReport};
-use crate::report::{render_report, ReportFormat};
+use crate::check::{CheckOptions, CheckReport, kev_options, run_check_on_root};
+use crate::report::{ReportFormat, render_report};
 
 /// Where the last check is kept.
 pub const LAST: &str = "/var/lib/guard/last-check.json";
@@ -24,10 +24,19 @@ fn load(path: &Path) -> Option<CheckReport> {
 fn save(path: &Path, report: &CheckReport) -> anyhow::Result<()> {
     use std::io::Write as _;
     if let Some(dir) = path.parent() {
-        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)?;
     }
     let tmp = path.with_extension("tmp");
-    std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&tmp)?.write_all(serde_json::to_string(report)?.as_bytes())?;
+    std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&tmp)?
+        .write_all(serde_json::to_string(report)?.as_bytes())?;
     std::fs::rename(&tmp, path)?;
     Ok(())
 }
@@ -46,13 +55,20 @@ pub fn age_words(secs: u64) -> String {
 /// `sudo guard changes [--peek]`.
 pub fn cli(peek: bool) -> anyhow::Result<u8> {
     anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
-    let options = CheckOptions { kev: kev_options(None, None, false, false, None), breakin: false };
+    let options = CheckOptions {
+        kev: kev_options(None, None, false, false, None),
+        breakin: false,
+    };
     let now = run_check_on_root(Path::new("/"), &options)?;
     let path = Path::new(LAST);
     let before = load(path);
     match &before {
         Some(b) => {
-            let age = std::fs::metadata(path).ok().and_then(|m| m.modified().ok()).and_then(|t| SystemTime::now().duration_since(t).ok()).map_or(0, |d| d.as_secs());
+            let age = std::fs::metadata(path)
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| SystemTime::now().duration_since(t).ok())
+                .map_or(0, |d| d.as_secs());
             println!("Compared with the check from {}.\n", age_words(age));
             print!("{}", render_report(&now, ReportFormat::Text, Some(b))?);
         }
@@ -91,7 +107,10 @@ mod tests {
         std::fs::write(d.join("bad"), "not json").unwrap();
         assert!(load(&d.join("bad")).is_none());
         std::os::unix::fs::symlink("/etc/passwd", d.join("link")).unwrap();
-        assert!(load(&d.join("link")).is_none(), "a symlink is never followed");
+        assert!(
+            load(&d.join("link")).is_none(),
+            "a symlink is never followed"
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 }

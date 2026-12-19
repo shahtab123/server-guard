@@ -490,10 +490,10 @@ fn run() -> anyhow::Result<u8> {
         Commands::Confirm { txn, extend } => {
             guard::apply_cmd::confirm(txn.as_deref(), extend.as_deref(), cli.json)
         }
-        Commands::Undo { last, txn } => {
-            guard::apply_cmd::undo(last, txn.as_deref(), cli.json)
+        Commands::Undo { last, txn } => guard::apply_cmd::undo(last, txn.as_deref(), cli.json),
+        Commands::History { args } if args.first().map(String::as_str) == Some("verify") => {
+            guard::chain::cli_verify(std::path::Path::new(guard::addons::HISTORY_FILE))
         }
-        Commands::History { args } if args.first().map(String::as_str) == Some("verify") => guard::chain::cli_verify(std::path::Path::new(guard::addons::HISTORY_FILE)),
         Commands::History { .. } => guard::apply_cmd::history(cli.json),
         Commands::Ui { port } => guard::ui::run_ui(port),
         Commands::UiWeb { port } => guard::ui::run_web(port),
@@ -622,8 +622,7 @@ fn print_breakin_list(
 
 fn load_report(path: &std::path::Path) -> anyhow::Result<CheckReport> {
     let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    serde_json::from_slice(&bytes)
-        .with_context(|| format!("parsing check JSON {}", path.display()))
+    serde_json::from_slice(&bytes).with_context(|| format!("parsing check JSON {}", path.display()))
 }
 
 fn running_as_root() -> bool {

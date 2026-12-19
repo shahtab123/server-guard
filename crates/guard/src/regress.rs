@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use crate::alerts::Alert;
-use crate::check::{kev_options, run_check_on_root, CheckOptions, CheckReport};
+use crate::check::{CheckOptions, CheckReport, kev_options, run_check_on_root};
 use crate::finding::Status;
 
 /// Our own baseline (separate from the one `guard changes` keeps).
@@ -20,7 +20,12 @@ pub fn newly_failing(before: &CheckReport, now: &CheckReport) -> Vec<(String, St
     now.findings
         .iter()
         .filter(|n| n.status == Status::Fail)
-        .filter(|n| before.findings.iter().any(|b| b.id == n.id && b.status == Status::Pass))
+        .filter(|n| {
+            before
+                .findings
+                .iter()
+                .any(|b| b.id == n.id && b.status == Status::Pass)
+        })
         .map(|n| (n.id.clone(), n.title.clone()))
         .collect()
 }
@@ -28,10 +33,21 @@ pub fn newly_failing(before: &CheckReport, now: &CheckReport) -> Vec<(String, St
 /// The weekly summary text.
 #[must_use]
 pub fn digest_text(r: &CheckReport) -> String {
-    let fail: Vec<&str> = r.findings.iter().filter(|f| f.status == Status::Fail).map(|f| f.title.as_str()).collect();
-    let mut s = format!("Score {}/100. {} thing(s) to fix.", r.score.value, r.things_to_fix);
+    let fail: Vec<&str> = r
+        .findings
+        .iter()
+        .filter(|f| f.status == Status::Fail)
+        .map(|f| f.title.as_str())
+        .collect();
+    let mut s = format!(
+        "Score {}/100. {} thing(s) to fix.",
+        r.score.value, r.things_to_fix
+    );
     if !fail.is_empty() {
-        s.push_str(&format!(" First: {}.", fail.iter().take(3).copied().collect::<Vec<_>>().join("; ")));
+        s.push_str(&format!(
+            " First: {}.",
+            fail.iter().take(3).copied().collect::<Vec<_>>().join("; ")
+        ));
     }
     s
 }
@@ -50,7 +66,14 @@ fn write(path: &str, text: &str) {
     }
     let tmp = p.with_extension("tmp");
     let _ = std::fs::remove_file(&tmp);
-    if std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp).and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes())).is_ok() {
+    if std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&tmp)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()))
+        .is_ok()
+    {
         let _ = std::fs::rename(&tmp, p);
     }
 }
@@ -65,22 +88,35 @@ pub fn due(now: u64, regress_on: bool, digest_on: bool) -> Vec<Alert> {
     if now.saturating_sub(last_check) < CHECK_EVERY {
         return Vec::new();
     }
-    let options = CheckOptions { kev: kev_options(None, None, false, false, None), breakin: false };
-    let Ok(report) = run_check_on_root(Path::new("/"), &options) else { return Vec::new() };
-    let before: Option<CheckReport> = std::fs::read(BASE).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    let options = CheckOptions {
+        kev: kev_options(None, None, false, false, None),
+        breakin: false,
+    };
+    let Ok(report) = run_check_on_root(Path::new("/"), &options) else {
+        return Vec::new();
+    };
+    let before: Option<CheckReport> = std::fs::read(BASE)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok());
     let mut out = Vec::new();
     if regress_on {
         if let Some(b) = &before {
             let bad = newly_failing(b, &report);
             if !bad.is_empty() {
                 let list: Vec<String> = bad.iter().take(5).map(|(_, t)| t.clone()).collect();
-                out.push(Alert { title: "A protection stopped working".into(), body: list.join(" | ") });
+                out.push(Alert {
+                    title: "A protection stopped working".into(),
+                    body: list.join(" | "),
+                });
             }
         }
     }
     let mut digest_sent = last_digest;
     if digest_on && now.saturating_sub(last_digest) >= DIGEST_EVERY {
-        out.push(Alert { title: "Weekly server summary".into(), body: digest_text(&report) });
+        out.push(Alert {
+            title: "Weekly server summary".into(),
+            body: digest_text(&report),
+        });
         digest_sent = now;
     }
     if let Ok(j) = serde_json::to_string(&report) {
@@ -97,24 +133,60 @@ mod tests {
     use crate::label::Label;
 
     fn f(id: &str, status: Status) -> GuardFinding {
-        GuardFinding { id: id.into(), status, severity: SeverityJson::High, label: Label::Must, title: format!("title {id}"), explanation: String::new(), fix_id: None, next_step: Actor::Owner, detail: None }
+        GuardFinding {
+            id: id.into(),
+            status,
+            severity: SeverityJson::High,
+            label: Label::Must,
+            title: format!("title {id}"),
+            explanation: String::new(),
+            fix_id: None,
+            next_step: Actor::Owner,
+            detail: None,
+        }
     }
 
     fn report(list: Vec<GuardFinding>) -> CheckReport {
-        let things = u32::try_from(list.iter().filter(|x| x.status == Status::Fail).count()).unwrap_or(0);
-        CheckReport { tool: "guard".into(), schema: 1, score: crate::score::score_of(&list), findings: list, things_to_fix: things, notices: vec![], breakin: None }
+        let things =
+            u32::try_from(list.iter().filter(|x| x.status == Status::Fail).count()).unwrap_or(0);
+        CheckReport {
+            tool: "guard".into(),
+            schema: 1,
+            score: crate::score::score_of(&list),
+            findings: list,
+            things_to_fix: things,
+            notices: vec![],
+            breakin: None,
+        }
     }
 
     #[test]
     fn only_a_pass_that_turned_into_a_fail_counts() {
-        let before = report(vec![f("A", Status::Pass), f("B", Status::Fail), f("C", Status::Pass), f("D", Status::Skip)]);
-        let now = report(vec![f("A", Status::Fail), f("B", Status::Fail), f("C", Status::Pass), f("D", Status::Fail), f("E", Status::Fail)]);
-        assert_eq!(newly_failing(&before, &now), vec![("A".to_owned(), "title A".to_owned())]);
+        let before = report(vec![
+            f("A", Status::Pass),
+            f("B", Status::Fail),
+            f("C", Status::Pass),
+            f("D", Status::Skip),
+        ]);
+        let now = report(vec![
+            f("A", Status::Fail),
+            f("B", Status::Fail),
+            f("C", Status::Pass),
+            f("D", Status::Fail),
+            f("E", Status::Fail),
+        ]);
+        assert_eq!(
+            newly_failing(&before, &now),
+            vec![("A".to_owned(), "title A".to_owned())]
+        );
     }
 
     #[test]
     fn the_summary_names_the_first_problems() {
         let t = digest_text(&report(vec![f("A", Status::Fail), f("B", Status::Pass)]));
-        assert!(t.contains("1 thing(s) to fix") && t.contains("title A"), "{t}");
+        assert!(
+            t.contains("1 thing(s) to fix") && t.contains("title A"),
+            "{t}"
+        );
     }
 }
