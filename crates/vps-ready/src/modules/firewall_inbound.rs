@@ -31,7 +31,7 @@ const UNIT: &str = "vps-ready-firewall.service";
 /// so a boot that loads that file loads this table after its flush. The
 /// boot hook of the dead-man switch is ordered after this unit.
 const UNIT_TEXT: &str = "\
-# Written by vps-ready (firewall.inbound). `vps-ready rollback --last`
+# Written by vps-ready (firewall.inbound). `guard undo --last`
 # restores the previous state; edits here are replaced by the next apply.
 [Unit]
 Description=vps-ready: inbound firewall (nftables table inet vps_ready)

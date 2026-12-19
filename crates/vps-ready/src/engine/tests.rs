@@ -697,7 +697,7 @@ fn rollback_refuses_a_changed_file() {
     let message = err.to_string();
     assert!(message.contains("nothing was restored"), "{message}");
     assert!(
-        message.contains(&format!("rollback --txn {txn}` again")),
+        message.contains(&format!("undo --txn {txn}` again")),
         "{message}"
     );
     assert_eq!(host(&fs), edited);

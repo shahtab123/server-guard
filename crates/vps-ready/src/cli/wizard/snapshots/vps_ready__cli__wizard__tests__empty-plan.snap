@@ -38,7 +38,7 @@ Nothing to do with the modules you chose.
 
 ? Save your answers to vps-ready.toml to repeat them later? (Y/n) no
 Not saved. To repeat this, save these lines to a file and run:
-  sudo vps-ready apply --profile <file>
+  sudo guard apply --profile <file>
 
 schema = 1
 extends = "minimal"

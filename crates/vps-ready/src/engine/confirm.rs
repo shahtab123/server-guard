@@ -44,7 +44,7 @@ pub enum Refusal {
     /// could not be told apart.
     #[error(
         "cannot tell which ports sshd listens on: fix `sshd -T`, or roll back with \
-         `sudo vps-ready rollback --last`"
+         `sudo guard undo --last`"
     )]
     PortsUnknown,
     /// Its deadline or its boot passed; its dead-man rollback is due.

@@ -702,7 +702,7 @@ fn answers_are_saved_after_asking() {
     assert!(
         text.ends_with(
             "Saved /root/vps-ready.toml.\nReview it before you use it on another server.\n\n\
-             Next time, without questions:\n  sudo vps-ready apply --profile /root/vps-ready.toml\n\n\
+             Next time, without questions:\n  sudo guard apply --profile /root/vps-ready.toml\n\n\
              Same setup for a new server, at its first boot (add the admin's `authorized_keys` \
              to /root/vps-ready.toml first):\n  vps-ready export cloud-init --profile \
              /root/vps-ready.toml --checksums checksums.txt\n"
@@ -787,7 +787,7 @@ fn an_empty_plan_of_a_profile_says_the_server_matches() {
     assert!(
         text.ends_with(
             "\nNothing to do: this server already matches.\n\n\
-             Next time, without questions:\n  sudo vps-ready apply --profile minimal\n\n\
+             Next time, without questions:\n  sudo guard apply --profile minimal\n\n\
              Same setup for a new server, at its first boot (a file with `extends = \
              \"minimal\"` and the admin's `authorized_keys`):\n  vps-ready export cloud-init \
              --profile <file> --checksums checksums.txt\n"
@@ -940,7 +940,7 @@ fn start_checks_stop_before_the_first_question() {
         (
             2,
             "error: transaction 20261023T114246Z did not finish; \
-             run `vps-ready rollback --txn 20261023T114246Z`\n"
+             run `guard undo --txn 20261023T114246Z`\n"
                 .to_owned()
         )
     );

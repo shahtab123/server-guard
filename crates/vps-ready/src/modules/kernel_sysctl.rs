@@ -38,7 +38,7 @@ pub const VALUES: [(&str, &str); 15] = [
     ("net.mptcp.enabled", "0"),
 ];
 
-const HEADER: &str = "# Written by vps-ready (kernel.sysctl). `vps-ready rollback --last`\n\
+const HEADER: &str = "# Written by vps-ready (kernel.sysctl). `guard undo --last`\n\
                       # restores the previous state; edits here are replaced by the next apply.\n";
 
 /// The `kernel.sysctl` module.

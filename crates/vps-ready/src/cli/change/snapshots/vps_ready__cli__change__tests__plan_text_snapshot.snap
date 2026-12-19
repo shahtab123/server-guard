@@ -5,7 +5,7 @@ expression: out
 kernel.sysctl: Harden kernel settings (fixes KRN-001, KRN-002, KRN-003, KRN-007, KRN-008, NET-002)
   + /etc/sysctl.d/90-vps-ready.conf (mode 0644, root:root)                reversible
       @@ -0,0 +1,8 @@
-      +# Written by vps-ready (kernel.sysctl). `vps-ready rollback --last`
+      +# Written by vps-ready (kernel.sysctl). `guard undo --last`
       +# restores the previous state; edits here are replaced by the next apply.
       +kernel.kptr_restrict = 1
       +kernel.dmesg_restrict = 1
@@ -27,4 +27,4 @@ updates.auto: Install security updates automatically (fixes UPD-001)
       +APT::Periodic::Unattended-Upgrade "1";
 
 8 changes in 2 modules: 2 files, 6 kernel settings.
-Run `sudo vps-ready apply` to make them.
+Run `sudo guard apply` to make them.

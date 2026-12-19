@@ -535,7 +535,7 @@ mod tests {
             .with_dir("/etc/wireguard/sub", owner(0o755));
         fs.write_atomic(Path::new("/etc/wireguard/wg0.key"), b"k\n", owner(0o600))
             .unwrap();
-        let conf = format!("{WG0_HEADER} `vps-ready rollback --last` restores\n");
+        let conf = format!("{WG0_HEADER} `guard undo --last` restores\n");
         fs.write_atomic(Path::new(WG0_CONF), conf.as_bytes(), owner(0o600))
             .unwrap();
         let WireguardDir::Read { files, wg0_managed } = wireguard_dir(&fs, &mut notices) else {

@@ -41,7 +41,7 @@ const DROP_IN: &str = "/etc/systemd/system/wg-quick@wg0.service.d/10-vps-ready.c
 /// on a file without `PrivateKey` clears the key `PostUp` loaded (checked
 /// on Debian 13's wireguard-tools 1.0.20210914), cutting every tunnel.
 const DROP_IN_TEXT: &str = "\
-# Written by vps-ready (net.wireguard). `vps-ready rollback --last` removes it.
+# Written by vps-ready (net.wireguard). `guard undo --last` removes it.
 # The unit's reload runs `wg syncconf`, which clears the private key that
 # PostUp loaded, since wg0.conf holds none. vps-ready changes a running wg0
 # with `wg set`; with ExecReload= empty, `systemctl reload` fails instead.
@@ -764,7 +764,7 @@ fn firewall_note(facts: &Facts, port: u16, sys: Sys) -> Result<String, ModuleErr
 /// `MTU`, `SaveConfig`, `Table` or `DNS`.
 fn render(params: &Params, subnet: Subnet) -> String {
     let mut text = format!(
-        "{WG0_HEADER} `vps-ready rollback --last` restores\n\
+        "{WG0_HEADER} `guard undo --last` restores\n\
          # the previous state; edits here are replaced by the next apply.\n\
          # The private key is in {KEY} and is loaded by PostUp.\n"
     );

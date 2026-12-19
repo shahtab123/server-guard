@@ -105,12 +105,12 @@ pub enum EngineError {
         source: ResourceError,
     },
     /// A transaction stopped during an apply or a rollback.
-    #[error("transaction {0} did not finish; run `vps-ready rollback --txn {0}`")]
+    #[error("transaction {0} did not finish; run `guard undo --txn {0}`")]
     Unfinished(String),
     /// A transaction waits for a confirm, so no other may start.
     #[error(
         "transaction {0} is waiting for a confirm; it reverts at its deadline, \
-         or now with `vps-ready rollback --txn {0}`"
+         or now with `guard undo --txn {0}`"
     )]
     Pending(String),
     /// The binary cannot be trusted to run as root from a timer.
@@ -168,7 +168,7 @@ pub enum EngineError {
     #[error(
         "refusing to roll back transaction {txn}: these changed since apply, so nothing \
          was restored and its other changes are untouched. Put these back by hand, then \
-         run `vps-ready rollback --txn {txn}` again:{}{}",
+         run `guard undo --txn {txn}` again:{}{}",
         list(.changed),
         if *.armed { deadman_note(.txn) } else { String::new() }
     )]
@@ -315,7 +315,7 @@ fn cuts(txn: &str, does: &str, through: &str, via: Option<&str>, pending: bool) 
 
 fn deadman_note(txn: &str) -> String {
     format!(
-        "\nIts dead-man rollback (the timer, or `vps-ready rollback --txn {txn} --deadman`) \
+        "\nIts dead-man rollback (the timer, or `guard undo --txn {txn} --deadman`) \
          still restores the files that can lock you out, changed or not."
     )
 }
@@ -325,7 +325,7 @@ fn list(items: &[ByHand]) -> String {
 }
 
 fn next_steps(txn: &str, left: Option<&[ByHand]>) -> String {
-    let rerun = format!("`vps-ready rollback --txn {txn}`");
+    let rerun = format!("`guard undo --txn {txn}`");
     match left {
         None => format!("The journal could not be re-read, so run {rerun} again."),
         Some([]) => format!("Run {rerun} again."),

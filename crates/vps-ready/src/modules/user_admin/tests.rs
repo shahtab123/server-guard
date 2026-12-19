@@ -584,7 +584,7 @@ fn an_existing_drop_in_is_not_handed_to_another_admin() {
         refusal(plan_steps(&fs, &runner, &facts(), "")),
         "/etc/sudoers.d/90-vps-ready-admin gives sudo to deploy, not admin, and rewriting \
          it would take that away; roll back the transaction that wrote it \
-         (`vps-ready history`), or remove the file, first"
+         (`guard history`), or remove the file, first"
     );
     // Its own admin keeps it, but not with password sudo.
     let steps = plan_steps(&fs, &runner, &facts(), "name = \"deploy\"").unwrap();
@@ -603,7 +603,7 @@ fn an_existing_drop_in_is_not_handed_to_another_admin() {
         )),
         "/etc/sudoers.d/90-vps-ready-admin gives deploy sudo without a password, which \
          `sudo = \"password\"` would leave in place; roll back the transaction that wrote it \
-         (`vps-ready history`), or remove the file, first"
+         (`guard history`), or remove the file, first"
     );
 }
 

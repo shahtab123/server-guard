@@ -30,7 +30,7 @@ const CADDY_DIR: &str = "/etc/caddy";
 const MARKER: &str = "# Written by vps-ready (deploy.proxy).";
 
 const HEADER: &str = "\
-# Written by vps-ready (deploy.proxy). `vps-ready rollback --last`
+# Written by vps-ready (deploy.proxy). `guard undo --last`
 # restores the previous state; edits here are replaced by the next apply.
 ";
 

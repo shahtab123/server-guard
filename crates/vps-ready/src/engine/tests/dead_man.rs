@@ -889,7 +889,7 @@ fn a_manual_rollback_of_a_pending_transaction_disarms() {
     );
     assert!(
         err.to_string().ends_with(&format!(
-            "\nIts dead-man rollback (the timer, or `vps-ready rollback --txn {txn} --deadman`) \
+            "\nIts dead-man rollback (the timer, or `guard undo --txn {txn} --deadman`) \
              still restores the files that can lock you out, changed or not."
         )),
         "{err}"

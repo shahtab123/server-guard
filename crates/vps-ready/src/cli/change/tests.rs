@@ -388,7 +388,7 @@ fn plan_summary_counts_kinds() {
     assert!(
         out.ends_with(
             "partial: rollback restores the files but leaves installed packages in place.\n\
-             Run `sudo vps-ready apply` to make them.\n"
+             Run `sudo guard apply` to make them.\n"
         ),
         "{out}"
     );
@@ -436,7 +436,7 @@ fn applied_line_names_the_journal() {
     assert!(
         out.contains(&format!(
             "Applied 8 changes (transaction {id}, journal {STATE}/txn/{id}). \
-             Undo with `sudo vps-ready rollback --last`.\n"
+             Undo with `sudo guard undo --last`.\n"
         )),
         "{out}"
     );
@@ -503,7 +503,7 @@ fn apply_errors_exit_2() {
     assert_eq!(
         err,
         "error: transaction 20261023T114246Z did not finish; \
-         run `vps-ready rollback --txn 20261023T114246Z`\n"
+         run `guard undo --txn 20261023T114246Z`\n"
     );
 
     // A module named with --module does not apply.
@@ -999,7 +999,7 @@ fn a_profile_file_is_read_and_checked() {
     assert!(out.contains("kernel.sysctl:"), "{out}");
     assert!(!out.contains("updates.auto"), "{out}");
     assert!(
-        out.ends_with("`sudo vps-ready apply --profile /srv/mine.toml` to make them.\n"),
+        out.ends_with("`sudo guard apply --profile /srv/mine.toml` to make them.\n"),
         "{out}"
     );
 
