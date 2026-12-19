@@ -249,6 +249,22 @@ impl App {
                 Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Version check" } else { "Could not check" }, "/updatecheck", a.body.trim(), &shell)),
                 Err(e) => Response::html(200, pages::message("Could not check", "/updatecheck", &e, &shell)),
             },
+            ("GET", "/hwkeys") => Response::html(200, pages::hwkeys_page(None, &csrf, &shell)),
+            ("POST", "/hwkeys/check") => {
+                // Pure reading of pasted text: nothing is stored or run.
+                let key = req.form_value("key").unwrap_or_default();
+                let key = key.trim();
+                let msg = if key.is_empty() || key.contains('\n') || key.chars().any(char::is_control) {
+                    "That is not one public key line."
+                } else if crate::basics::is_hardware_key(key) {
+                    "Yes: this is a hardware-backed key (it needs your device)."
+                } else if key.starts_with("ssh-ed25519 ") || key.starts_with("ssh-rsa ") || key.starts_with("ecdsa-sha2-") {
+                    "No: this is an ordinary key file. For a hardware key, create one with ssh-keygen -t ed25519-sk."
+                } else {
+                    "That does not look like an SSH public key."
+                };
+                Response::html(200, pages::hwkeys_page(Some(msg), &csrf, &shell))
+            }
             ("GET", "/fleet") => Response::html(200, pages::fleet_page(&csrf, &shell)),
             ("POST", "/fleet/run") => match self.backend.call("fleet_dir", &[]) {
                 Ok(a) => Response::html(200, pages::text_report("Many servers", "/fleet", a.body.trim_end(), &shell)),
@@ -854,6 +870,23 @@ mod tests {
         let out = String::from_utf8(post(&a, "/fleet/run", &sid, &csrf, "").body).unwrap();
         assert!(out.contains("Many servers") && out.contains("40"), "{out}");
         assert!(!out.contains("<script>"), "server names must be escaped: {out}");
+    }
+
+    #[test]
+    fn hwkeys_page_tells_hardware_keys_from_files_and_stores_nothing() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let (status, html) = get_page(&a, &sid, "/hwkeys");
+        assert_eq!(status, 200);
+        assert!(html.contains("/hwkeys/check") && html.contains("ed25519-sk"));
+        let hw = String::from_utf8(post(&a, "/hwkeys/check", &sid, &csrf, "key=sk-ssh-ed25519%40openssh.com+AAAA+me").body).unwrap();
+        assert!(hw.contains("Yes: this is a hardware-backed key"), "{hw}");
+        let file = String::from_utf8(post(&a, "/hwkeys/check", &sid, &csrf, "key=ssh-ed25519+AAAA+me").body).unwrap();
+        assert!(file.contains("No: this is an ordinary key file"), "{file}");
+        let bad = String::from_utf8(post(&a, "/hwkeys/check", &sid, &csrf, "key=%3Cscript%3Ealert(1)%3C%2Fscript%3E").body).unwrap();
+        assert!(bad.contains("does not look like") && !bad.contains("<script>alert"), "{bad}");
+        let multi = String::from_utf8(post(&a, "/hwkeys/check", &sid, &csrf, "key=a%0Ab").body).unwrap();
+        assert!(multi.contains("not one public key line"), "{multi}");
     }
 
     #[test]
