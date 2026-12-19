@@ -607,6 +607,12 @@ pub fn run(id: &str, action: Action) -> anyhow::Result<u8> {
     if !crate::root::running_as_root() {
         anyhow::bail!("this needs sudo");
     }
+    if action != Action::Remove {
+        if let Some(m) = crate::offline::refusal("download or update an add-on") {
+            println!("{m}");
+            return Ok(1);
+        }
+    }
     let os = parse_os_release(&std::fs::read_to_string("/etc/os-release").unwrap_or_default());
     let plan = steps(id, action, &os).map_err(anyhow::Error::msg)?;
     if action != Action::Remove && !Path::new("/run/systemd/system").exists() {
