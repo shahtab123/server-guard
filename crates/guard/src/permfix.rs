@@ -367,7 +367,7 @@ mod tests {
         std::fs::create_dir_all(link.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink(&real, &link).unwrap();
         assert!(candidates_from(&[link]).is_empty());
-        let list = candidates_from(&[real.clone()]);
+        let list = candidates_from(std::slice::from_ref(&real));
         std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
         let done = apply(&list, &d.join("j"));
         assert!(done[0].contains("changed since the plan"), "{done:?}");

@@ -873,7 +873,7 @@ mod tests {
         std::fs::write(root.join("node_modules/y.php"), "<?php").unwrap();
         std::fs::write(root.join("readme.txt"), "x").unwrap();
         std::os::unix::fs::symlink("/etc/passwd", root.join("link.php")).unwrap();
-        let (files, _) = scan_files(&[root.clone()]);
+        let (files, _) = scan_files(std::slice::from_ref(&root));
         let names: Vec<String> = files
             .keys()
             .map(|p| p.rsplit('/').next().unwrap().to_owned())

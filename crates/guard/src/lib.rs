@@ -4,6 +4,8 @@
 //! the vps-ready engine as a library (no second apply engine).
 
 #![forbid(unsafe_code)]
+// The engine crates document every public item; this crate documents its modules and commands, not every field.
+#![allow(missing_docs)]
 
 pub mod addons;
 pub mod agent;

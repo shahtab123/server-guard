@@ -149,10 +149,10 @@ pub fn scan(ip: IpAddr, ports: &[u16], timeout: Duration, workers: usize) -> Vec
             loop {
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 let Some(&port) = ports.get(i) else { break };
-                if TcpStream::connect_timeout(&SocketAddr::new(ip, port), timeout).is_ok() {
-                    if let Ok(mut f) = found.lock() {
-                        f.push(port);
-                    }
+                if TcpStream::connect_timeout(&SocketAddr::new(ip, port), timeout).is_ok()
+                    && let Ok(mut f) = found.lock()
+                {
+                    f.push(port);
                 }
             }
         }));

@@ -340,7 +340,7 @@ mod tests {
     fn a_file_swapped_after_the_plan_is_skipped() {
         let d = tmp("swap");
         let a = mk(&d, ".env", 0o644);
-        let list = candidates_from(&[a.clone()]);
+        let list = candidates_from(std::slice::from_ref(&a));
         let other = mk(&d, "other", 0o644);
         std::fs::remove_file(&a).unwrap();
         std::fs::rename(&other, &a).unwrap();
@@ -354,7 +354,7 @@ mod tests {
         let d = tmp("other");
         let a = mk(&d, ".env", 0o644);
         let j = d.join("journal");
-        lock(&candidates_from(&[a.clone()]), &j);
+        lock(&candidates_from(std::slice::from_ref(&a)), &j);
         std::fs::set_permissions(&a, std::fs::Permissions::from_mode(0o400)).unwrap();
         let back = restore(&j);
         assert!(back[0].contains("left alone"), "{back:?}");
@@ -365,7 +365,7 @@ mod tests {
     fn plan_text_lists_files_and_changes_when_modes_change() {
         let d = tmp("plan");
         let a = mk(&d, ".env", 0o664);
-        let list = candidates_from(&[a.clone()]);
+        let list = candidates_from(std::slice::from_ref(&a));
         let t = plan_text(&list, false);
         assert!(t.contains("0664 -> 0600") && t.contains(".env"));
         std::fs::set_permissions(&a, std::fs::Permissions::from_mode(0o644)).unwrap();

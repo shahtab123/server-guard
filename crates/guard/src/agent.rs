@@ -33,15 +33,15 @@ pub fn is_assistant_context() -> bool {
 }
 
 fn current_username() -> Option<String> {
-    if let Ok(u) = std::env::var("USER") {
-        if !u.is_empty() {
-            return Some(u);
-        }
+    if let Ok(u) = std::env::var("USER")
+        && !u.is_empty()
+    {
+        return Some(u);
     }
-    if let Ok(u) = std::env::var("LOGNAME") {
-        if !u.is_empty() {
-            return Some(u);
-        }
+    if let Ok(u) = std::env::var("LOGNAME")
+        && !u.is_empty()
+    {
+        return Some(u);
     }
     None
 }

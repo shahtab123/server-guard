@@ -460,7 +460,7 @@ pub fn overview(
 
     let level = shield_level(r);
     let (done, total) = must_progress(r);
-    let pct = if total == 0 { 100 } else { done * 100 / total };
+    let pct = (done * 100).checked_div(total).unwrap_or(100);
     b.push_str(&format!(
         "<div class=\"card\"><div class=\"shield\"><div><span class=\"eyebrow\">Shield level {level} of 3</span><h2>{}</h2></div>\
 <div class=\"score\"><b>{}</b>/100<span>{}</span></div></div>\
@@ -999,6 +999,7 @@ impl Settings {
 
 /// Settings: server purpose and where alerts go.
 #[must_use]
+#[allow(clippy::too_many_arguments)]
 pub fn settings(
     version: &str,
     port: u16,
@@ -2125,27 +2126,6 @@ fn nice_stamp(s: &str) -> String {
     }
 }
 
-#[cfg(test)]
-mod access_tests {
-    use super::*;
-
-    #[test]
-    fn stamps_read_plainly_and_hostile_text_is_escaped() {
-        assert_eq!(nice_stamp("20261218173000Z"), "2026-12-18 17:30");
-        assert_eq!(nice_stamp("x"), "x");
-        let list = "0a1b2c3d  active   expires 20261218173000Z  /home/<script>alert(1)</script>/.ssh/authorized_keys\nNo temporary keys.\n";
-        let shell = Shell {
-            fixes: None,
-            pending: None,
-            purpose: None,
-            refresh: false,
-        };
-        let html = access(list, "tok", &shell);
-        assert!(!html.contains("<script>alert"), "path text must be escaped");
-        assert!(html.contains("2026-12-18 17:30") && html.contains("/access/revoke"));
-    }
-}
-
 /// Easy HTTPS: the sites Guard set up, and a form to add one.
 #[must_use]
 pub fn https_page(list: &str, installed: bool, csrf: &str, shell: &Shell) -> String {
@@ -2494,4 +2474,25 @@ pub fn webfw_page(status: &str, recent: &str, csrf: &str, shell: &Shell) -> Stri
     b.push_str(&esc(recent));
     b.push_str("</pre><p class=\"sub\">Rule names with how many times each fired in the recent log. Guard cannot tell which of them were real attacks: you can.</p></div>");
     layout("Web firewall", "/addons", &b, shell)
+}
+
+#[cfg(test)]
+mod access_tests {
+    use super::*;
+
+    #[test]
+    fn stamps_read_plainly_and_hostile_text_is_escaped() {
+        assert_eq!(nice_stamp("20261218173000Z"), "2026-12-18 17:30");
+        assert_eq!(nice_stamp("x"), "x");
+        let list = "0a1b2c3d  active   expires 20261218173000Z  /home/<script>alert(1)</script>/.ssh/authorized_keys\nNo temporary keys.\n";
+        let shell = Shell {
+            fixes: None,
+            pending: None,
+            purpose: None,
+            refresh: false,
+        };
+        let html = access(list, "tok", &shell);
+        assert!(!html.contains("<script>alert"), "path text must be escaped");
+        assert!(html.contains("2026-12-18 17:30") && html.contains("/access/revoke"));
+    }
 }

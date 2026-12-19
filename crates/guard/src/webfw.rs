@@ -54,11 +54,11 @@ pub fn messages(log: &str) -> Vec<(String, u32)> {
         .lines()
         .filter(|l| l.starts_with("Message:") || l.starts_with("ModSecurity:"))
     {
-        if let Some(rest) = l.split("[msg \"").nth(1) {
-            if let Some(msg) = rest.split('"').next() {
-                *m.entry(sanitize::clean(msg).chars().take(120).collect())
-                    .or_default() += 1;
-            }
+        if let Some(rest) = l.split("[msg \"").nth(1)
+            && let Some(msg) = rest.split('"').next()
+        {
+            *m.entry(sanitize::clean(msg).chars().take(120).collect())
+                .or_default() += 1;
         }
     }
     let mut v: Vec<(String, u32)> = m.into_iter().collect();

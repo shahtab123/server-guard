@@ -93,10 +93,10 @@ impl App {
         let Some(host) = req.header("host") else {
             return false;
         };
-        if let Some(site) = req.header("sec-fetch-site") {
-            if site != "same-origin" {
-                return false;
-            }
+        if let Some(site) = req.header("sec-fetch-site")
+            && site != "same-origin"
+        {
+            return false;
         }
         matches!(req.header("origin"), Some(o) if o == format!("http://{host}"))
     }

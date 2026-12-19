@@ -256,7 +256,7 @@ pub fn handle(msg: &Value, runner: &dyn Runner) -> Option<Value> {
         // A reply or something else we never asked for.
         return id.map(|i| error(&i, -32600, "missing method"));
     };
-    let Some(id) = id else { return None };
+    let id = id?;
     if !(id.is_string() || id.is_number()) {
         return Some(error(&Value::Null, -32600, "bad id"));
     }

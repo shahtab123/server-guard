@@ -127,13 +127,13 @@ pub fn verify(text: &str, tip: Option<&str>) -> Verdict {
             }
         }
     }
-    if let Some(t) = tip {
-        if chained == 0 || prev != t.trim() {
-            return Verdict::Broken {
-                line: text.lines().count() + 1,
-                why: "lines were cut off the end",
-            };
-        }
+    if let Some(t) = tip
+        && (chained == 0 || prev != t.trim())
+    {
+        return Verdict::Broken {
+            line: text.lines().count() + 1,
+            why: "lines were cut off the end",
+        };
     }
     Verdict::Unbroken { chained, older }
 }

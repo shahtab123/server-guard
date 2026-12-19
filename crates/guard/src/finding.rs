@@ -140,7 +140,7 @@ impl GuardFinding {
             explanation = format!("{explanation}\nSeen:\n{listed}");
         }
         if let Some(note) = &finding.note {
-            let listed = crate::sanitize::format_item_list(&[note.clone()]);
+            let listed = crate::sanitize::format_item_list(std::slice::from_ref(note));
             explanation = format!("{explanation}\nNote:\n{listed}");
         }
         if let Some(manual) = &finding.manual_fix {

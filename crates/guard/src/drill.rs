@@ -47,7 +47,12 @@ fn decoy_files_in(dir: &Path) -> Outcome {
     let index = dir.join("index");
     let file = dir.join("backup.env");
     let path = file.to_string_lossy().into_owned();
-    let planted = decoys::plant_into(&[path.clone()], &decoys::seed(), &index, SystemTime::now());
+    let planted = decoys::plant_into(
+        std::slice::from_ref(&path),
+        &decoys::seed(),
+        &index,
+        SystemTime::now(),
+    );
     if planted.first().map(|(_, r)| r.as_str()) != Some("planted") {
         return Outcome::Fail(format!("could not plant a practice decoy: {planted:?}"));
     }
