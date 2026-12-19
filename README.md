@@ -131,7 +131,7 @@ All 34 items in the Add-ons list have code behind them: a page, a command or an 
 - The rebuild file: `sudo guard rebuild export > guard.toml` and `guard rebuild plan guard.toml` print a file and a list of steps; nothing is run for you.
 - Many servers in one table: you collect each report yourself, then run `guard fleet summary`.
 
-**Not tried against the real thing:** delivery to the real ntfy and Telegram services (it is tested against a local stand-in over real TLS), and use by a real AI assistant over MCP.
+**Not tried against the real thing:** delivery to the real ntfy and Telegram services (it is tested against a local stand-in over real TLS), and use of `guard mcp` by a real AI assistant. What was tried is a scripted MCP client in a Debian container (`scripts/prove-mcp.sh`): it connects, the four read tools work, every tool that would change the server is refused, and the assistant account refuses `apply`, `undo`, `confirm`, alert settings and the other changing commands. That script is not an AI assistant, and no assistant has been shown a hostile file or log line yet.
 
 **Other limits:**
 - There is **no signed release**. The release workflow is written ([docs/release.md](docs/release.md)) but no version tag has been pushed, so there are no downloads, no checksums to verify and no installer. Build from source.
