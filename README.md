@@ -37,6 +37,28 @@ To see the page, run `ssh -L 7420:127.0.0.1:7420 you@server` on your own compute
 
 Prefer the terminal? `guard plan` shows the fixes, `sudo guard apply` makes them, `sudo guard undo --last` takes them back. Stronger checks of the download (signature, attestation) are in [SECURITY.md](SECURITY.md). To remove Guard, delete `/usr/local/bin/guard`.
 
+## Using the web page
+
+1. Open the link `sudo guard ui` printed (through the SSH tunnel). Press **Run check** on Overview.
+2. Go to **Fixes**. Open one fix, read the plan, press **Apply**. Guard backs up first and reads the result back.
+3. If the fix touches SSH or the firewall, open a **new** SSH login within 5 minutes and run `sudo guard confirm`. If you don't, Guard puts the old settings back.
+4. Changed your mind? **History** has an undo button for each fix.
+
+| Page | What it does |
+|---|---|
+| Overview | Your score out of 100 and what to fix next |
+| Fixes | Problems grouped Must / Optional / Advanced, each with a plan you read before applying |
+| Monitor | Users, SSH keys, scheduled jobs, open ports, and alarms for web shells and machine-speed logins |
+| Add-ons | CrowdSec, AIDE, Caddy, restic and ModSecurity: install, update, go back or remove |
+| Traps | Decoy secret files and a fake AI service that raise an alarm when touched |
+| Access | Temporary SSH keys that expire by themselves, and who can log in |
+| Updates | What is out of date, plus the Guard update button |
+| History | Every fix and add-on change, with undo |
+| Settings | What the server is for, where alerts go (ntfy, Telegram, webhook), the watcher |
+| Emergency | Save evidence and lock the server to your address if you think it was hacked |
+
+Every page has more under it (backups, easy HTTPS, rebuild file, hardware keys, many servers). The full list is in [docs/features.md](docs/features.md), and each screen is shown in [docs/ui.md](docs/ui.md).
+
 ## What you get
 
 - **A score and plain words.** `guard check` reads the server and scores it out of 100. Every finding is **Must**, **Optional** or **Advanced**, so a beginner starts with Must.
