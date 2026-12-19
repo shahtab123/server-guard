@@ -1218,7 +1218,7 @@ wizard_done() {
   cat "$tmp/wizard.out"
   grep -qF -- "-p 22 $1@127.0.0.1 sudo guard confirm" "$tmp/wizard.out" ||
     die "the wizard's ssh line does not log in as $1"
-  profile=$(sed -n 's/^  sudo vps-ready apply --profile //p' "$tmp/wizard.out")
+  profile=$(sed -n 's/^  sudo guard apply --profile //p' "$tmp/wizard.out")
   [ -n "$profile" ] || die "no \"Next time\" command"
 }
 # expect_no_changes <user>: the "Next time" profile, planned from a new
