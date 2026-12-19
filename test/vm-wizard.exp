@@ -61,7 +61,7 @@ set timeout 60
 expect {
   "Save your answers to vps-ready.toml" { enter save; exp_continue }
   "exists. Replace it?" { fail "vps-ready.toml exists already" }
-  -re {Next time, without questions:\r?\n  sudo vps-ready apply --profile [^\r\n]+\r?\n} {}
+  -re {Next time, without questions:\r?\n  sudo guard apply --profile [^\r\n]+\r?\n} {}
   timeout { fail "no \"Next time\" line within $timeout s" }
   eof { fail "the wizard ended without a \"Next time\" line" }
 }
