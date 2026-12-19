@@ -15,25 +15,22 @@
 
 ## Quick start
 
-1. Download the tarball for your server from the [latest release](https://github.com/shahtab123/server-guard/releases/latest) and check it as described in [SECURITY.md](SECURITY.md) (or build it from source, below).
-2. Unpack it and look first. This changes nothing:
+On your server:
 
 ```sh
+# 1. Download the file for your server from the latest release, then:
 tar -xzf guard-*-x86_64-unknown-linux-musl.tar.gz && cd guard-*/
+
+# 2. Look first. This changes nothing:
 ./guard check
+
+# 3. Open the web page (prints a one-time link):
+sudo ./guard ui
 ```
 
-3. Open the web page: `sudo ./guard ui` prints a one-time link. From your own computer run `ssh -L 7420:127.0.0.1:7420 you@server`, then open the link. The page listens on `127.0.0.1` only.
+To see the page, run `ssh -L 7420:127.0.0.1:7420 you@server` on your own computer, then open the link. Get the file from the [latest release](https://github.com/shahtab123/server-guard/releases/latest). Want to verify the download first? See [SECURITY.md](SECURITY.md).
 
-Or from the terminal:
-
-```sh
-guard plan               # what would change; nothing is written
-sudo guard apply         # shows the plan, asks, applies
-sudo guard confirm       # from a NEW SSH login, to keep SSH and firewall changes
-sudo guard undo --last   # restore the previous state
-sudo guard watch         # alerts; `sudo guard watch-service install` keeps it running
-```
+Prefer the terminal? `guard plan` shows the fixes, `sudo guard apply` makes them, `sudo guard undo --last` takes them back.
 
 ## What you get
 
