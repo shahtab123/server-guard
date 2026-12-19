@@ -98,7 +98,13 @@ fn run_guard(exe: &Path, args: &[&str]) -> Result<Answer, String> {
 /// confirm, returns exit 4 and leaves the child running.
 fn run_timed(exe: &Path, args: &[&str], secs: u64, pending_ok: bool) -> Result<Answer, String> {
     let n = RUN_COUNTER.fetch_add(1, Ordering::SeqCst);
-    let path = PathBuf::from(format!("/run/guard-ui-{}-{n}.out", std::process::id()));
+    // The helper runs as root and keeps scratch files in /run. A non-root run (the unit tests) uses the temp folder.
+    let dir = if crate::root::running_as_root() {
+        PathBuf::from("/run")
+    } else {
+        std::env::temp_dir()
+    };
+    let path = dir.join(format!("guard-ui-{}-{n}.out", std::process::id()));
     let file = std::fs::File::create(&path).map_err(|e| format!("no scratch file: {e}"))?;
     let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
     let mut child = Command::new(exe)
