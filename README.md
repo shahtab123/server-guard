@@ -5,7 +5,7 @@
 ![Guard Overview](docs/screenshots/overview-desktop.png)
 
 > [!NOTE]
-> Guard is at **v0.8 and has no release yet**: build it from source (below). It is built for Debian 12/13 and Ubuntu 22.04/24.04/26.04 with systemd. The web page has been tried end to end on Ubuntu 24.04 only; the newer commands (basics checks, Code watch, backups, version notice, trap block) were also run in test VMs on Debian 12, Debian 13 and Ubuntu 22.04. The CrowdSec add-on (install, block, unblock, update, go back, remove) has been tried on Ubuntu 24.04 and Debian 13; on Debian 13 it uses CrowdSec's generic package repository, because CrowdSec has no Debian 13 one of its own. Expect changes before 1.0.
+> Guard is at **v0.9.0, the first release**: [download it](https://github.com/shahtab123/server-guard/releases/tag/v0.9.0) and check it as described in [SECURITY.md](SECURITY.md), or build it from source (below). It is built for Debian 12/13 and Ubuntu 22.04/24.04/26.04 with systemd. The web page has been tried end to end on Ubuntu 24.04 only; the newer commands (basics checks, Code watch, backups, version notice, trap block) were also run in test VMs on Debian 12, Debian 13 and Ubuntu 22.04. The CrowdSec add-on (install, block, unblock, update, go back, remove) has been tried on Ubuntu 24.04 and Debian 13; on Debian 13 it uses CrowdSec's generic package repository, because CrowdSec has no Debian 13 one of its own. Expect changes before 1.0.
 
 ## What it does
 
@@ -132,7 +132,7 @@ All 34 items in the Add-ons list have code behind them: a page, a command or an 
 **Not tried against the real thing:** delivery to the real ntfy and Telegram services (it is tested against a local stand-in over real TLS), and use of `guard mcp` by a real AI assistant. What was tried is a scripted MCP client in a Debian container (`scripts/prove-mcp.sh`): it connects, the four read tools work, every tool that would change the server is refused, and the assistant account refuses `apply`, `undo`, `confirm`, alert settings and the other changing commands. That script is not an AI assistant, and no assistant has been shown a hostile file or log line yet.
 
 **Other limits:**
-- There is **no signed release**. The release workflow is written ([docs/release.md](docs/release.md)) but no version tag has been pushed, so there are no downloads, no checksums to verify and no installer. Build from source.
+- **Release v0.9.0** is the first signed release: two static binaries, checksums, an SBOM and a build attestation. Checksums and the build attestation were checked after publishing; the Sigstore signature of the checksum file and the arm64 binary were not. There is no installer or `.deb`: unpack the tarball. No outside security review has been done.
 - The web page has been tried end to end on Ubuntu 24.04 only; see the note at the top for the rest.
 - The page is English only.
 
