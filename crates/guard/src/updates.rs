@@ -177,6 +177,10 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
             Ok(0)
         }
         ["refresh"] => {
+            if let Some(m) = crate::offline::refusal("refresh the package lists") {
+                println!("{m}");
+                return Ok(1);
+            }
             match run_full("apt-get", &["-o", "DPkg::Lock::Timeout=60", "-q", "update"], 150) {
                 Some((true, _)) => {
                     println!("The package lists were refreshed.");
