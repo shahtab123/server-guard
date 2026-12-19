@@ -1,6 +1,6 @@
 # Supply chain and release
 
-Guard runs as root, so a release has to be checkable. This page says how a release is built and signed, and how to check it. **v0.9.0 is the first release built this way** (the pipeline ran once, on that tag). It was published before immutable releases were switched on, so it is not immutable; later releases are.
+Guard runs as root, so a release has to be checkable. This page says how a release is built and signed, and how to check it. **v0.9.0 is the first release built this way** (the pipeline ran on that tag and on v0.9.1). It was published before immutable releases were switched on, so it is not immutable; later releases are.
 
 The engine under Guard is a fork of [vps-ready](https://github.com/bhimrazy/vps-ready) (see `NOTICE`). Guard has its own release pipeline and publishes nothing to crates.io: the `guard` crate has `publish = false`.
 
