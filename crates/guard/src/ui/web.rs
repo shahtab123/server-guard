@@ -249,6 +249,25 @@ impl App {
                 Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Version check" } else { "Could not check" }, "/updatecheck", a.body.trim(), &shell)),
                 Err(e) => Response::html(200, pages::message("Could not check", "/updatecheck", &e, &shell)),
             },
+            ("GET", "/fleet") => Response::html(200, pages::fleet_page(&csrf, &shell)),
+            ("POST", "/fleet/run") => match self.backend.call("fleet_dir", &[]) {
+                Ok(a) => Response::html(200, pages::text_report("Many servers", "/fleet", a.body.trim_end(), &shell)),
+                Err(e) => Response::html(200, pages::message("Could not read the reports", "/fleet", &e, &shell)),
+            },
+            ("GET", "/rebuild") => Response::html(200, pages::rebuild_page(&csrf, &shell)),
+            ("POST", "/rebuild/export") => match self.backend.call("rebuild_export", &[]) {
+                Ok(a) if a.exit == 0 => Response::html(200, pages::text_report("Rebuild file (guard.toml)", "/rebuild", a.body.trim_end(), &shell)),
+                Ok(a) => Response::html(200, pages::message("Could not write the file", "/rebuild", a.body.trim(), &shell)),
+                Err(e) => Response::html(200, pages::message("Could not write the file", "/rebuild", &e, &shell)),
+            },
+            ("POST", "/rebuild/plan") => {
+                // Pure reading of pasted text: nothing runs, so the web process does it itself.
+                let text = req.form_value("file").unwrap_or_default();
+                match crate::rebuild::parse(&text) {
+                    Ok(spec) => Response::html(200, pages::text_report("Steps for a new server", "/rebuild", &crate::rebuild::plan_text(&spec), &shell)),
+                    Err(e) => Response::html(200, pages::message("That file cannot be used", "/rebuild", &e, &shell)),
+                }
+            }
             ("GET", "/outbound") => {
                 let st = self.backend.call("outbound_status", &[]).map(|a| a.body).unwrap_or_default();
                 Response::html(200, pages::outbound_page(st.trim() == "on", &csrf, &shell))
@@ -700,6 +719,8 @@ mod tests {
                 "check" => Ok(Answer { exit: 1, body: sample_report() }),
                 "plan" => Ok(Answer { exit: 0, body: format!("plan for {}", args[0]) }),
                 "history" => Ok(Answer { exit: 0, body: "none".into() }),
+                "fleet_dir" => Ok(Answer { exit: 0, body: "server  score  to fix  Must items failing\nbad<script>  40  3  1: Password login is on\n".into() }),
+                "rebuild_export" => Ok(Answer { exit: 0, body: "purpose = \"web\"\nmodules = [\"ssh.server\"]\n".into() }),
                 _ => Err("no".into()),
             }
         }
@@ -814,6 +835,50 @@ mod tests {
         let resp = post(&a, "/fix/apply", &sid, &csrf, "module=x&hash=y");
         let html = String::from_utf8(resp.body).unwrap();
         assert!(html.contains("Not applied"));
+    }
+
+    fn get_page(a: &App, sid: &str, path: &str) -> (u16, String) {
+        let mut r = req("GET", path);
+        r.headers.insert("cookie".into(), sid.into());
+        let resp = a.handle(&r);
+        (resp.status, String::from_utf8(resp.body).unwrap())
+    }
+
+    #[test]
+    fn fleet_page_reads_the_folder_and_escapes_names() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let (status, html) = get_page(&a, &sid, "/fleet");
+        assert_eq!(status, 200);
+        assert!(html.contains("never connects to one") && html.contains("/fleet/run"), "{html}");
+        let out = String::from_utf8(post(&a, "/fleet/run", &sid, &csrf, "").body).unwrap();
+        assert!(out.contains("Many servers") && out.contains("40"), "{out}");
+        assert!(!out.contains("<script>"), "server names must be escaped: {out}");
+    }
+
+    #[test]
+    fn rebuild_page_exports_and_plans_but_runs_nothing() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let (status, html) = get_page(&a, &sid, "/rebuild");
+        assert_eq!(status, 200);
+        assert!(html.contains("/rebuild/export") && html.contains("/rebuild/plan") && html.contains("runs nothing"), "{html}");
+        let export = String::from_utf8(post(&a, "/rebuild/export", &sid, &csrf, "").body).unwrap();
+        assert!(export.contains("purpose = &quot;web&quot;") || export.contains("purpose = \"web\""), "{export}");
+        let plan = String::from_utf8(post(&a, "/rebuild/plan", &sid, &csrf, "file=purpose+%3D+%22web%22%0Amodules+%3D+%5B%22ssh.server%22%5D%0A").body).unwrap();
+        assert!(plan.contains("ssh.server"), "{plan}");
+        assert!(plan.contains("Steps for a new server"));
+    }
+
+    #[test]
+    fn rebuild_plan_refuses_odd_files_and_escapes_text() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let bad = String::from_utf8(post(&a, "/rebuild/plan", &sid, &csrf, "file=%3Cscript%3Ealert(1)%3C%2Fscript%3E").body).unwrap();
+        assert!(bad.contains("That file cannot be used"));
+        assert!(!bad.contains("<script>alert"), "{bad}");
+        let unknown = String::from_utf8(post(&a, "/rebuild/plan", &sid, &csrf, "file=modules+%3D+%5B%22rm+-rf%22%5D").body).unwrap();
+        assert!(unknown.contains("cannot be used"), "{unknown}");
     }
 
     #[test]

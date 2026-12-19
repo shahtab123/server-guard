@@ -54,9 +54,40 @@ pub fn table(mut rows: Vec<Row>, problems: &[(String, String)]) -> String {
     out
 }
 
-/// `guard fleet summary <report.json>...`
+/// Where the owner puts collected reports for the web page (root-owned, so a report cannot be planted).
+pub const DIR: &str = "/var/lib/guard/fleet";
+const MAX_FILES: usize = 100;
+
+/// The report files in `dir`: plain `*.json` files only, by name, no links, at most 100.
+#[must_use]
+pub fn dir_files(dir: &std::path::Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    v.sort();
+    v.truncate(MAX_FILES);
+    v
+}
+
+/// `guard fleet summary <report.json>...` or `guard fleet dir` (every report in `/var/lib/guard/fleet`).
 pub fn cli(args: &[String]) -> anyhow::Result<u8> {
-    let Some((cmd, files)) = args.split_first() else { anyhow::bail!("usage: guard fleet summary <report.json>...") };
+    if args == ["dir"] {
+        let files = dir_files(std::path::Path::new(DIR));
+        if files.is_empty() {
+            println!("No reports in {DIR} yet. Collect one per server, for example:\n  ssh web-01 'sudo guard check --json' | sudo tee {DIR}/web-01.json >/dev/null");
+            return Ok(0);
+        }
+        let mut a = vec!["summary".to_owned()];
+        a.extend(files);
+        return cli(&a);
+    }
+    let Some((cmd, files)) = args.split_first() else { anyhow::bail!("usage: guard fleet summary <report.json>... | dir") };
     anyhow::ensure!(cmd == "summary" && !files.is_empty(), "usage: guard fleet summary <report.json>...");
     let (mut rows, mut problems) = (Vec::new(), Vec::new());
     for f in files {
@@ -105,5 +136,19 @@ mod tests {
     #[test]
     fn another_tools_json_is_refused() {
         assert!(row("x", br#"{"tool":"other","schema":1}"#).is_err());
+    }
+
+    #[test]
+    fn the_folder_lists_only_plain_json_files() {
+        let d = std::env::temp_dir().join(format!("guard-fleet-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("sub.json")).unwrap();
+        std::fs::write(d.join("b.json"), "{}").unwrap();
+        std::fs::write(d.join("a.json"), "{}").unwrap();
+        std::fs::write(d.join("note.txt"), "x").unwrap();
+        std::os::unix::fs::symlink("/etc/passwd", d.join("link.json")).unwrap();
+        let v = dir_files(&d);
+        let names: Vec<_> = v.iter().map(|p| std::path::Path::new(p).file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, ["a.json", "b.json"]);
     }
 }

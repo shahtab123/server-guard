@@ -278,6 +278,8 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         }
         ("secrets_count", []) => run_timed(exe, &["secrets", "count"], 20, false),
         ("secrets_restore", []) => run_timed(exe, &["secrets", "restore"], 60, false),
+        ("fleet_dir", []) => run_timed(exe, &["fleet", "dir"], 60, false),
+        ("rebuild_export", []) => run_timed(exe, &["rebuild", "export"], 30, false),
         ("perms_plan", []) => run_timed(exe, &["perms", "plan"], 30, false),
         ("perms_count", []) => run_timed(exe, &["perms", "count"], 20, false),
         ("perms_apply", [hash]) if !hash.is_empty() && hash.chars().all(|c| c.is_ascii_hexdigit()) => run_timed(exe, &["perms", "apply", hash], 30, false),
