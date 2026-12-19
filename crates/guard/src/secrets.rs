@@ -220,6 +220,13 @@ fn is_secret_name(name: &str) -> bool {
     if is_public_certificate_name(&lower) {
         return false;
     }
+    // Templates hold placeholders, not real values.
+    if [".example", ".sample", ".template", ".dist", ".tpl"]
+        .iter()
+        .any(|e| lower.ends_with(e))
+    {
+        return false;
+    }
     if lower == ".env" || lower.starts_with(".env.") || lower.ends_with(".env") {
         return true;
     }
@@ -252,6 +259,16 @@ fn is_secret_name(name: &str) -> bool {
     if lower.ends_with(".pem") {
         // Private-looking PEM names only; public cert PEMs are filtered above.
         return lower.contains("priv") || lower.contains("key") || lower.contains("secret");
+    }
+    // Program source, tests and docs that merely have "secret" in their name hold no secret.
+    if [
+        ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".rs", ".go", ".rb", ".php", ".java",
+        ".c", ".h", ".md", ".txt", ".html", ".css", ".map", ".d.ts",
+    ]
+    .iter()
+    .any(|e| lower.ends_with(e))
+    {
+        return false;
     }
     lower.contains("secret")
         || lower.contains("credentials")
@@ -341,6 +358,10 @@ mod tests {
         assert!(!is_secret_name("fullchain.pem"));
         assert!(!is_secret_name("cert.pem"));
         assert!(!is_secret_name("site.crt"));
+        assert!(!is_secret_name(".env.example"));
+        assert!(!is_secret_name("secrets.ts"));
+        assert!(!is_secret_name("secret.test.ts"));
+        assert!(is_secret_name("app-secrets.json"));
     }
 
     #[test]
