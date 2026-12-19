@@ -2,7 +2,9 @@
   <img src="assets/banner.webp" alt="Guard: server access, under control." width="100%">
 </p>
 
-**Check a Linux server, fix what you choose, undo it, and keep watching.** One small program, your own web page on the server, no account and no telemetry.
+## Your Linux server, finally locked down.
+
+Guard checks your server, explains each problem in plain words, and only changes what you approve. Every change comes with an undo. One small program, your own web page on the server, no account and no telemetry.
 
 <p align="center">
   <a href="docs/screenshots/overview-desktop.png"><img src="docs/screenshots/overview-desktop.png" alt="Overview: score and what to fix next" width="30%"></a>
