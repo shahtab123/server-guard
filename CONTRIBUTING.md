@@ -56,25 +56,6 @@ tried them on a throwaway VM.
   [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz):
   `cargo +nightly fuzz run -O facts -- -max_total_time=60`. `cargo +nightly fuzz list` shows the targets. CI runs each weekly.
 
-## Working on the site
-
-The website (landing page and docs) lives in `site/` and needs Node 22.23.4 or later (CI uses 24):
-
-```sh
-cd site
-npm ci
-npm run dev    # or `npm run build`, which also checks internal links
-```
-
-The site is for users: its pages live in `site/src/content/docs/docs/`. The Security controls page is generated from the controls catalog by `site/scripts/sync-docs.mjs` before every dev or build run, so edit the catalog, not the generated file (it is listed in `site/.gitignore`). The contributor docs in `docs/` (the [design](docs/design.md), the release process and plans) stay in the repo and are not part of the site.
-
-A pull request that touches the site uploads the built site as a `site-preview` artifact, kept for 7 days. To view it, download it from the `pages` run's summary page and serve it with any static server:
-
-```sh
-unzip site-preview.zip -d site-preview
-python3 -m http.server -d site-preview   # http://localhost:8000
-```
-
 ## Lint policy
 
 No `unwrap`, `expect` or `panic!` outside tests (enforced by clippy, see
