@@ -1,0 +1,46 @@
+# Runs the released guard binary on a throwaway GitHub runner (a disposable Ubuntu VM): look, plan, apply one
+# reversible fix, check again, undo. Started by hand only. Never point this at a real server.
+name: runner-test
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release to test, for example 0.9.0"
+        required: true
+        default: "0.9.0"
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download the release and check its checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -eu
+          mkdir rel && cd rel
+          gh release download "v$VERSION" -R "$GITHUB_REPOSITORY" -p "guard-$VERSION-x86_64-unknown-linux-musl.tar.gz" -p checksums.txt
+          grep "guard-$VERSION-x86_64-unknown-linux-musl.tar.gz" checksums.txt | sha256sum -c -
+          tar -xzf "guard-$VERSION-x86_64-unknown-linux-musl.tar.gz"
+          sudo install -m 755 "guard-$VERSION-x86_64-unknown-linux-musl/guard" /usr/local/bin/guard
+          guard --version
+      - name: Doctor, check, plan (read only)
+        run: |
+          guard doctor || true
+          sudo guard check || true
+          sudo guard plan --module kernel.sysctl
+      - name: Apply one reversible fix
+        run: |
+          sudo guard apply --module kernel.sysctl --deadman off --yes
+          sysctl net.mptcp.enabled || true
+      - name: Check again, then undo
+        run: |
+          sudo guard check | head -8 || true
+          sudo guard undo --last
+          sysctl net.mptcp.enabled || true
+          test ! -e /etc/sysctl.d/90-vps-ready.conf && echo "undo removed the file"
