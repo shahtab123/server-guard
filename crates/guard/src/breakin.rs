@@ -116,10 +116,8 @@ fn shell_is_nologin(shell: &str) -> bool {
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or(shell);
-    matches!(
-        base,
-        "nologin" | "false" | "sync" | "shutdown" | "halt"
-    ) || shell.ends_with("/nologin")
+    matches!(base, "nologin" | "false" | "sync" | "shutdown" | "halt")
+        || shell.ends_with("/nologin")
         || shell.ends_with("/false")
 }
 
@@ -289,10 +287,9 @@ fn list_services(runner: &dyn Runner) -> BreakinList {
             }
             BreakinList::ok(services)
         }
-        Ok(out) => BreakinList::could_not(format!(
-            "could not list: systemctl exited {}",
-            out.status
-        )),
+        Ok(out) => {
+            BreakinList::could_not(format!("could not list: systemctl exited {}", out.status))
+        }
         Err(_) => BreakinList::could_not("could not list: systemctl is missing or failed"),
     }
 }

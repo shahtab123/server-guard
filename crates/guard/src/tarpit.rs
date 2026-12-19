@@ -13,8 +13,8 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::net::{IpAddr, TcpListener, TcpStream};
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::sanitize;
@@ -53,13 +53,19 @@ pub fn drip_line(n: u64) -> String {
 fn hold(mut s: TcpStream) {
     let _ = s.set_write_timeout(Some(Duration::from_secs(5)));
     let Ok(peer) = s.peer_addr() else { return };
-    if writeln!(std::io::stdout(), "{}", peer.ip()).and_then(|()| std::io::stdout().flush()).is_err() {
+    if writeln!(std::io::stdout(), "{}", peer.ip())
+        .and_then(|()| std::io::stdout().flush())
+        .is_err()
+    {
         std::process::exit(1);
     }
     let mut n = 0_u64;
     let mut held = 0;
     while held < MAX_HOLD_SECS {
-        if s.write_all(drip_line(n).as_bytes()).and_then(|()| s.flush()).is_err() {
+        if s.write_all(drip_line(n).as_bytes())
+            .and_then(|()| s.flush())
+            .is_err()
+        {
             return;
         }
         n += 1;
@@ -91,7 +97,10 @@ pub fn serve(port: u16) -> anyhow::Result<u8> {
 pub fn on_hit(line: &str, seen: &mut BTreeMap<String, u64>, now: u64) -> Option<Finding> {
     let ip: IpAddr = line.trim().parse().ok()?;
     let key = ip.to_string();
-    if seen.get(&key).is_some_and(|t| now.saturating_sub(*t) < QUIET_SECS) {
+    if seen
+        .get(&key)
+        .is_some_and(|t| now.saturating_sub(*t) < QUIET_SECS)
+    {
         return None;
     }
     if seen.len() > 1000 {
@@ -107,7 +116,10 @@ pub fn on_hit(line: &str, seen: &mut BTreeMap<String, u64>, now: u64) -> Option<
 }
 
 fn now_secs() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 fn write_private(path: &Path, text: &str) {
@@ -117,7 +129,14 @@ fn write_private(path: &Path, text: &str) {
 fn spawn_trap(exe: &Path) -> std::io::Result<std::process::Child> {
     use std::process::{Command, Stdio};
     Command::new("setpriv")
-        .args(["--reuid=65534", "--regid=65534", "--clear-groups", "--no-new-privs", "--inh-caps=-all", "--bounding-set=-all"])
+        .args([
+            "--reuid=65534",
+            "--regid=65534",
+            "--clear-groups",
+            "--no-new-privs",
+            "--inh-caps=-all",
+            "--bounding-set=-all",
+        ])
         .arg(exe)
         .arg("tarpit-serve")
         .arg("--port")
@@ -133,9 +152,15 @@ fn spawn_trap(exe: &Path) -> std::io::Result<std::process::Child> {
 fn read_visits(out: std::process::ChildStdout) {
     use std::io::{BufRead, Read};
     let mut seen = BTreeMap::new();
-    for line in std::io::BufReader::new(out.take(1 << 24)).lines().map_while(Result::ok) {
+    for line in std::io::BufReader::new(out.take(1 << 24))
+        .lines()
+        .map_while(Result::ok)
+    {
         if let Some(finding) = on_hit(&line, &mut seen, now_secs()) {
-            webshell::record(std::slice::from_ref(&finding), Path::new(crate::decoys::TRAP_FINDINGS));
+            webshell::record(
+                std::slice::from_ref(&finding),
+                Path::new(crate::decoys::TRAP_FINDINGS),
+            );
         }
     }
 }
@@ -143,7 +168,9 @@ fn read_visits(out: std::process::ChildStdout) {
 /// Keeps the slow SSH trap running while its marker exists. Called once by `guard watch`.
 pub fn supervise() {
     std::thread::spawn(|| {
-        let Ok(exe) = std::env::current_exe() else { return };
+        let Ok(exe) = std::env::current_exe() else {
+            return;
+        };
         let mut child: Option<std::process::Child> = None;
         loop {
             let want = Path::new(MARKER).exists();
@@ -162,7 +189,12 @@ pub fn supervise() {
                         }
                         std::thread::sleep(Duration::from_secs(1));
                         if c.try_wait().ok().flatten().is_some() {
-                            write_private(Path::new(STATE), &format!("not running: could not listen on port {PORT} (in use?)\n"));
+                            write_private(
+                                Path::new(STATE),
+                                &format!(
+                                    "not running: could not listen on port {PORT} (in use?)\n"
+                                ),
+                            );
                         } else {
                             write_private(Path::new(STATE), "running\n");
                             child = Some(c);
@@ -183,7 +215,9 @@ pub fn supervise() {
 pub fn set(on: bool) -> String {
     if on {
         write_private(Path::new(MARKER), "on\n");
-        format!("The slow SSH trap is on (port {PORT}, not your real SSH port). The watcher starts it within seconds.")
+        format!(
+            "The slow SSH trap is on (port {PORT}, not your real SSH port). The watcher starts it within seconds."
+        )
     } else {
         let _ = std::fs::remove_file(MARKER);
         "The slow SSH trap is off.".to_owned()
@@ -225,7 +259,8 @@ mod tests {
             }
         });
         let mut c = TcpStream::connect(("127.0.0.1", port)).expect("connect");
-        c.set_read_timeout(Some(Duration::from_secs(3))).expect("timeout");
+        c.set_read_timeout(Some(Duration::from_secs(3)))
+            .expect("timeout");
         let mut buf = [0_u8; 32];
         let n = std::io::Read::read(&mut c, &mut buf).expect("read");
         assert!(n > 0 && !buf[..n].starts_with(b"SSH-"));

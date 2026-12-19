@@ -89,11 +89,7 @@ fn diff_findings(before: &CheckReport, after: &CheckReport) -> Vec<FindingChange
 
 fn render_text(report: &CheckReport, before: Option<&CheckReport>) -> String {
     let mut out = String::new();
-    let _ = writeln!(
-        out,
-        "{} things to fix",
-        report.things_to_fix
-    );
+    let _ = writeln!(out, "{} things to fix", report.things_to_fix);
     let _ = writeln!(out, "Score: {}/100", report.score.value);
     let _ = writeln!(out);
     if let Some(prev) = before {
@@ -184,7 +180,10 @@ fn render_html(report: &CheckReport, before: Option<&CheckReport>) -> String {
     out.push_str(&html_escape("Guard report"));
     out.push_str("</h1>");
     out.push_str("<p><strong>");
-    out.push_str(&html_escape(&format!("{} things to fix", report.things_to_fix)));
+    out.push_str(&html_escape(&format!(
+        "{} things to fix",
+        report.things_to_fix
+    )));
     out.push_str("</strong> — score <strong>");
     out.push_str(&html_escape(&report.score.value.to_string()));
     out.push_str("</strong>/100</p>");

@@ -39,7 +39,10 @@ pub struct App {
 }
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// `n` random bytes as hex, from the kernel.
@@ -53,7 +56,11 @@ pub fn random_hex(n: usize) -> String {
 }
 
 fn same(a: &str, b: &str) -> bool {
-    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0_u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    a.len() == b.len()
+        && a.bytes()
+            .zip(b.bytes())
+            .fold(0_u8, |acc, (x, y)| acc | (x ^ y))
+            == 0
 }
 
 impl App {
@@ -83,7 +90,9 @@ impl App {
     }
 
     fn origin_ok(&self, req: &Request) -> bool {
-        let Some(host) = req.header("host") else { return false };
+        let Some(host) = req.header("host") else {
+            return false;
+        };
         if let Some(site) = req.header("sec-fetch-site") {
             if site != "same-origin" {
                 return false;
@@ -96,7 +105,8 @@ impl App {
         let guard = self.session.lock().ok()?;
         let s = guard.as_ref()?;
         let sid = req.cookie("guard_sid")?;
-        (same(&sid, &s.id) && now().saturating_sub(s.started) < SESSION_SECS).then(|| s.csrf.clone())
+        (same(&sid, &s.id) && now().saturating_sub(s.started) < SESSION_SECS)
+            .then(|| s.csrf.clone())
     }
 
     fn enter(&self, req: &Request) -> Response {
@@ -118,7 +128,11 @@ impl App {
         let id = random_hex(24);
         let csrf = random_hex(24);
         if let Ok(mut s) = self.session.lock() {
-            *s = Some(Session { id: id.clone(), csrf, started: now() });
+            *s = Some(Session {
+                id: id.clone(),
+                csrf,
+                started: now(),
+            });
         }
         Response::redirect("/").with(
             "Set-Cookie",
@@ -131,11 +145,27 @@ impl App {
     pub fn handle(&self, req: &Request) -> Response {
         let plain = Shell::default();
         if !self.host_ok(req) {
-            return Response::html(421, pages::message("Wrong address", "", "Open Guard at 127.0.0.1 through your SSH tunnel.", &plain));
+            return Response::html(
+                421,
+                pages::message(
+                    "Wrong address",
+                    "",
+                    "Open Guard at 127.0.0.1 through your SSH tunnel.",
+                    &plain,
+                ),
+            );
         }
         let post = req.method == "POST";
         if post && !self.origin_ok(req) {
-            return Response::html(403, pages::message("Blocked", "", "This request did not come from Guard's own pages.", &plain));
+            return Response::html(
+                403,
+                pages::message(
+                    "Blocked",
+                    "",
+                    "This request did not come from Guard's own pages.",
+                    &plain,
+                ),
+            );
         }
         match (req.method.as_str(), req.path.as_str()) {
             ("GET", "/app.css") => return Response::asset("text/css; charset=utf-8", APP_CSS),
@@ -149,7 +179,15 @@ impl App {
         if post {
             let sent = req.form_value("csrf").unwrap_or_default();
             if !same(&sent, &csrf) {
-                return Response::html(403, pages::message("Blocked", "", "The form was out of date. Go back and try again.", &plain));
+                return Response::html(
+                    403,
+                    pages::message(
+                        "Blocked",
+                        "",
+                        "The form was out of date. Go back and try again.",
+                        &plain,
+                    ),
+                );
             }
         }
         let report = self.report.lock().ok().and_then(|g| g.clone());
@@ -162,43 +200,108 @@ impl App {
         };
         match (req.method.as_str(), req.path.as_str()) {
             ("GET", "/") => {
-                let activity = if shell.pending.is_some() { Vec::new() } else { self.activity() };
+                let activity = if shell.pending.is_some() {
+                    Vec::new()
+                } else {
+                    self.activity()
+                };
                 let sys = sysinfo::read();
                 let blocked = self.blocks().map(|b| b.len());
-                Response::html(200, pages::overview(report.as_ref(), &sys, &activity, blocked, &csrf, &shell))
+                Response::html(
+                    200,
+                    pages::overview(report.as_ref(), &sys, &activity, blocked, &csrf, &shell),
+                )
             }
             ("GET", "/fixes") => Response::html(200, pages::fixes(report.as_ref(), &csrf, &shell)),
             ("GET", "/monitor") => {
                 let blocks = self.blocks();
-                let web = self.backend.call("webshell_list", &[]).ok().and_then(|a| serde_json::from_str::<crate::webshell::Overview>(&a.body).ok());
+                let web =
+                    self.backend.call("webshell_list", &[]).ok().and_then(|a| {
+                        serde_json::from_str::<crate::webshell::Overview>(&a.body).ok()
+                    });
                 let speed = self.speed_status();
-                Response::html(200, pages::monitor(report.as_ref(), blocks.as_deref(), web.as_ref(), speed.as_ref(), &csrf, &shell))
+                Response::html(
+                    200,
+                    pages::monitor(
+                        report.as_ref(),
+                        blocks.as_deref(),
+                        web.as_ref(),
+                        speed.as_ref(),
+                        &csrf,
+                        &shell,
+                    ),
+                )
             }
             ("POST", "/aide/check") => match self.backend.call("addon_data", &["aide"]) {
-                Ok(a) => Response::html(200, pages::text_report("File change check", "/addons", a.body.trim(), &shell)),
-                Err(e) => Response::html(200, pages::message("Check did not run", "/addons", &format!("{e} On a big server the check can take longer than this page waits. Run it in a terminal instead: sudo guard addon data aide"), &shell)),
+                Ok(a) => Response::html(
+                    200,
+                    pages::text_report("File change check", "/addons", a.body.trim(), &shell),
+                ),
+                Err(e) => Response::html(
+                    200,
+                    pages::message(
+                        "Check did not run",
+                        "/addons",
+                        &format!(
+                            "{e} On a big server the check can take longer than this page waits. Run it in a terminal instead: sudo guard addon data aide"
+                        ),
+                        &shell,
+                    ),
+                ),
             },
             ("POST", "/aide/accept") => match self.backend.call("addon_accept", &["aide"]) {
-                Ok(a) => Response::html(200, pages::text_report("Accept changes", "/addons", a.body.trim(), &shell)),
-                Err(e) => Response::html(200, pages::message("Not accepted", "/addons", &e, &shell)),
+                Ok(a) => Response::html(
+                    200,
+                    pages::text_report("Accept changes", "/addons", a.body.trim(), &shell),
+                ),
+                Err(e) => {
+                    Response::html(200, pages::message("Not accepted", "/addons", &e, &shell))
+                }
             },
             ("GET", "/backup") => {
-                let installed = self.backend.call("addon_status", &["restic"]).is_ok_and(|a| a.body.contains("installed"));
-                let st = self.backend.call("backup_status", &[]).map(|a| a.body).unwrap_or_default();
+                let installed = self
+                    .backend
+                    .call("addon_status", &["restic"])
+                    .is_ok_and(|a| a.body.contains("installed"));
+                let st = self
+                    .backend
+                    .call("backup_status", &[])
+                    .map(|a| a.body)
+                    .unwrap_or_default();
                 Response::html(200, pages::backup_page(&st, installed, &csrf, &shell))
             }
             ("POST", "/backup/setup") => {
                 let repo = req.form_value("repo").unwrap_or_default();
                 let sources_raw = req.form_value("sources").unwrap_or_default();
-                let sources: Vec<&str> = sources_raw.split(|c: char| c.is_whitespace() || c == ',').filter(|s| !s.is_empty()).collect();
+                let sources: Vec<&str> = sources_raw
+                    .split(|c: char| c.is_whitespace() || c == ',')
+                    .filter(|s| !s.is_empty())
+                    .collect();
                 let mut args = vec![repo.trim()];
                 args.extend(sources);
                 match self.backend.call("backup_setup", &args) {
-                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Backups set up" } else { "Not set up" }, "/backup", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not set up", "/backup", &e, &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message(
+                            if a.exit == 0 {
+                                "Backups set up"
+                            } else {
+                                "Not set up"
+                            },
+                            "/backup",
+                            a.body.trim(),
+                            &shell,
+                        ),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not set up", "/backup", &e, &shell))
+                    }
                 }
             }
-            ("POST", "/backup/run") | ("POST", "/backup/test") | ("POST", "/backup/schedule-on") | ("POST", "/backup/schedule-off") => {
+            ("POST", "/backup/run")
+            | ("POST", "/backup/test")
+            | ("POST", "/backup/schedule-on")
+            | ("POST", "/backup/schedule-off") => {
                 let (op, title) = match req.path.as_str() {
                     "/backup/run" => ("backup_run", "Backup"),
                     "/backup/test" => ("backup_test", "Test restore"),
@@ -206,59 +309,156 @@ impl App {
                     _ => ("backup_schedule_off", "Schedule"),
                 };
                 match self.backend.call(op, &[]) {
-                    Ok(a) => Response::html(200, pages::message(&format!("{title}: {}", if a.exit == 0 { "done" } else { "did not work" }), "/backup", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message(&format!("{title}: did not work"), "/backup", &e, &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message(
+                            &format!(
+                                "{title}: {}",
+                                if a.exit == 0 { "done" } else { "did not work" }
+                            ),
+                            "/backup",
+                            a.body.trim(),
+                            &shell,
+                        ),
+                    ),
+                    Err(e) => Response::html(
+                        200,
+                        pages::message(&format!("{title}: did not work"), "/backup", &e, &shell),
+                    ),
                 }
             }
             ("GET", "/code") => {
-                let st = self.backend.call("codewatch_status", &[]).map(|a| a.body).unwrap_or_default();
+                let st = self
+                    .backend
+                    .call("codewatch_status", &[])
+                    .map(|a| a.body)
+                    .unwrap_or_default();
                 Response::html(200, pages::code_page(&st, &csrf, &shell))
             }
             ("POST", "/code/on") => {
                 let raw = req.form_value("folders").unwrap_or_default();
-                let folders: Vec<&str> = raw.split(|c: char| c.is_whitespace() || c == ',').filter(|s| !s.is_empty()).collect();
+                let folders: Vec<&str> = raw
+                    .split(|c: char| c.is_whitespace() || c == ',')
+                    .filter(|s| !s.is_empty())
+                    .collect();
                 match self.backend.call("codewatch_on", &folders) {
-                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Code watch is on" } else { "Not turned on" }, "/code", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not turned on", "/code", &e, &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message(
+                            if a.exit == 0 {
+                                "Code watch is on"
+                            } else {
+                                "Not turned on"
+                            },
+                            "/code",
+                            a.body.trim(),
+                            &shell,
+                        ),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not turned on", "/code", &e, &shell))
+                    }
                 }
             }
             ("POST", "/code/off") => match self.backend.call("codewatch_off", &[]) {
-                Ok(a) => Response::html(200, pages::message("Code watch is off", "/code", a.body.trim(), &shell)),
-                Err(e) => Response::html(200, pages::message("Not turned off", "/code", &e, &shell)),
+                Ok(a) => Response::html(
+                    200,
+                    pages::message("Code watch is off", "/code", a.body.trim(), &shell),
+                ),
+                Err(e) => {
+                    Response::html(200, pages::message("Not turned off", "/code", &e, &shell))
+                }
             },
             ("POST", "/code/scan") => match self.backend.call("codewatch_scan", &[]) {
-                Ok(a) => Response::html(200, pages::text_report("Code watch", "/code", a.body.trim(), &shell)),
-                Err(e) => Response::html(200, pages::message("Scan did not finish", "/code", &e, &shell)),
+                Ok(a) => Response::html(
+                    200,
+                    pages::text_report("Code watch", "/code", a.body.trim(), &shell),
+                ),
+                Err(e) => Response::html(
+                    200,
+                    pages::message("Scan did not finish", "/code", &e, &shell),
+                ),
             },
             ("GET", "/updatecheck") => {
-                let st = self.backend.call("updatecheck_status", &[]).map(|a| a.body).unwrap_or_default();
+                let st = self
+                    .backend
+                    .call("updatecheck_status", &[])
+                    .map(|a| a.body)
+                    .unwrap_or_default();
                 Response::html(200, pages::updatecheck_page(&st, &csrf, &shell))
             }
             ("POST", "/updatecheck/on") => {
                 let u = req.form_value("address").unwrap_or_default();
                 match self.backend.call("updatecheck_on", &[u.trim()]) {
-                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Version notice is on" } else { "Not turned on" }, "/updatecheck", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not turned on", "/updatecheck", &e, &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message(
+                            if a.exit == 0 {
+                                "Version notice is on"
+                            } else {
+                                "Not turned on"
+                            },
+                            "/updatecheck",
+                            a.body.trim(),
+                            &shell,
+                        ),
+                    ),
+                    Err(e) => Response::html(
+                        200,
+                        pages::message("Not turned on", "/updatecheck", &e, &shell),
+                    ),
                 }
             }
             ("POST", "/updatecheck/off") => match self.backend.call("updatecheck_off", &[]) {
-                Ok(a) => Response::html(200, pages::message("Version notice is off", "/updatecheck", a.body.trim(), &shell)),
-                Err(e) => Response::html(200, pages::message("Not turned off", "/updatecheck", &e, &shell)),
+                Ok(a) => Response::html(
+                    200,
+                    pages::message(
+                        "Version notice is off",
+                        "/updatecheck",
+                        a.body.trim(),
+                        &shell,
+                    ),
+                ),
+                Err(e) => Response::html(
+                    200,
+                    pages::message("Not turned off", "/updatecheck", &e, &shell),
+                ),
             },
             ("POST", "/updatecheck/now") => match self.backend.call("updatecheck_now", &[]) {
-                Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Version check" } else { "Could not check" }, "/updatecheck", a.body.trim(), &shell)),
-                Err(e) => Response::html(200, pages::message("Could not check", "/updatecheck", &e, &shell)),
+                Ok(a) => Response::html(
+                    200,
+                    pages::message(
+                        if a.exit == 0 {
+                            "Version check"
+                        } else {
+                            "Could not check"
+                        },
+                        "/updatecheck",
+                        a.body.trim(),
+                        &shell,
+                    ),
+                ),
+                Err(e) => Response::html(
+                    200,
+                    pages::message("Could not check", "/updatecheck", &e, &shell),
+                ),
             },
             ("GET", "/hwkeys") => Response::html(200, pages::hwkeys_page(None, &csrf, &shell)),
             ("POST", "/hwkeys/check") => {
                 // Pure reading of pasted text: nothing is stored or run.
                 let key = req.form_value("key").unwrap_or_default();
                 let key = key.trim();
-                let msg = if key.is_empty() || key.contains('\n') || key.chars().any(char::is_control) {
+                let msg = if key.is_empty()
+                    || key.contains('\n')
+                    || key.chars().any(char::is_control)
+                {
                     "That is not one public key line."
                 } else if crate::basics::is_hardware_key(key) {
                     "Yes: this is a hardware-backed key (it needs your device)."
-                } else if key.starts_with("ssh-ed25519 ") || key.starts_with("ssh-rsa ") || key.starts_with("ecdsa-sha2-") {
+                } else if key.starts_with("ssh-ed25519 ")
+                    || key.starts_with("ssh-rsa ")
+                    || key.starts_with("ecdsa-sha2-")
+                {
                     "No: this is an ordinary key file. For a hardware key, create one with ssh-keygen -t ed25519-sk."
                 } else {
                     "That does not look like an SSH public key."
@@ -267,84 +467,216 @@ impl App {
             }
             ("GET", "/fleet") => Response::html(200, pages::fleet_page(&csrf, &shell)),
             ("POST", "/fleet/run") => match self.backend.call("fleet_dir", &[]) {
-                Ok(a) => Response::html(200, pages::text_report("Many servers", "/fleet", a.body.trim_end(), &shell)),
-                Err(e) => Response::html(200, pages::message("Could not read the reports", "/fleet", &e, &shell)),
+                Ok(a) => Response::html(
+                    200,
+                    pages::text_report("Many servers", "/fleet", a.body.trim_end(), &shell),
+                ),
+                Err(e) => Response::html(
+                    200,
+                    pages::message("Could not read the reports", "/fleet", &e, &shell),
+                ),
             },
             ("GET", "/rebuild") => Response::html(200, pages::rebuild_page(&csrf, &shell)),
             ("POST", "/rebuild/export") => match self.backend.call("rebuild_export", &[]) {
-                Ok(a) if a.exit == 0 => Response::html(200, pages::text_report("Rebuild file (guard.toml)", "/rebuild", a.body.trim_end(), &shell)),
-                Ok(a) => Response::html(200, pages::message("Could not write the file", "/rebuild", a.body.trim(), &shell)),
-                Err(e) => Response::html(200, pages::message("Could not write the file", "/rebuild", &e, &shell)),
+                Ok(a) if a.exit == 0 => Response::html(
+                    200,
+                    pages::text_report(
+                        "Rebuild file (guard.toml)",
+                        "/rebuild",
+                        a.body.trim_end(),
+                        &shell,
+                    ),
+                ),
+                Ok(a) => Response::html(
+                    200,
+                    pages::message(
+                        "Could not write the file",
+                        "/rebuild",
+                        a.body.trim(),
+                        &shell,
+                    ),
+                ),
+                Err(e) => Response::html(
+                    200,
+                    pages::message("Could not write the file", "/rebuild", &e, &shell),
+                ),
             },
             ("POST", "/rebuild/plan") => {
                 // Pure reading of pasted text: nothing runs, so the web process does it itself.
                 let text = req.form_value("file").unwrap_or_default();
                 match crate::rebuild::parse(&text) {
-                    Ok(spec) => Response::html(200, pages::text_report("Steps for a new server", "/rebuild", &crate::rebuild::plan_text(&spec), &shell)),
-                    Err(e) => Response::html(200, pages::message("That file cannot be used", "/rebuild", &e, &shell)),
+                    Ok(spec) => Response::html(
+                        200,
+                        pages::text_report(
+                            "Steps for a new server",
+                            "/rebuild",
+                            &crate::rebuild::plan_text(&spec),
+                            &shell,
+                        ),
+                    ),
+                    Err(e) => Response::html(
+                        200,
+                        pages::message("That file cannot be used", "/rebuild", &e, &shell),
+                    ),
                 }
             }
             ("GET", "/outbound") => {
-                let st = self.backend.call("outbound_status", &[]).map(|a| a.body).unwrap_or_default();
+                let st = self
+                    .backend
+                    .call("outbound_status", &[])
+                    .map(|a| a.body)
+                    .unwrap_or_default();
                 Response::html(200, pages::outbound_page(st.trim() == "on", &csrf, &shell))
             }
             ("POST", "/trapblock/on") | ("POST", "/trapblock/off") => {
                 let on = req.path == "/trapblock/on";
-                match self.backend.call(if on { "trapblock_on" } else { "trapblock_off" }, &[]) {
-                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Done" } else { "Not changed" }, "/traps", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not changed", "/traps", &e, &shell)),
+                match self
+                    .backend
+                    .call(if on { "trapblock_on" } else { "trapblock_off" }, &[])
+                {
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message(
+                            if a.exit == 0 { "Done" } else { "Not changed" },
+                            "/traps",
+                            a.body.trim(),
+                            &shell,
+                        ),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not changed", "/traps", &e, &shell))
+                    }
                 }
             }
             ("GET", "/webfw") => {
-                let st = self.backend.call("webfw_status", &[]).map(|a| a.body).unwrap_or_default();
-                let recent = self.backend.call("webfw_recent", &[]).map(|a| a.body).unwrap_or_default();
+                let st = self
+                    .backend
+                    .call("webfw_status", &[])
+                    .map(|a| a.body)
+                    .unwrap_or_default();
+                let recent = self
+                    .backend
+                    .call("webfw_recent", &[])
+                    .map(|a| a.body)
+                    .unwrap_or_default();
                 Response::html(200, pages::webfw_page(&st, &recent, &csrf, &shell))
             }
             ("POST", "/webfw/block") | ("POST", "/webfw/detect") => {
-                let op = if req.path == "/webfw/block" { "webfw_block" } else { "webfw_detect" };
+                let op = if req.path == "/webfw/block" {
+                    "webfw_block"
+                } else {
+                    "webfw_detect"
+                };
                 match self.backend.call(op, &[]) {
-                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Web firewall" } else { "Not changed" }, "/webfw", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not changed", "/webfw", &e, &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message(
+                            if a.exit == 0 {
+                                "Web firewall"
+                            } else {
+                                "Not changed"
+                            },
+                            "/webfw",
+                            a.body.trim(),
+                            &shell,
+                        ),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not changed", "/webfw", &e, &shell))
+                    }
                 }
             }
             ("GET", "/https") => {
-                let installed = self.backend.call("addon_status", &["caddy"]).is_ok_and(|a| a.body.contains("installed"));
-                let list = self.backend.call("https_list", &[]).map(|a| a.body).unwrap_or_default();
+                let installed = self
+                    .backend
+                    .call("addon_status", &["caddy"])
+                    .is_ok_and(|a| a.body.contains("installed"));
+                let list = self
+                    .backend
+                    .call("https_list", &[])
+                    .map(|a| a.body)
+                    .unwrap_or_default();
                 Response::html(200, pages::https_page(&list, installed, &csrf, &shell))
             }
             ("POST", "/https/add") => {
-                let (d, p) = (req.form_value("domain").unwrap_or_default(), req.form_value("port").unwrap_or_default());
+                let (d, p) = (
+                    req.form_value("domain").unwrap_or_default(),
+                    req.form_value("port").unwrap_or_default(),
+                );
                 match self.backend.call("https_add", &[d.trim(), p.trim()]) {
-                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Site added" } else { "Not added" }, "/https", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not added", "/https", &e, &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message(
+                            if a.exit == 0 {
+                                "Site added"
+                            } else {
+                                "Not added"
+                            },
+                            "/https",
+                            a.body.trim(),
+                            &shell,
+                        ),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not added", "/https", &e, &shell))
+                    }
                 }
             }
             ("POST", "/https/remove") => {
                 let d = req.form_value("domain").unwrap_or_default();
                 match self.backend.call("https_remove", &[&d]) {
                     Ok(a) if a.exit == 0 => Response::redirect("/https"),
-                    Ok(a) => Response::html(200, pages::message("Not removed", "/https", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not removed", "/https", &e, &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("Not removed", "/https", a.body.trim(), &shell),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not removed", "/https", &e, &shell))
+                    }
                 }
             }
             ("GET", "/access") => {
-                let list = self.backend.call("keys_list", &[]).map(|a| a.body).unwrap_or_default();
+                let list = self
+                    .backend
+                    .call("keys_list", &[])
+                    .map(|a| a.body)
+                    .unwrap_or_default();
                 Response::html(200, pages::access(&list, &csrf, &shell))
             }
             ("POST", "/access/add") => {
-                let (u, h, k) = (req.form_value("user").unwrap_or_default(), req.form_value("hours").unwrap_or_default(), req.form_value("key").unwrap_or_default());
-                match self.backend.call("keys_add", &[u.trim(), h.trim(), k.trim()]) {
-                    Ok(a) if a.exit == 0 => Response::html(200, pages::message("Access given", "/access", a.body.trim(), &shell)),
-                    Ok(a) => Response::html(200, pages::message("Not added", "/access", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not added", "/access", &e, &shell)),
+                let (u, h, k) = (
+                    req.form_value("user").unwrap_or_default(),
+                    req.form_value("hours").unwrap_or_default(),
+                    req.form_value("key").unwrap_or_default(),
+                );
+                match self
+                    .backend
+                    .call("keys_add", &[u.trim(), h.trim(), k.trim()])
+                {
+                    Ok(a) if a.exit == 0 => Response::html(
+                        200,
+                        pages::message("Access given", "/access", a.body.trim(), &shell),
+                    ),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("Not added", "/access", a.body.trim(), &shell),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not added", "/access", &e, &shell))
+                    }
                 }
             }
             ("POST", "/access/revoke") => {
                 let id = req.form_value("id").unwrap_or_default();
                 match self.backend.call("keys_revoke", &[&id]) {
                     Ok(a) if a.exit == 0 => Response::redirect("/access"),
-                    Ok(a) => Response::html(200, pages::message("Not removed", "/access", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not removed", "/access", &e, &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("Not removed", "/access", a.body.trim(), &shell),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not removed", "/access", &e, &shell))
+                    }
                 }
             }
             ("POST", "/access/prune") => match self.backend.call("keys_prune", &[]) {
@@ -352,184 +684,442 @@ impl App {
                 Err(e) => Response::html(200, pages::message("Not cleaned", "/access", &e, &shell)),
             },
             ("POST", "/areas/run") => match self.backend.call("areas", &[]) {
-                Ok(a) => Response::html(200, pages::text_report("Results by area", "/history", a.body.trim(), &shell)),
-                Err(e) => Response::html(200, pages::message("Could not group results", "/history", &e, &shell)),
+                Ok(a) => Response::html(
+                    200,
+                    pages::text_report("Results by area", "/history", a.body.trim(), &shell),
+                ),
+                Err(e) => Response::html(
+                    200,
+                    pages::message("Could not group results", "/history", &e, &shell),
+                ),
             },
             ("POST", "/changes/run") => match self.backend.call("changes", &[]) {
-                Ok(a) => Response::html(200, pages::text_report("What changed", "/history", a.body.trim(), &shell)),
-                Err(e) => Response::html(200, pages::message("Could not compare", "/history", &e, &shell)),
+                Ok(a) => Response::html(
+                    200,
+                    pages::text_report("What changed", "/history", a.body.trim(), &shell),
+                ),
+                Err(e) => Response::html(
+                    200,
+                    pages::message("Could not compare", "/history", &e, &shell),
+                ),
             },
             ("POST", "/drill/run") => match self.backend.call("drill", &[]) {
-                Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Practice attack: all good" } else { "Practice attack: something failed" }, "/traps", a.body.trim(), &shell)),
-                Err(e) => Response::html(200, pages::message("Practice attack did not run", "/traps", &e, &shell)),
+                Ok(a) => Response::html(
+                    200,
+                    pages::message(
+                        if a.exit == 0 {
+                            "Practice attack: all good"
+                        } else {
+                            "Practice attack: something failed"
+                        },
+                        "/traps",
+                        a.body.trim(),
+                        &shell,
+                    ),
+                ),
+                Err(e) => Response::html(
+                    200,
+                    pages::message("Practice attack did not run", "/traps", &e, &shell),
+                ),
             },
             ("POST", "/perms/plan") => match self.backend.call("perms_plan", &[]) {
                 Ok(a) => {
-                    let n = self.backend.call("perms_count", &[]).ok().and_then(|c| c.body.trim().parse::<usize>().ok()).unwrap_or(0);
-                    Response::html(200, pages::perms_review(&a.body, &plan_hash(&a.body), n, &csrf, &shell))
+                    let n = self
+                        .backend
+                        .call("perms_count", &[])
+                        .ok()
+                        .and_then(|c| c.body.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    Response::html(
+                        200,
+                        pages::perms_review(&a.body, &plan_hash(&a.body), n, &csrf, &shell),
+                    )
                 }
-                Err(e) => Response::html(200, pages::message("Cannot show the plan", "/fixes", &e, &shell)),
+                Err(e) => Response::html(
+                    200,
+                    pages::message("Cannot show the plan", "/fixes", &e, &shell),
+                ),
             },
             ("POST", "/perms/apply") => {
                 let hash = req.form_value("hash").unwrap_or_default();
                 match self.backend.call("perms_apply", &[&hash]) {
-                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Tightened" } else { "Not changed" }, "/fixes", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not changed", "/fixes", &e, &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message(
+                            if a.exit == 0 {
+                                "Tightened"
+                            } else {
+                                "Not changed"
+                            },
+                            "/fixes",
+                            a.body.trim(),
+                            &shell,
+                        ),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not changed", "/fixes", &e, &shell))
+                    }
                 }
             }
             ("POST", "/perms/restore") => match self.backend.call("perms_restore", &[]) {
-                Ok(a) => Response::html(200, pages::message("Put back", "/fixes", a.body.trim(), &shell)),
+                Ok(a) => Response::html(
+                    200,
+                    pages::message("Put back", "/fixes", a.body.trim(), &shell),
+                ),
                 Err(e) => Response::html(200, pages::message("Not put back", "/fixes", &e, &shell)),
             },
             ("POST", "/secrets/plan") => match self.backend.call("secrets_plan", &[]) {
                 Ok(a) => {
-                    let n = self.backend.call("secrets_count", &[]).ok().and_then(|c| c.body.trim().parse::<usize>().ok()).unwrap_or(0);
-                    Response::html(200, pages::secrets_review(&a.body, &plan_hash(&a.body), n, &csrf, &shell))
+                    let n = self
+                        .backend
+                        .call("secrets_count", &[])
+                        .ok()
+                        .and_then(|c| c.body.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    Response::html(
+                        200,
+                        pages::secrets_review(&a.body, &plan_hash(&a.body), n, &csrf, &shell),
+                    )
                 }
-                Err(e) => Response::html(200, pages::message("Cannot show the plan", "/fixes", &e, &shell)),
+                Err(e) => Response::html(
+                    200,
+                    pages::message("Cannot show the plan", "/fixes", &e, &shell),
+                ),
             },
             ("POST", "/secrets/lock") => {
                 let hash = req.form_value("hash").unwrap_or_default();
                 match self.backend.call("secrets_lock", &[&hash]) {
-                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Locked" } else { "Not locked" }, "/fixes", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not locked", "/fixes", &e, &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message(
+                            if a.exit == 0 { "Locked" } else { "Not locked" },
+                            "/fixes",
+                            a.body.trim(),
+                            &shell,
+                        ),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not locked", "/fixes", &e, &shell))
+                    }
                 }
             }
             ("POST", "/secrets/restore") => match self.backend.call("secrets_restore", &[]) {
-                Ok(a) => Response::html(200, pages::message("Put back", "/fixes", a.body.trim(), &shell)),
+                Ok(a) => Response::html(
+                    200,
+                    pages::message("Put back", "/fixes", a.body.trim(), &shell),
+                ),
                 Err(e) => Response::html(200, pages::message("Not put back", "/fixes", &e, &shell)),
             },
             ("POST", "/webshell/quarantine") => {
                 let path = req.form_value("path").unwrap_or_default();
                 match self.backend.call("webshell_quarantine", &[&path]) {
                     Ok(a) if a.exit == 0 => Response::redirect("/monitor"),
-                    Ok(a) => Response::html(200, pages::message("Not quarantined", "/monitor", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not quarantined", "/monitor", &e, &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("Not quarantined", "/monitor", a.body.trim(), &shell),
+                    ),
+                    Err(e) => Response::html(
+                        200,
+                        pages::message("Not quarantined", "/monitor", &e, &shell),
+                    ),
                 }
             }
             ("POST", "/webshell/restore") => {
                 let name = req.form_value("name").unwrap_or_default();
                 match self.backend.call("webshell_restore", &[&name]) {
                     Ok(a) if a.exit == 0 => Response::redirect("/monitor"),
-                    Ok(a) => Response::html(200, pages::message("Not restored", "/monitor", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not restored", "/monitor", &e, &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("Not restored", "/monitor", a.body.trim(), &shell),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not restored", "/monitor", &e, &shell))
+                    }
                 }
             }
             ("GET", "/addons") => {
-                let views: Vec<(&str, View)> = crate::addons::IDS.iter().filter_map(|id| self.addon_view(id).map(|v| (*id, v))).collect();
+                let views: Vec<(&str, View)> = crate::addons::IDS
+                    .iter()
+                    .filter_map(|id| self.addon_view(id).map(|v| (*id, v)))
+                    .collect();
                 let mut busy = shell;
                 busy.refresh = views.iter().any(|(_, v)| v.state == "working");
                 Response::html(200, pages::addons(report.as_ref(), &views, &csrf, &busy))
             }
             ("POST", "/addon/plan") => {
-                let (id, action) = (req.form_value("id").unwrap_or_default(), req.form_value("action").unwrap_or_default());
+                let (id, action) = (
+                    req.form_value("id").unwrap_or_default(),
+                    req.form_value("action").unwrap_or_default(),
+                );
                 match self.backend.call("addon_plan", &[&id, &action]) {
-                    Ok(a) => Response::html(200, pages::addon_review(&id, &action, &a.body, &plan_hash(&a.body), &csrf, &shell)),
-                    Err(e) => Response::html(200, pages::message("Cannot show the plan", "/addons", &e, &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::addon_review(
+                            &id,
+                            &action,
+                            &a.body,
+                            &plan_hash(&a.body),
+                            &csrf,
+                            &shell,
+                        ),
+                    ),
+                    Err(e) => Response::html(
+                        200,
+                        pages::message("Cannot show the plan", "/addons", &e, &shell),
+                    ),
                 }
             }
             ("POST", "/addon/run") => {
-                let (id, action, hash) = (req.form_value("id").unwrap_or_default(), req.form_value("action").unwrap_or_default(), req.form_value("hash").unwrap_or_default());
+                let (id, action, hash) = (
+                    req.form_value("id").unwrap_or_default(),
+                    req.form_value("action").unwrap_or_default(),
+                    req.form_value("hash").unwrap_or_default(),
+                );
                 match self.backend.call("addon_run", &[&id, &action, &hash]) {
                     Ok(_) => Response::redirect("/addons"),
-                    Err(e) => Response::html(200, pages::message("Not started", "/addons", &e, &shell)),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not started", "/addons", &e, &shell))
+                    }
                 }
             }
             ("POST", "/addon/unblock") => {
-                let (id, ip) = (req.form_value("id").unwrap_or_default(), req.form_value("ip").unwrap_or_default());
+                let (id, ip) = (
+                    req.form_value("id").unwrap_or_default(),
+                    req.form_value("ip").unwrap_or_default(),
+                );
                 match self.backend.call("addon_unblock", &[&id, &ip]) {
                     Ok(a) if a.exit == 0 => Response::redirect("/monitor"),
-                    Ok(a) => Response::html(200, pages::message("Not unblocked", "/monitor", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not unblocked", "/monitor", &e, &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("Not unblocked", "/monitor", a.body.trim(), &shell),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not unblocked", "/monitor", &e, &shell))
+                    }
                 }
             }
             ("GET", "/traps") => {
-                let st = self.backend.call("decoys_status", &[]).ok().and_then(|a| serde_json::from_str::<crate::decoys::Status>(&a.body).ok());
-                let audit_on = self.backend.call("auditlog_status", &[]).is_ok_and(|a| a.body.trim() == "on");
-                let block_on = self.backend.call("trapblock_status", &[]).is_ok_and(|a| a.body.starts_with("on"));
-                Response::html(200, pages::traps(st.as_ref(), self.watch_age(), audit_on, block_on, &csrf, &shell))
+                let st = self
+                    .backend
+                    .call("decoys_status", &[])
+                    .ok()
+                    .and_then(|a| serde_json::from_str::<crate::decoys::Status>(&a.body).ok());
+                let audit_on = self
+                    .backend
+                    .call("auditlog_status", &[])
+                    .is_ok_and(|a| a.body.trim() == "on");
+                let block_on = self
+                    .backend
+                    .call("trapblock_status", &[])
+                    .is_ok_and(|a| a.body.starts_with("on"));
+                Response::html(
+                    200,
+                    pages::traps(
+                        st.as_ref(),
+                        self.watch_age(),
+                        audit_on,
+                        block_on,
+                        &csrf,
+                        &shell,
+                    ),
+                )
             }
             ("POST", "/traps/do") => {
                 let action = req.form_value("action").unwrap_or_default();
                 match self.backend.call("decoys_do", &[&action]) {
                     Ok(a) if a.exit == 0 => Response::redirect("/traps"),
-                    Ok(a) => Response::html(200, pages::message("Not done", "/traps", a.body.trim(), &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("Not done", "/traps", a.body.trim(), &shell),
+                    ),
                     Err(e) => Response::html(200, pages::message("Not done", "/traps", &e, &shell)),
                 }
             }
             ("GET", "/updates") => {
-                let st = self.backend.call("updates_status", &[]).ok().and_then(|a| serde_json::from_str::<crate::updates::Status>(a.body.trim()).ok());
-                Response::html(200, pages::updates(st.as_ref(), req.query_value("refreshed").is_some(), &csrf, &shell))
+                let st = self.backend.call("updates_status", &[]).ok().and_then(|a| {
+                    serde_json::from_str::<crate::updates::Status>(a.body.trim()).ok()
+                });
+                Response::html(
+                    200,
+                    pages::updates(
+                        st.as_ref(),
+                        req.query_value("refreshed").is_some(),
+                        &csrf,
+                        &shell,
+                    ),
+                )
             }
             ("POST", "/updates/refresh") => match self.backend.call("updates_refresh", &[]) {
                 Ok(a) if a.exit == 0 => Response::redirect("/updates?refreshed=1"),
-                Ok(a) => Response::html(200, pages::message("Not refreshed", "/updates", a.body.trim(), &shell)),
-                Err(e) => Response::html(200, pages::message("Not refreshed", "/updates", &e, &shell)),
+                Ok(a) => Response::html(
+                    200,
+                    pages::message("Not refreshed", "/updates", a.body.trim(), &shell),
+                ),
+                Err(e) => {
+                    Response::html(200, pages::message("Not refreshed", "/updates", &e, &shell))
+                }
             },
             ("GET", "/history") => {
                 if shell.pending.is_some() {
-                    return Response::html(200, pages::message("History", "/history", "A change is waiting for your confirm, so the history is locked for a moment. Confirm or wait for the timer, then open this page again.", &shell));
+                    return Response::html(
+                        200,
+                        pages::message(
+                            "History",
+                            "/history",
+                            "A change is waiting for your confirm, so the history is locked for a moment. Confirm or wait for the timer, then open this page again.",
+                            &shell,
+                        ),
+                    );
                 }
                 match self.backend.call("history", &[]) {
                     Ok(a) => Response::html(200, pages::history(&a.body, &csrf, &shell)),
-                    Err(e) => Response::html(200, pages::message("History", "/history", &e, &shell)),
+                    Err(e) => {
+                        Response::html(200, pages::message("History", "/history", &e, &shell))
+                    }
                 }
             }
             ("GET", "/settings") => {
-                let svc = self.backend.call("watch_service", &["status"]).ok().and_then(|a| serde_json::from_str::<crate::watchsvc::Status>(a.body.trim()).ok());
-                Response::html(200, pages::settings(env!("CARGO_PKG_VERSION"), self.port, &saved, &csrf, req.query_value("saved").is_some(), self.watch_age(), svc.as_ref(), self.speed_status().as_ref(), &shell))
+                let svc = self
+                    .backend
+                    .call("watch_service", &["status"])
+                    .ok()
+                    .and_then(|a| {
+                        serde_json::from_str::<crate::watchsvc::Status>(a.body.trim()).ok()
+                    });
+                Response::html(
+                    200,
+                    pages::settings(
+                        env!("CARGO_PKG_VERSION"),
+                        self.port,
+                        &saved,
+                        &csrf,
+                        req.query_value("saved").is_some(),
+                        self.watch_age(),
+                        svc.as_ref(),
+                        self.speed_status().as_ref(),
+                        &shell,
+                    ),
+                )
             }
             ("POST", "/settings/speed") => {
-                let (c, m) = (req.form_value("count").unwrap_or_default(), req.form_value("minutes").unwrap_or_default());
+                let (c, m) = (
+                    req.form_value("count").unwrap_or_default(),
+                    req.form_value("minutes").unwrap_or_default(),
+                );
                 match self.backend.call("speed_set", &[&c, &m]) {
                     Ok(a) if a.exit == 0 => Response::redirect("/settings?saved=1"),
-                    Ok(a) => Response::html(200, pages::message("Not saved", "/settings", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not saved", "/settings", &e, &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("Not saved", "/settings", a.body.trim(), &shell),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not saved", "/settings", &e, &shell))
+                    }
                 }
             }
             ("POST", "/settings/service") => {
                 let action = req.form_value("action").unwrap_or_default();
                 match self.backend.call("watch_service", &[&action]) {
                     Ok(a) if a.exit == 0 => Response::redirect("/settings?saved=1"),
-                    Ok(a) => Response::html(200, pages::message("Not done", "/settings", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not done", "/settings", &e, &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("Not done", "/settings", a.body.trim(), &shell),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not done", "/settings", &e, &shell))
+                    }
                 }
             }
             ("GET", "/change-purpose") => Response::html(200, pages::choose_purpose(&csrf, &shell)),
             ("GET", "/emergency") => {
-                let locked = self.backend.call("panic_status", &[]).is_ok_and(|a| a.body.trim() == "locked");
-                let out_on = self.backend.call("outbound_status", &[]).is_ok_and(|a| a.body.trim() == "on");
+                let locked = self
+                    .backend
+                    .call("panic_status", &[])
+                    .is_ok_and(|a| a.body.trim() == "locked");
+                let out_on = self
+                    .backend
+                    .call("outbound_status", &[])
+                    .is_ok_and(|a| a.body.trim() == "on");
                 Response::html(200, pages::emergency(locked, out_on, &csrf, &shell))
             }
             ("POST", "/auditlog/on") | ("POST", "/auditlog/off") => {
                 let on = req.path == "/auditlog/on";
-                match self.backend.call(if on { "auditlog_on" } else { "auditlog_off" }, &[]) {
-                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Done" } else { "Not changed" }, "/traps", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not changed", "/traps", &e, &shell)),
+                match self
+                    .backend
+                    .call(if on { "auditlog_on" } else { "auditlog_off" }, &[])
+                {
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message(
+                            if a.exit == 0 { "Done" } else { "Not changed" },
+                            "/traps",
+                            a.body.trim(),
+                            &shell,
+                        ),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not changed", "/traps", &e, &shell))
+                    }
                 }
             }
             ("POST", "/outbound/on") | ("POST", "/outbound/off") => {
                 let on = req.path == "/outbound/on";
-                let back = if req.form_value("back").as_deref() == Some("/outbound") { "/outbound" } else { "/emergency" };
-                match self.backend.call(if on { "outbound_on" } else { "outbound_off" }, &[]) {
-                    Ok(a) => Response::html(200, pages::message(if a.exit == 0 { "Done" } else { "Not changed" }, back, a.body.trim(), &shell)),
+                let back = if req.form_value("back").as_deref() == Some("/outbound") {
+                    "/outbound"
+                } else {
+                    "/emergency"
+                };
+                match self
+                    .backend
+                    .call(if on { "outbound_on" } else { "outbound_off" }, &[])
+                {
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message(
+                            if a.exit == 0 { "Done" } else { "Not changed" },
+                            back,
+                            a.body.trim(),
+                            &shell,
+                        ),
+                    ),
                     Err(e) => Response::html(200, pages::message("Not changed", back, &e, &shell)),
                 }
             }
             ("POST", "/emergency/evidence") => match self.backend.call("panic_evidence", &[]) {
-                Ok(a) => Response::html(200, pages::text_report("Evidence", "/emergency", a.body.trim(), &shell)),
-                Err(e) => Response::html(200, pages::message("Evidence not saved", "/emergency", &e, &shell)),
+                Ok(a) => Response::html(
+                    200,
+                    pages::text_report("Evidence", "/emergency", a.body.trim(), &shell),
+                ),
+                Err(e) => Response::html(
+                    200,
+                    pages::message("Evidence not saved", "/emergency", &e, &shell),
+                ),
             },
             ("POST", "/emergency/lock") => {
                 let ip = req.form_value("ip").unwrap_or_default().trim().to_owned();
                 match self.backend.call("panic_lock", &[&ip]) {
-                    Ok(a) => Response::html(200, pages::text_report(if a.exit == 0 { "Locked" } else { "Not locked" }, "/emergency", a.body.trim(), &shell)),
-                    Err(e) => Response::html(200, pages::message("Not locked", "/emergency", &e, &shell)),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::text_report(
+                            if a.exit == 0 { "Locked" } else { "Not locked" },
+                            "/emergency",
+                            a.body.trim(),
+                            &shell,
+                        ),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not locked", "/emergency", &e, &shell))
+                    }
                 }
             }
             ("POST", "/emergency/undo") => match self.backend.call("panic_undo", &[]) {
-                Ok(a) => Response::html(200, pages::text_report("Open again", "/emergency", a.body.trim(), &shell)),
-                Err(e) => Response::html(200, pages::message("Not opened", "/emergency", &e, &shell)),
+                Ok(a) => Response::html(
+                    200,
+                    pages::text_report("Open again", "/emergency", a.body.trim(), &shell),
+                ),
+                Err(e) => {
+                    Response::html(200, pages::message("Not opened", "/emergency", &e, &shell))
+                }
             },
             ("POST", "/purpose") => {
                 let key = req.form_value("purpose").unwrap_or_default();
@@ -537,7 +1127,10 @@ impl App {
                     let mut next = saved.clone();
                     next.purpose = key;
                     if let Err(e) = self.save_settings(&next) {
-                        return Response::html(200, pages::message("Not saved", "/settings", &e, &shell));
+                        return Response::html(
+                            200,
+                            pages::message("Not saved", "/settings", &e, &shell),
+                        );
                     }
                 }
                 Response::redirect("/")
@@ -547,8 +1140,16 @@ impl App {
                 next.channel = req.form_value("channel").unwrap_or_default();
                 let typed = req.form_value("target").unwrap_or_default();
                 let chat = req.form_value("chat").unwrap_or_default();
-                next.target = if typed.trim().is_empty() && next.channel == saved.channel { saved.target.clone() } else { typed.trim().to_owned() };
-                next.chat = if chat.trim().is_empty() && next.channel == saved.channel { saved.chat.clone() } else { chat.trim().to_owned() };
+                next.target = if typed.trim().is_empty() && next.channel == saved.channel {
+                    saved.target.clone()
+                } else {
+                    typed.trim().to_owned()
+                };
+                next.chat = if chat.trim().is_empty() && next.channel == saved.channel {
+                    saved.chat.clone()
+                } else {
+                    chat.trim().to_owned()
+                };
                 next.events = settings::EVENTS
                     .iter()
                     .filter(|(k, _)| req.form_value(&format!("ev_{k}")).is_some())
@@ -556,7 +1157,9 @@ impl App {
                     .collect();
                 match self.save_settings(&next) {
                     Ok(()) => Response::redirect("/settings?saved=1"),
-                    Err(e) => Response::html(200, pages::message("Not saved", "/settings", &e, &shell)),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not saved", "/settings", &e, &shell))
+                    }
                 }
             }
             ("POST", "/settings/test") => match self.backend.call("alert_test", &[]) {
@@ -564,7 +1167,9 @@ impl App {
                     let ok = a.exit == 0;
                     Response::html(200, pages::alert_test_result(ok, a.body.trim(), &shell))
                 }
-                Err(e) => Response::html(200, pages::message("Test failed", "/settings", &e, &shell)),
+                Err(e) => {
+                    Response::html(200, pages::message("Test failed", "/settings", &e, &shell))
+                }
             },
             ("POST", "/check") => self.run_check(&shell),
             ("POST", "/fix/plan") => self.fix_plan(req, &csrf, &shell),
@@ -582,7 +1187,10 @@ impl App {
                 }
                 Err(e) => Response::html(200, pages::message("Undo", "/emergency", &e, &shell)),
             },
-            ("GET" | "POST", _) => Response::html(404, pages::message("Not found", "", "There is nothing at this address.", &shell)),
+            ("GET" | "POST", _) => Response::html(
+                404,
+                pages::message("Not found", "", "There is nothing at this address.", &shell),
+            ),
             _ => Response::html(405, pages::message("Not allowed", "", "", &shell)),
         }
     }
@@ -617,12 +1225,18 @@ impl App {
     }
 
     fn speed_status(&self) -> Option<crate::speed::Status> {
-        self.backend.call("speed_status", &[]).ok().and_then(|a| serde_json::from_str(a.body.trim()).ok())
+        self.backend
+            .call("speed_status", &[])
+            .ok()
+            .and_then(|a| serde_json::from_str(a.body.trim()).ok())
     }
 
     /// Seconds since the watcher last looked; `None` if it never has.
     fn watch_age(&self) -> Option<u64> {
-        self.backend.call("watch_status", &[]).ok().and_then(|a| crate::watch::heartbeat_age(&a.body))
+        self.backend
+            .call("watch_status", &[])
+            .ok()
+            .and_then(|a| crate::watch::heartbeat_age(&a.body))
     }
 
     fn load_settings(&self) -> Settings {
@@ -641,7 +1255,18 @@ impl App {
     /// Last few lines of the history, for the Overview.
     fn activity(&self) -> Vec<String> {
         match self.backend.call("history", &[]) {
-            Ok(a) => a.body.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("No transactions") && !l.starts_with("Add-on changes")).take(5).map(str::to_owned).collect(),
+            Ok(a) => a
+                .body
+                .lines()
+                .map(str::trim)
+                .filter(|l| {
+                    !l.is_empty()
+                        && !l.starts_with("No transactions")
+                        && !l.starts_with("Add-on changes")
+                })
+                .take(5)
+                .map(str::to_owned)
+                .collect(),
             Err(_) => Vec::new(),
         }
     }
@@ -655,7 +1280,15 @@ impl App {
                     }
                     Response::redirect("/")
                 }
-                Err(_) => Response::html(200, pages::message("Check failed", "/", "The check did not produce a readable result.", shell)),
+                Err(_) => Response::html(
+                    200,
+                    pages::message(
+                        "Check failed",
+                        "/",
+                        "The check did not produce a readable result.",
+                        shell,
+                    ),
+                ),
             },
             Err(e) => Response::html(200, pages::message("Check failed", "/", &e, shell)),
         }
@@ -664,8 +1297,14 @@ impl App {
     fn fix_plan(&self, req: &Request, csrf: &str, shell: &Shell) -> Response {
         let module = req.form_value("module").unwrap_or_default();
         match self.backend.call("plan", &[&module]) {
-            Ok(a) => Response::html(200, pages::plan_review(&module, &a.body, &plan_hash(&a.body), csrf, shell)),
-            Err(e) => Response::html(200, pages::message("Cannot show the plan", "/fixes", &e, shell)),
+            Ok(a) => Response::html(
+                200,
+                pages::plan_review(&module, &a.body, &plan_hash(&a.body), csrf, shell),
+            ),
+            Err(e) => Response::html(
+                200,
+                pages::message("Cannot show the plan", "/fixes", &e, shell),
+            ),
         }
     }
 
@@ -716,7 +1355,15 @@ fn serve_one(app: &App, mut stream: TcpStream) {
     let _ = stream.set_nodelay(true);
     let resp = match read_request(&mut stream) {
         Ok(req) => app.handle(&req),
-        Err(code) => Response::html(code, pages::message("Bad request", "", "That request could not be read.", &Shell::default())),
+        Err(code) => Response::html(
+            code,
+            pages::message(
+                "Bad request",
+                "",
+                "That request could not be read.",
+                &Shell::default(),
+            ),
+        ),
     };
     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let _ = write_response(&mut stream, &resp);
@@ -756,7 +1403,12 @@ mod tests {
     fn req(method: &str, path: &str) -> Request {
         let mut headers = HashMap::new();
         headers.insert("host".into(), "127.0.0.1:7420".into());
-        Request { method: method.into(), path: path.into(), headers, ..Request::default() }
+        Request {
+            method: method.into(),
+            path: path.into(),
+            headers,
+            ..Request::default()
+        }
     }
 
     fn login(app: &App) -> (String, String) {
@@ -764,7 +1416,13 @@ mod tests {
         r.query = "code=goodcode".into();
         let resp = app.handle(&r);
         assert_eq!(resp.status, 303);
-        let cookie = resp.extra.iter().find(|(k, _)| k == "Set-Cookie").unwrap().1.clone();
+        let cookie = resp
+            .extra
+            .iter()
+            .find(|(k, _)| k == "Set-Cookie")
+            .unwrap()
+            .1
+            .clone();
         let sid = cookie.split(';').next().unwrap().to_owned();
         let csrf = app.session.lock().unwrap().as_ref().unwrap().csrf.clone();
         (sid, csrf)
@@ -772,7 +1430,8 @@ mod tests {
 
     fn post(app: &App, path: &str, sid: &str, csrf: &str, body: &str) -> Response {
         let mut r = req("POST", path);
-        r.headers.insert("origin".into(), "http://127.0.0.1:7420".into());
+        r.headers
+            .insert("origin".into(), "http://127.0.0.1:7420".into());
         r.headers.insert("cookie".into(), sid.into());
         r.body = format!("csrf={csrf}&{body}").into_bytes();
         app.handle(&r)
@@ -794,10 +1453,13 @@ mod tests {
         r.headers.insert("cookie".into(), sid.clone());
         r.body = format!("csrf={csrf}").into_bytes();
         assert_eq!(a.handle(&r).status, 403, "no Origin header");
-        r.headers.insert("origin".into(), "http://evil.example".into());
+        r.headers
+            .insert("origin".into(), "http://evil.example".into());
         assert_eq!(a.handle(&r).status, 403, "foreign Origin");
-        r.headers.insert("origin".into(), "http://127.0.0.1:7420".into());
-        r.headers.insert("sec-fetch-site".into(), "cross-site".into());
+        r.headers
+            .insert("origin".into(), "http://127.0.0.1:7420".into());
+        r.headers
+            .insert("sec-fetch-site".into(), "cross-site".into());
         assert_eq!(a.handle(&r).status, 403, "cross-site fetch");
     }
 
@@ -838,7 +1500,10 @@ mod tests {
         let mut r = req("GET", "/fixes");
         r.headers.insert("cookie".into(), sid);
         let html = String::from_utf8(a.handle(&r).body).unwrap();
-        assert!(!html.contains("<script>alert"), "script tag must be escaped");
+        assert!(
+            !html.contains("<script>alert"),
+            "script tag must be escaped"
+        );
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assert!(!html.contains("<b>x</b>"));
         assert!(!html.contains('\u{1b}'));
@@ -866,10 +1531,16 @@ mod tests {
         let (sid, csrf) = login(&a);
         let (status, html) = get_page(&a, &sid, "/fleet");
         assert_eq!(status, 200);
-        assert!(html.contains("never connects to one") && html.contains("/fleet/run"), "{html}");
+        assert!(
+            html.contains("never connects to one") && html.contains("/fleet/run"),
+            "{html}"
+        );
         let out = String::from_utf8(post(&a, "/fleet/run", &sid, &csrf, "").body).unwrap();
         assert!(out.contains("Many servers") && out.contains("40"), "{out}");
-        assert!(!out.contains("<script>"), "server names must be escaped: {out}");
+        assert!(
+            !out.contains("<script>"),
+            "server names must be escaped: {out}"
+        );
     }
 
     #[test]
@@ -879,13 +1550,40 @@ mod tests {
         let (status, html) = get_page(&a, &sid, "/hwkeys");
         assert_eq!(status, 200);
         assert!(html.contains("/hwkeys/check") && html.contains("ed25519-sk"));
-        let hw = String::from_utf8(post(&a, "/hwkeys/check", &sid, &csrf, "key=sk-ssh-ed25519%40openssh.com+AAAA+me").body).unwrap();
+        let hw = String::from_utf8(
+            post(
+                &a,
+                "/hwkeys/check",
+                &sid,
+                &csrf,
+                "key=sk-ssh-ed25519%40openssh.com+AAAA+me",
+            )
+            .body,
+        )
+        .unwrap();
         assert!(hw.contains("Yes: this is a hardware-backed key"), "{hw}");
-        let file = String::from_utf8(post(&a, "/hwkeys/check", &sid, &csrf, "key=ssh-ed25519+AAAA+me").body).unwrap();
+        let file = String::from_utf8(
+            post(&a, "/hwkeys/check", &sid, &csrf, "key=ssh-ed25519+AAAA+me").body,
+        )
+        .unwrap();
         assert!(file.contains("No: this is an ordinary key file"), "{file}");
-        let bad = String::from_utf8(post(&a, "/hwkeys/check", &sid, &csrf, "key=%3Cscript%3Ealert(1)%3C%2Fscript%3E").body).unwrap();
-        assert!(bad.contains("does not look like") && !bad.contains("<script>alert"), "{bad}");
-        let multi = String::from_utf8(post(&a, "/hwkeys/check", &sid, &csrf, "key=a%0Ab").body).unwrap();
+        let bad = String::from_utf8(
+            post(
+                &a,
+                "/hwkeys/check",
+                &sid,
+                &csrf,
+                "key=%3Cscript%3Ealert(1)%3C%2Fscript%3E",
+            )
+            .body,
+        )
+        .unwrap();
+        assert!(
+            bad.contains("does not look like") && !bad.contains("<script>alert"),
+            "{bad}"
+        );
+        let multi =
+            String::from_utf8(post(&a, "/hwkeys/check", &sid, &csrf, "key=a%0Ab").body).unwrap();
         assert!(multi.contains("not one public key line"), "{multi}");
     }
 
@@ -895,10 +1593,28 @@ mod tests {
         let (sid, csrf) = login(&a);
         let (status, html) = get_page(&a, &sid, "/rebuild");
         assert_eq!(status, 200);
-        assert!(html.contains("/rebuild/export") && html.contains("/rebuild/plan") && html.contains("runs nothing"), "{html}");
+        assert!(
+            html.contains("/rebuild/export")
+                && html.contains("/rebuild/plan")
+                && html.contains("runs nothing"),
+            "{html}"
+        );
         let export = String::from_utf8(post(&a, "/rebuild/export", &sid, &csrf, "").body).unwrap();
-        assert!(export.contains("purpose = &quot;web&quot;") || export.contains("purpose = \"web\""), "{export}");
-        let plan = String::from_utf8(post(&a, "/rebuild/plan", &sid, &csrf, "file=purpose+%3D+%22web%22%0Amodules+%3D+%5B%22ssh.server%22%5D%0A").body).unwrap();
+        assert!(
+            export.contains("purpose = &quot;web&quot;") || export.contains("purpose = \"web\""),
+            "{export}"
+        );
+        let plan = String::from_utf8(
+            post(
+                &a,
+                "/rebuild/plan",
+                &sid,
+                &csrf,
+                "file=purpose+%3D+%22web%22%0Amodules+%3D+%5B%22ssh.server%22%5D%0A",
+            )
+            .body,
+        )
+        .unwrap();
         assert!(plan.contains("ssh.server"), "{plan}");
         assert!(plan.contains("Steps for a new server"));
     }
@@ -907,10 +1623,30 @@ mod tests {
     fn rebuild_plan_refuses_odd_files_and_escapes_text() {
         let a = app();
         let (sid, csrf) = login(&a);
-        let bad = String::from_utf8(post(&a, "/rebuild/plan", &sid, &csrf, "file=%3Cscript%3Ealert(1)%3C%2Fscript%3E").body).unwrap();
+        let bad = String::from_utf8(
+            post(
+                &a,
+                "/rebuild/plan",
+                &sid,
+                &csrf,
+                "file=%3Cscript%3Ealert(1)%3C%2Fscript%3E",
+            )
+            .body,
+        )
+        .unwrap();
         assert!(bad.contains("That file cannot be used"));
         assert!(!bad.contains("<script>alert"), "{bad}");
-        let unknown = String::from_utf8(post(&a, "/rebuild/plan", &sid, &csrf, "file=modules+%3D+%5B%22rm+-rf%22%5D").body).unwrap();
+        let unknown = String::from_utf8(
+            post(
+                &a,
+                "/rebuild/plan",
+                &sid,
+                &csrf,
+                "file=modules+%3D+%5B%22rm+-rf%22%5D",
+            )
+            .body,
+        )
+        .unwrap();
         assert!(unknown.contains("cannot be used"), "{unknown}");
     }
 

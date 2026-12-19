@@ -47,8 +47,7 @@ fn current_username() -> Option<String> {
 }
 
 /// Warning printed whenever an agent-limited command runs.
-pub const AGENT_BYPASS_NOTICE: &str =
-    "Note: an assistant with root or full sudo bypasses every approval. \
+pub const AGENT_BYPASS_NOTICE: &str = "Note: an assistant with root or full sudo bypasses every approval. \
      Confirm is never available to assistants; only the owner on a new SSH login.";
 
 /// Subcommand name from argv (after flags), if any.
@@ -63,9 +62,20 @@ pub fn subcommand_from_args(args: &[OsString]) -> Option<String> {
             // skip value for known long opts that take one
             if matches!(
                 s,
-                "--root" | "--profile" | "--module" | "--txn" | "--only" | "--deadman"
-                    | "--kev-file" | "--security-file" | "--security-url" | "--save"
-                    | "--before" | "--from" | "--format" | "--config"
+                "--root"
+                    | "--profile"
+                    | "--module"
+                    | "--txn"
+                    | "--only"
+                    | "--deadman"
+                    | "--kev-file"
+                    | "--security-file"
+                    | "--security-url"
+                    | "--save"
+                    | "--before"
+                    | "--from"
+                    | "--format"
+                    | "--config"
             ) {
                 let _ = iter.next();
             }
@@ -87,8 +97,39 @@ mod tests {
         assert!(!agent_allows("undo"));
         assert!(agent_allows("plan"));
         assert!(agent_allows("check"));
-        assert!(agent_allows("mcp"), "the MCP server itself only offers read tools");
-        for c in ["ui", "watch", "addon", "updates", "speed", "decoys", "webshell", "watch-service", "alerts", "history", "drill", "secrets", "panic", "keys", "changes", "rebuild", "outbound", "https", "auditlog", "perms", "backup", "areas", "codewatch", "updatecheck", "trapblock", "fleet", "webfw"] {
+        assert!(
+            agent_allows("mcp"),
+            "the MCP server itself only offers read tools"
+        );
+        for c in [
+            "ui",
+            "watch",
+            "addon",
+            "updates",
+            "speed",
+            "decoys",
+            "webshell",
+            "watch-service",
+            "alerts",
+            "history",
+            "drill",
+            "secrets",
+            "panic",
+            "keys",
+            "changes",
+            "rebuild",
+            "outbound",
+            "https",
+            "auditlog",
+            "perms",
+            "backup",
+            "areas",
+            "codewatch",
+            "updatecheck",
+            "trapblock",
+            "fleet",
+            "webfw",
+        ] {
             assert!(!agent_allows(c), "{c}");
         }
     }

@@ -19,17 +19,28 @@ pub fn is_on() -> bool {
 /// The refusal to show when a feature needs the network, or `None` when it may go ahead.
 #[must_use]
 pub fn refusal(what: &str) -> Option<String> {
-    is_on().then(|| format!("Offline mode is on, so Guard will not {what}. Turn it off with: sudo guard offline off"))
+    is_on().then(|| {
+        format!(
+            "Offline mode is on, so Guard will not {what}. Turn it off with: sudo guard offline off"
+        )
+    })
 }
 
 /// `guard offline on | off | status`.
 pub fn cli(args: &[String]) -> anyhow::Result<u8> {
-    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+    match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
         ["status"] | [] => println!("Offline mode is {}.", if is_on() { "on" } else { "off" }),
         ["on"] => {
             anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
             std::fs::write(MARKER, "on\n")?;
-            println!("Offline mode is on. Guard makes no network connection of its own: no alert delivery, version notice, Code watch lookup or add-on download.");
+            println!(
+                "Offline mode is on. Guard makes no network connection of its own: no alert delivery, version notice, Code watch lookup or add-on download."
+            );
         }
         ["off"] => {
             anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");

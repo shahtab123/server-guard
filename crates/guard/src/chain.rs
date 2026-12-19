@@ -49,17 +49,42 @@ fn tip_path(file: &Path) -> std::path::PathBuf {
 /// Adds one line. The line may not contain a line break.
 pub fn append(file: &Path, text: &str) {
     if let Some(dir) = file.parent() {
-        let _ = std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(dir);
+        let _ = std::os::unix::fs::DirBuilderExt::mode(
+            std::fs::DirBuilder::new().recursive(true),
+            0o700,
+        )
+        .create(dir);
     }
     let text = text.replace(['\n', '\r'], " ");
     let existing = std::fs::read_to_string(file).unwrap_or_default();
-    let prev = existing.lines().rev().find(|l| !l.trim().is_empty()).and_then(|l| split(l).1.map(str::to_owned)).unwrap_or_else(|| START.to_owned());
+    let prev = existing
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .and_then(|l| split(l).1.map(str::to_owned))
+        .unwrap_or_else(|| START.to_owned());
     let Some(h) = link(&prev, &text) else {
-        let _ = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(file).and_then(|mut f| writeln!(f, "{text}"));
+        let _ = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .mode(0o600)
+            .open(file)
+            .and_then(|mut f| writeln!(f, "{text}"));
         return;
     };
-    let _ = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(file).and_then(|mut f| writeln!(f, "{text}{MARK}{h}"));
-    let _ = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(tip_path(file)).and_then(|mut f| write!(f, "{h}"));
+    let _ = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(file)
+        .and_then(|mut f| writeln!(f, "{text}{MARK}{h}"));
+    let _ = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(tip_path(file))
+        .and_then(|mut f| write!(f, "{h}"));
 }
 
 /// What `verify` found.
@@ -76,14 +101,26 @@ pub enum Verdict {
 pub fn verify(text: &str, tip: Option<&str>) -> Verdict {
     let mut prev = START.to_owned();
     let (mut chained, mut older) = (0, 0);
-    for (i, line) in text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
+    for (i, line) in text
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| !l.trim().is_empty())
+    {
         let (body, tag) = split(line);
         match tag {
             None if chained == 0 => older += 1,
-            None => return Verdict::Broken { line: i + 1, why: "a line without its hash was added or changed" },
+            None => {
+                return Verdict::Broken {
+                    line: i + 1,
+                    why: "a line without its hash was added or changed",
+                };
+            }
             Some(h) => {
                 if link(&prev, body).as_deref() != Some(h) {
-                    return Verdict::Broken { line: i + 1, why: "this line or one before it was changed or removed" };
+                    return Verdict::Broken {
+                        line: i + 1,
+                        why: "this line or one before it was changed or removed",
+                    };
                 }
                 prev = h.to_owned();
                 chained += 1;
@@ -92,7 +129,10 @@ pub fn verify(text: &str, tip: Option<&str>) -> Verdict {
     }
     if let Some(t) = tip {
         if chained == 0 || prev != t.trim() {
-            return Verdict::Broken { line: text.lines().count() + 1, why: "lines were cut off the end" };
+            return Verdict::Broken {
+                line: text.lines().count() + 1,
+                why: "lines were cut off the end",
+            };
         }
     }
     Verdict::Unbroken { chained, older }
@@ -104,12 +144,23 @@ pub fn cli_verify(file: &Path) -> anyhow::Result<u8> {
     let tip = std::fs::read_to_string(tip_path(file)).ok();
     match verify(&text, tip.as_deref()) {
         Verdict::Unbroken { chained: 0, older } => {
-            println!("Nothing to check yet ({older} older lines, written before hashes were added).");
+            println!(
+                "Nothing to check yet ({older} older lines, written before hashes were added)."
+            );
             Ok(0)
         }
         Verdict::Unbroken { chained, older } => {
-            println!("History is unbroken: {chained} lines match their hashes{}.", if older > 0 { format!(" ({older} older lines are not covered)") } else { String::new() });
-            println!("This catches edits and deleted lines. Someone with full root access who rewrote the whole file would not be caught; copy it off the server if that matters.");
+            println!(
+                "History is unbroken: {chained} lines match their hashes{}.",
+                if older > 0 {
+                    format!(" ({older} older lines are not covered)")
+                } else {
+                    String::new()
+                }
+            );
+            println!(
+                "This catches edits and deleted lines. Someone with full root access who rewrote the whole file would not be caught; copy it off the server if that matters."
+            );
             Ok(0)
         }
         Verdict::Broken { line, why } => {
@@ -144,8 +195,17 @@ mod tests {
         append(&f, "2026-01-03  install y: done");
         let t = std::fs::read_to_string(&f).unwrap();
         let tip = std::fs::read_to_string(tip_path(&f)).ok();
-        assert_eq!(verify(&t, tip.as_deref()), Verdict::Unbroken { chained: 2, older: 1 });
-        assert_eq!(plain(t.lines().nth(1).unwrap()), "2026-01-02  remove x: done");
+        assert_eq!(
+            verify(&t, tip.as_deref()),
+            Verdict::Unbroken {
+                chained: 2,
+                older: 1
+            }
+        );
+        assert_eq!(
+            plain(t.lines().nth(1).unwrap()),
+            "2026-01-02  remove x: done"
+        );
     }
 
     #[test]
@@ -158,14 +218,32 @@ mod tests {
         let tip = std::fs::read_to_string(tip_path(&f)).unwrap();
         let lines: Vec<&str> = t.lines().collect();
         let edited = t.replacen("line 2", "line X", 1);
-        assert!(matches!(verify(&edited, Some(&tip)), Verdict::Broken { line: 2, .. }));
+        assert!(matches!(
+            verify(&edited, Some(&tip)),
+            Verdict::Broken { line: 2, .. }
+        ));
         let removed = [lines[0], lines[2], lines[3]].join("\n");
-        assert!(matches!(verify(&removed, Some(&tip)), Verdict::Broken { line: 2, .. }));
+        assert!(matches!(
+            verify(&removed, Some(&tip)),
+            Verdict::Broken { line: 2, .. }
+        ));
         let inserted = [lines[0], lines[1], "forged line", lines[2], lines[3]].join("\n");
-        assert!(matches!(verify(&inserted, Some(&tip)), Verdict::Broken { line: 3, .. }));
+        assert!(matches!(
+            verify(&inserted, Some(&tip)),
+            Verdict::Broken { line: 3, .. }
+        ));
         let cut = lines[..3].join("\n");
-        assert!(matches!(verify(&cut, Some(&tip)), Verdict::Broken { .. }), "cutting the end is noticed through the tip file");
-        assert!(matches!(verify(&t, Some(&tip)), Verdict::Unbroken { chained: 4, older: 0 }));
+        assert!(
+            matches!(verify(&cut, Some(&tip)), Verdict::Broken { .. }),
+            "cutting the end is noticed through the tip file"
+        );
+        assert!(matches!(
+            verify(&t, Some(&tip)),
+            Verdict::Unbroken {
+                chained: 4,
+                older: 0
+            }
+        ));
     }
 
     #[test]

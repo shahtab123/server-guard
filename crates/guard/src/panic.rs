@@ -21,30 +21,65 @@ const TABLE: &str = "guard_panic";
 /// Changes every time the server is locked, so an old self-unlock timer cannot undo a newer lock.
 const GEN_FILE: &str = "/var/lib/guard/panic-gen";
 
-
 /// What to run to collect evidence: file name, program, arguments.
 const COMMANDS: &[(&str, &str, &[&str])] = &[
-    ("processes.txt", "ps", &["-eo", "pid,ppid,user,lstart,args", "--forest"]),
+    (
+        "processes.txt",
+        "ps",
+        &["-eo", "pid,ppid,user,lstart,args", "--forest"],
+    ),
     ("connections.txt", "ss", &["-tupan"]),
     ("listening.txt", "ss", &["-tulpn"]),
     ("logged-in.txt", "who", &["-a"]),
     ("last-logins.txt", "last", &["-n", "60", "-a"]),
-    ("services-running.txt", "systemctl", &["list-units", "--type=service", "--state=running", "--no-pager"]),
-    ("timers.txt", "systemctl", &["list-timers", "--all", "--no-pager"]),
-    ("ssh-log.txt", "journalctl", &["-u", "ssh", "-u", "sshd", "-n", "400", "--no-pager"]),
+    (
+        "services-running.txt",
+        "systemctl",
+        &[
+            "list-units",
+            "--type=service",
+            "--state=running",
+            "--no-pager",
+        ],
+    ),
+    (
+        "timers.txt",
+        "systemctl",
+        &["list-timers", "--all", "--no-pager"],
+    ),
+    (
+        "ssh-log.txt",
+        "journalctl",
+        &["-u", "ssh", "-u", "sshd", "-n", "400", "--no-pager"],
+    ),
     ("firewall.txt", "nft", &["list", "ruleset"]),
     ("kernel-modules.txt", "lsmod", &[]),
 ];
 
 fn find_tool(name: &str) -> Option<PathBuf> {
-    SAFE_PATH.split(':').map(|d| Path::new(d).join(name)).find(|p| p.is_file())
+    SAFE_PATH
+        .split(':')
+        .map(|d| Path::new(d).join(name))
+        .find(|p| p.is_file())
 }
 
 /// Runs a program with a time limit and returns its output as text (stdout then stderr).
 fn capture(prog: &str, args: &[&str], secs: u64) -> String {
-    let Some(path) = find_tool(prog) else { return format!("({prog} is not installed)\n") };
-    let spawned = Command::new(path).args(args).env_clear().env("PATH", SAFE_PATH).env("LANG", "C").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
-    let Ok(mut child) = spawned else { return format!("({prog} could not start)\n") };
+    let Some(path) = find_tool(prog) else {
+        return format!("({prog} is not installed)\n");
+    };
+    let spawned = Command::new(path)
+        .args(args)
+        .env_clear()
+        .env("PATH", SAFE_PATH)
+        .env("LANG", "C")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn();
+    let Ok(mut child) = spawned else {
+        return format!("({prog} could not start)\n");
+    };
     let mut out = child.stdout.take();
     let reader = std::thread::spawn(move || {
         let mut s = Vec::new();
@@ -69,12 +104,28 @@ fn capture(prog: &str, args: &[&str], secs: u64) -> String {
 }
 
 fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
-    std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(path)?.write_all(text.as_bytes())
+    std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?
+        .write_all(text.as_bytes())
 }
 
 /// Files read as they are: accounts and every authorized_keys file.
 fn key_and_account_files() -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = ["/etc/passwd", "/etc/group", "/etc/sudoers", "/etc/crontab", "/root/.ssh/authorized_keys", "/etc/ssh/sshd_config"].iter().map(PathBuf::from).collect();
+    let mut v: Vec<PathBuf> = [
+        "/etc/passwd",
+        "/etc/group",
+        "/etc/sudoers",
+        "/etc/crontab",
+        "/root/.ssh/authorized_keys",
+        "/etc/ssh/sshd_config",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .collect();
     for dir in ["/etc/sudoers.d", "/etc/cron.d", "/etc/ssh/sshd_config.d"] {
         if let Ok(rd) = std::fs::read_dir(dir) {
             let mut names: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
@@ -94,11 +145,17 @@ fn config_dump() -> String {
     let mut s = String::new();
     for p in key_and_account_files() {
         // Plain files only: a symlink could point anywhere.
-        let Ok(md) = std::fs::symlink_metadata(&p) else { continue };
+        let Ok(md) = std::fs::symlink_metadata(&p) else {
+            continue;
+        };
         if !md.is_file() || md.len() > 1_000_000 {
             continue;
         }
-        s.push_str(&format!("===== {} =====\n{}\n", sanitize::clean(&p.to_string_lossy()), std::fs::read_to_string(&p).unwrap_or_default()));
+        s.push_str(&format!(
+            "===== {} =====\n{}\n",
+            sanitize::clean(&p.to_string_lossy()),
+            std::fs::read_to_string(&p).unwrap_or_default()
+        ));
     }
     s
 }
@@ -107,12 +164,18 @@ fn config_dump() -> String {
 pub fn evidence(base: &Path, now: SystemTime) -> std::io::Result<PathBuf> {
     let secs = now.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let dir = base.join(crate::rescue::format_unix(secs).replace([' ', ':'], "-"));
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)?;
     for (name, prog, args) in COMMANDS {
         write_private(&dir.join(name), &capture(prog, args, 20))?;
     }
     write_private(&dir.join("accounts-keys-config.txt"), &config_dump())?;
-    write_private(&dir.join("README.txt"), "Saved by guard panic. These files are a copy of what the server showed at that moment.\nCopy this folder to another computer. Do not trust anything on this server any more: rebuild it from a clean image.\n")?;
+    write_private(
+        &dir.join("README.txt"),
+        "Saved by guard panic. These files are a copy of what the server showed at that moment.\nCopy this folder to another computer. Do not trust anything on this server any more: rebuild it from a clean image.\n",
+    )?;
     Ok(dir)
 }
 
@@ -130,12 +193,17 @@ pub fn lock_rules(ip: IpAddr, port: u16) -> String {
 }
 
 pub(crate) fn nft(script: Option<&str>, args: &[&str]) -> Result<(), String> {
-    let path = find_tool("nft").ok_or("nft (the firewall tool) is not installed, so Guard cannot lock the server")?;
+    let path = find_tool("nft")
+        .ok_or("nft (the firewall tool) is not installed, so Guard cannot lock the server")?;
     let mut child = Command::new(path)
         .args(args)
         .env_clear()
         .env("PATH", SAFE_PATH)
-        .stdin(if script.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdin(if script.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
@@ -147,7 +215,12 @@ pub(crate) fn nft(script: Option<&str>, args: &[&str]) -> Result<(), String> {
     if out.status.success() {
         Ok(())
     } else {
-        Err(sanitize::clean(String::from_utf8_lossy(&out.stderr).lines().next().unwrap_or("nft failed")))
+        Err(sanitize::clean(
+            String::from_utf8_lossy(&out.stderr)
+                .lines()
+                .next()
+                .unwrap_or("nft failed"),
+        ))
     }
 }
 
@@ -167,26 +240,50 @@ pub fn lock(ip: IpAddr, port: u16) -> Result<(), String> {
 
 /// Removes the lock.
 pub fn undo() -> Result<(), String> {
-    nft(None, &["list", "table", "inet", TABLE]).map_err(|_| "The server is not locked by Guard.".to_owned())?;
+    nft(None, &["list", "table", "inet", TABLE])
+        .map_err(|_| "The server is not locked by Guard.".to_owned())?;
     nft(None, &["delete", "table", "inet", TABLE])
 }
 
 /// `sudo guard panic evidence | lock <your-ip> [ssh-port] | undo`.
 pub fn cli(args: &[String]) -> anyhow::Result<u8> {
     anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
-    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+    match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
         ["evidence"] => {
             let dir = evidence(Path::new(EVIDENCE_DIR), SystemTime::now())?;
-            println!("Evidence saved in {}\nCopy it to another computer. A hacked server should be rebuilt, not cleaned.", dir.display());
+            println!(
+                "Evidence saved in {}\nCopy it to another computer. A hacked server should be rebuilt, not cleaned.",
+                dir.display()
+            );
             Ok(0)
         }
         ["lock", ip, rest @ ..] if rest.len() <= 1 => {
-            let ip: IpAddr = ip.parse().map_err(|_| anyhow::anyhow!("that is not an IP address"))?;
-            let port: u16 = rest.first().map_or(Ok(22), |p| p.parse()).map_err(|_| anyhow::anyhow!("that is not a port number"))?;
+            let ip: IpAddr = ip
+                .parse()
+                .map_err(|_| anyhow::anyhow!("that is not an IP address"))?;
+            let port: u16 = rest
+                .first()
+                .map_or(Ok(22), |p| p.parse())
+                .map_err(|_| anyhow::anyhow!("that is not a port number"))?;
             match lock(ip, port) {
                 Ok(()) => {
-                    let _ = write_private(Path::new(GEN_FILE), &format!("{}\n", SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos())));
-                    println!("Locked. Only {ip} can reach port {port}. Everything else is dropped.\nOpen it again with: sudo guard panic undo (a reboot also clears it).");
+                    let _ = write_private(
+                        Path::new(GEN_FILE),
+                        &format!(
+                            "{}\n",
+                            SystemTime::now()
+                                .duration_since(UNIX_EPOCH)
+                                .map_or(0, |d| d.as_nanos())
+                        ),
+                    );
+                    println!(
+                        "Locked. Only {ip} can reach port {port}. Everything else is dropped.\nOpen it again with: sudo guard panic undo (a reboot also clears it)."
+                    );
                     Ok(0)
                 }
                 Err(e) => {
@@ -196,13 +293,25 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
             }
         }
         ["status"] => {
-            println!("{}", if nft(None, &["list", "table", "inet", TABLE]).is_ok() { "locked" } else { "open" });
+            println!(
+                "{}",
+                if nft(None, &["list", "table", "inet", TABLE]).is_ok() {
+                    "locked"
+                } else {
+                    "open"
+                }
+            );
             Ok(0)
         }
         ["undo-in", secs] => {
             // Started by the web page after a lock: unlocks by itself unless a newer lock was made meanwhile.
-            let secs: u64 = secs.parse().map_err(|_| anyhow::anyhow!("not a number of seconds"))?;
-            anyhow::ensure!((60..=86_400).contains(&secs), "between 60 and 86400 seconds");
+            let secs: u64 = secs
+                .parse()
+                .map_err(|_| anyhow::anyhow!("not a number of seconds"))?;
+            anyhow::ensure!(
+                (60..=86_400).contains(&secs),
+                "between 60 and 86400 seconds"
+            );
             let stamp = std::fs::read_to_string(GEN_FILE).unwrap_or_default();
             std::thread::sleep(Duration::from_secs(secs));
             if std::fs::read_to_string(GEN_FILE).unwrap_or_default() == stamp {
@@ -235,7 +344,10 @@ mod tests {
         assert!(t.contains("ct state established,related accept") && t.contains("iif lo accept"));
         let last = t.lines().last().unwrap();
         assert!(last.ends_with("input drop"));
-        assert!(t.contains("policy accept"), "the table must not change the default of other tables");
+        assert!(
+            t.contains("policy accept"),
+            "the table must not change the default of other tables"
+        );
         let v6 = lock_rules("2001:db8::1".parse().unwrap(), 22);
         assert!(v6.contains("ip6 saddr 2001:db8::1 tcp dport 22 accept"));
     }
@@ -259,8 +371,16 @@ mod tests {
             assert!(p.is_file(), "{name}");
             assert_eq!(std::fs::metadata(&p).unwrap().mode() & 0o777, 0o600);
         }
-        assert!(std::fs::read_to_string(dir.join("accounts-keys-config.txt")).unwrap().contains("/etc/passwd"));
-        assert!(std::fs::read_to_string(dir.join("README.txt")).unwrap().contains("rebuild"));
+        assert!(
+            std::fs::read_to_string(dir.join("accounts-keys-config.txt"))
+                .unwrap()
+                .contains("/etc/passwd")
+        );
+        assert!(
+            std::fs::read_to_string(dir.join("README.txt"))
+                .unwrap()
+                .contains("rebuild")
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -11,14 +11,7 @@ use crate::sanitize;
 use crate::untrusted::UntrustedText;
 
 /// Directories scanned for secret-like file names.
-const SCAN_ROOTS: &[&str] = &[
-    "/root",
-    "/home",
-    "/var/www",
-    "/srv",
-    "/opt",
-    "/etc",
-];
+const SCAN_ROOTS: &[&str] = &["/root", "/home", "/var/www", "/srv", "/opt", "/etc"];
 
 /// Max files reported in one finding.
 const MAX_HITS: usize = 30;
@@ -240,7 +233,17 @@ fn is_secret_name(name: &str) -> bool {
         return true;
     }
     // Files where people and AI tools keep logins in plain text.
-    if matches!(lower.as_str(), ".claude.json" | "mcp.json" | ".npmrc" | ".pypirc" | ".git-credentials" | ".netrc" | ".pgpass" | ".my.cnf") {
+    if matches!(
+        lower.as_str(),
+        ".claude.json"
+            | "mcp.json"
+            | ".npmrc"
+            | ".pypirc"
+            | ".git-credentials"
+            | ".netrc"
+            | ".pgpass"
+            | ".my.cnf"
+    ) {
         return true;
     }
     if lower.ends_with(".key") || lower.ends_with(".p12") || lower.ends_with(".pfx") {
@@ -250,7 +253,10 @@ fn is_secret_name(name: &str) -> bool {
         // Private-looking PEM names only; public cert PEMs are filtered above.
         return lower.contains("priv") || lower.contains("key") || lower.contains("secret");
     }
-    lower.contains("secret") || lower.contains("credentials") || lower == "shadow" || lower == "gshadow"
+    lower.contains("secret")
+        || lower.contains("credentials")
+        || lower == "shadow"
+        || lower == "gshadow"
         || lower == "shadow-"
         || lower == "gshadow-"
 }
@@ -339,7 +345,14 @@ mod tests {
 
     #[test]
     fn recognises_files_where_logins_are_kept_in_plain_text() {
-        for n in [".claude.json", "mcp.json", ".npmrc", ".netrc", ".git-credentials", ".pgpass"] {
+        for n in [
+            ".claude.json",
+            "mcp.json",
+            ".npmrc",
+            ".netrc",
+            ".git-credentials",
+            ".pgpass",
+        ] {
             assert!(is_secret_name(n), "{n}");
         }
         assert!(!is_secret_name("package.json"));
@@ -357,12 +370,7 @@ mod tests {
 
     #[test]
     fn world_readable_shadow_fails() {
-        assert!(overexposed_for_test(
-            Path::new("/etc/shadow"),
-            0o644,
-            0,
-            42
-        ));
+        assert!(overexposed_for_test(Path::new("/etc/shadow"), 0o644, 0, 42));
     }
 
     #[test]

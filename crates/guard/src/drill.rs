@@ -25,7 +25,10 @@ fn scratch(base: &Path) -> std::io::Result<PathBuf> {
     use std::os::unix::fs::DirBuilderExt;
     let dir = base.join(format!("drill-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)?;
     Ok(dir)
 }
 
@@ -51,19 +54,32 @@ fn decoy_files_in(dir: &Path) -> Outcome {
     if !decoys::look(&index).is_empty() {
         return Outcome::Fail("a decoy that nobody touched was reported (false alarm)".into());
     }
-    if std::fs::OpenOptions::new().append(true).open(&file).and_then(|mut f| std::io::Write::write_all(&mut f, b"x")).is_err() {
+    if std::fs::OpenOptions::new()
+        .append(true)
+        .open(&file)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, b"x"))
+        .is_err()
+    {
         return Outcome::Fail("could not change the practice decoy".into());
     }
     let changed = decoys::look(&index);
-    if !changed.iter().any(|f| f.urgent && f.reason.contains("changed")) {
+    if !changed
+        .iter()
+        .any(|f| f.urgent && f.reason.contains("changed"))
+    {
         return Outcome::Fail("a changed decoy was not noticed".into());
     }
     let _ = std::fs::remove_file(&file);
     let gone = decoys::look(&index);
-    if !gone.iter().any(|f| f.urgent && f.reason.contains("deleted")) {
+    if !gone
+        .iter()
+        .any(|f| f.urgent && f.reason.contains("deleted"))
+    {
         return Outcome::Fail("a deleted decoy was not noticed".into());
     }
-    Outcome::Pass("a practice decoy was planted, changed and deleted, and each change was reported".into())
+    Outcome::Pass(
+        "a practice decoy was planted, changed and deleted, and each change was reported".into(),
+    )
 }
 
 /// A scanner probe is a quiet note; someone using the fake AI service is urgent; a repeat is not repeated.
@@ -71,11 +87,15 @@ pub fn fake_ai() -> Outcome {
     let mut seen = std::collections::BTreeMap::new();
     let probe = "203.0.113.9\tGET\t/api/tags\tdrill\t0";
     let used = "203.0.113.9\tPOST\t/api/generate\tdrill\t1";
-    let Some(p) = decoys::on_hit(probe, &mut seen, 1000) else { return Outcome::Fail("a probe was not noticed".into()) };
+    let Some(p) = decoys::on_hit(probe, &mut seen, 1000) else {
+        return Outcome::Fail("a probe was not noticed".into());
+    };
     if p.urgent {
         return Outcome::Fail("a mere probe was marked urgent".into());
     }
-    let Some(u) = decoys::on_hit(used, &mut seen, 1000) else { return Outcome::Fail("using the fake AI service was not noticed".into()) };
+    let Some(u) = decoys::on_hit(used, &mut seen, 1000) else {
+        return Outcome::Fail("using the fake AI service was not noticed".into());
+    };
     if !u.urgent {
         return Outcome::Fail("using the fake AI service was not marked urgent".into());
     }
@@ -97,7 +117,10 @@ pub fn alert_channel() -> Outcome {
         return Outcome::Skip("no alert channel is set up (Settings, Alerts)".into());
     }
     let host = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
-    let alert = crate::alerts::Alert { title: "Practice drill".into(), body: "This is a practice alert from guard drill. Nothing is wrong.".into() };
+    let alert = crate::alerts::Alert {
+        title: "Practice drill".into(),
+        body: "This is a practice alert from guard drill. Nothing is wrong.".into(),
+    };
     match crate::alerts::send(&s, host.trim(), &alert) {
         Ok(()) => Outcome::Pass("a practice alert was delivered; check your phone or inbox".into()),
         Err(e) => Outcome::Fail(e),
@@ -120,7 +143,11 @@ pub fn render(steps: &[(&str, Outcome)]) -> (String, bool) {
         };
         s.push_str(&format!("  {tag}  {name}: {msg}\n"));
     }
-    s.push_str(if ok { "\nEverything that was tried works.\n" } else { "\nSomething did not work. Do not rely on that protection until it does.\n" });
+    s.push_str(if ok {
+        "\nEverything that was tried works.\n"
+    } else {
+        "\nSomething did not work. Do not rely on that protection until it does.\n"
+    });
     s.push_str("Skipped steps were not tried, so they prove nothing.\n");
     (s, ok)
 }
@@ -144,7 +171,9 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
 pub const LAST: &str = "/var/lib/guard/drill.last";
 
 fn now_secs() -> u64 {
-    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 /// Saves which steps passed, failed or were not tried, replacing the previous result.
@@ -198,7 +227,11 @@ mod tests {
         std::fs::create_dir_all(&base).unwrap();
         let o = decoy_files(&base);
         assert!(matches!(o, Outcome::Pass(_)), "{o:?}");
-        assert_eq!(std::fs::read_dir(&base).unwrap().count(), 0, "scratch folder left behind");
+        assert_eq!(
+            std::fs::read_dir(&base).unwrap().count(),
+            0,
+            "scratch folder left behind"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -212,10 +245,23 @@ mod tests {
         let base = std::env::temp_dir().join(format!("guard-drill-last-{}", std::process::id()));
         let file = base.join("drill.last");
         assert!(last(&file).is_none());
-        record(&file, &[("Decoy files", Outcome::Pass("ok".into())), ("Alert channel", Outcome::Skip("off".into()))], 1000);
+        record(
+            &file,
+            &[
+                ("Decoy files", Outcome::Pass("ok".into())),
+                ("Alert channel", Outcome::Skip("off".into())),
+            ],
+            1000,
+        );
         let (t, steps) = last(&file).unwrap();
         assert_eq!(t, 1000);
-        assert_eq!(steps, vec![("Decoy files".to_owned(), "pass".to_owned()), ("Alert channel".to_owned(), "skip".to_owned())]);
+        assert_eq!(
+            steps,
+            vec![
+                ("Decoy files".to_owned(), "pass".to_owned()),
+                ("Alert channel".to_owned(), "skip".to_owned())
+            ]
+        );
         record(&file, &[("Decoy files", Outcome::Fail("x".into()))], 2000);
         assert_eq!(last(&file).unwrap().1[0].1, "fail");
         let _ = std::fs::remove_dir_all(&base);
@@ -223,7 +269,10 @@ mod tests {
 
     #[test]
     fn a_failed_step_is_loud_and_a_skip_proves_nothing() {
-        let (t, ok) = render(&[("A", Outcome::Pass("fine".into())), ("B", Outcome::Skip("off".into()))]);
+        let (t, ok) = render(&[
+            ("A", Outcome::Pass("fine".into())),
+            ("B", Outcome::Skip("off".into())),
+        ]);
         assert!(ok && t.contains("skip") && t.contains("prove nothing"));
         let (t, ok) = render(&[("A", Outcome::Fail("broke".into()))]);
         assert!(!ok && t.contains("FAIL") && t.contains("Do not rely"));

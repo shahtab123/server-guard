@@ -30,11 +30,17 @@ const MAX_FINDINGS: usize = 5;
 /// The rule file text.
 #[must_use]
 pub fn rules_text(x86_64: bool, dirs: &[&str]) -> String {
-    let mut s = String::from("# Written by Guard: tell us when a program starts from a folder anyone can write to.\n");
+    let mut s = String::from(
+        "# Written by Guard: tell us when a program starts from a folder anyone can write to.\n",
+    );
     for d in dirs {
-        s.push_str(&format!("-a always,exit -F arch=b64 -S execve -F dir={d} -k {KEY}\n"));
+        s.push_str(&format!(
+            "-a always,exit -F arch=b64 -S execve -F dir={d} -k {KEY}\n"
+        ));
         if x86_64 {
-            s.push_str(&format!("-a always,exit -F arch=b32 -S execve -F dir={d} -k {KEY}\n"));
+            s.push_str(&format!(
+                "-a always,exit -F arch=b32 -S execve -F dir={d} -k {KEY}\n"
+            ));
         }
     }
     s
@@ -51,7 +57,10 @@ fn unhex(s: &str) -> Option<String> {
     if s.len() % 2 != 0 || s.is_empty() || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
-    let bytes: Option<Vec<u8>> = (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect();
+    let bytes: Option<Vec<u8>> = (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())
+        .collect();
     Some(String::from_utf8_lossy(&bytes?).into_owned())
 }
 
@@ -76,11 +85,17 @@ pub fn findings_from(text: &str) -> Vec<Finding> {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for line in text.lines() {
-        let Some((exe, uid)) = parse_exec(line) else { continue };
+        let Some((exe, uid)) = parse_exec(line) else {
+            continue;
+        };
         if !seen.insert(exe.clone()) {
             continue;
         }
-        let who = if uid == "0" { "root".to_owned() } else { format!("user id {}", sanitize::clean(&uid)) };
+        let who = if uid == "0" {
+            "root".to_owned()
+        } else {
+            format!("user id {}", sanitize::clean(&uid))
+        };
         out.push(Finding {
             kind: "audit".into(),
             target: sanitize::clean(&exe),
@@ -98,7 +113,9 @@ pub fn findings_from(text: &str) -> Vec<Finding> {
 /// A replaced or shortened log is read from its start. Only complete lines are used; a half-written one waits for next time.
 #[must_use]
 pub fn look(log: &Path, pos_file: &Path) -> Vec<Finding> {
-    let Ok(meta) = std::fs::metadata(log) else { return Vec::new() };
+    let Ok(meta) = std::fs::metadata(log) else {
+        return Vec::new();
+    };
     let saved: Option<(u64, u64)> = std::fs::read_to_string(pos_file).ok().and_then(|t| {
         let mut it = t.split_whitespace();
         Some((it.next()?.parse().ok()?, it.next()?.parse().ok()?))
@@ -131,7 +148,12 @@ fn save_pos(file: &Path, ino: u64, off: u64) {
     }
     let tmp = file.with_extension("tmp");
     let _ = std::fs::remove_file(&tmp);
-    let ok = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp).and_then(|mut f| std::io::Write::write_all(&mut f, format!("{ino} {off}\n").as_bytes()));
+    let ok = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&tmp)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, format!("{ino} {off}\n").as_bytes()));
     if ok.is_ok() {
         let _ = std::fs::rename(&tmp, file);
     }
@@ -149,37 +171,70 @@ pub fn round() -> Vec<Finding> {
 }
 
 fn auditctl() -> Option<&'static str> {
-    ["/usr/sbin/auditctl", "/sbin/auditctl"].into_iter().find(|p| Path::new(p).exists())
+    ["/usr/sbin/auditctl", "/sbin/auditctl"]
+        .into_iter()
+        .find(|p| Path::new(p).exists())
 }
 
 fn load() -> anyhow::Result<()> {
-    let out = std::process::Command::new(if Path::new("/usr/sbin/augenrules").exists() { "/usr/sbin/augenrules" } else { "/sbin/augenrules" }).arg("--load").output()?;
-    anyhow::ensure!(out.status.success(), "the audit system refused the rule: {}", String::from_utf8_lossy(&out.stderr).trim());
+    let out = std::process::Command::new(if Path::new("/usr/sbin/augenrules").exists() {
+        "/usr/sbin/augenrules"
+    } else {
+        "/sbin/augenrules"
+    })
+    .arg("--load")
+    .output()?;
+    anyhow::ensure!(
+        out.status.success(),
+        "the audit system refused the rule: {}",
+        String::from_utf8_lossy(&out.stderr).trim()
+    );
     Ok(())
 }
 
 /// `guard auditlog on|off|status`. Needs root.
 pub fn cli(args: &[String]) -> anyhow::Result<u8> {
     anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
-    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+    match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
         ["status"] => {
-            println!("{}", if Path::new(RULES).exists() { "on" } else { "off" });
+            println!(
+                "{}",
+                if Path::new(RULES).exists() {
+                    "on"
+                } else {
+                    "off"
+                }
+            );
             Ok(0)
         }
         ["on"] => {
             if auditctl().is_none() {
-                println!("The Linux audit system (auditd) is not installed. Install it first, for example: sudo apt install auditd");
+                println!(
+                    "The Linux audit system (auditd) is not installed. Install it first, for example: sudo apt install auditd"
+                );
                 return Ok(1);
             }
             let x86 = std::env::consts::ARCH == "x86_64";
-            let present: Vec<&str> = DIRS.iter().copied().filter(|d| Path::new(d).is_dir()).collect();
+            let present: Vec<&str> = DIRS
+                .iter()
+                .copied()
+                .filter(|d| Path::new(d).is_dir())
+                .collect();
             std::fs::create_dir_all("/etc/audit/rules.d")?;
             std::fs::write(RULES, rules_text(x86, &present))?;
             load()?;
             // Start reading from now, not from old history.
             let _ = std::fs::remove_file(POS);
             let _ = look(Path::new(LOG), Path::new(POS));
-            println!("Audit-log watch is on. Guard will alert when a program starts from {}.", present.join(", "));
+            println!(
+                "Audit-log watch is on. Guard will alert when a program starts from {}.",
+                present.join(", ")
+            );
             Ok(0)
         }
         ["off"] => {
@@ -205,7 +260,10 @@ mod tests {
     fn only_our_exec_records_count() {
         assert_eq!(parse_exec(HIT), Some(("/tmp/.x/miner".into(), "33".into())));
         assert!(parse_exec(&HIT.replace("guard-exec", "other")).is_none());
-        assert!(parse_exec("type=PATH msg=audit(1.2:3): item=0 name=\"/tmp/x\" key=\"guard-exec\"").is_none());
+        assert!(
+            parse_exec("type=PATH msg=audit(1.2:3): item=0 name=\"/tmp/x\" key=\"guard-exec\"")
+                .is_none()
+        );
         let hex = HIT.replace("exe=\"/tmp/.x/miner\"", "exe=2F746D702F61");
         assert_eq!(parse_exec(&hex).unwrap().0, "/tmp/a");
     }
@@ -226,10 +284,20 @@ mod tests {
         assert!(look(&log, &pos).is_empty(), "old history is not news");
         let mut f = std::fs::OpenOptions::new().append(true).open(&log).unwrap();
         std::io::Write::write_all(&mut f, format!("{HIT}\n{HIT}\n").as_bytes()).unwrap();
-        assert_eq!(look(&log, &pos).len(), 1, "same program is reported once per round");
+        assert_eq!(
+            look(&log, &pos).len(),
+            1,
+            "same program is reported once per round"
+        );
         assert!(look(&log, &pos).is_empty(), "nothing new the second time");
         // a half-written line waits
-        std::io::Write::write_all(&mut f, HIT.replace("miner", "late").trim_end_matches('"').as_bytes()).unwrap();
+        std::io::Write::write_all(
+            &mut f,
+            HIT.replace("miner", "late")
+                .trim_end_matches('"')
+                .as_bytes(),
+        )
+        .unwrap();
         assert!(look(&log, &pos).is_empty());
         std::io::Write::write_all(&mut f, b"\"\n").unwrap();
         assert_eq!(look(&log, &pos)[0].target, "/tmp/.x/late");

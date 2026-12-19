@@ -35,9 +35,10 @@ impl RescueSheet {
         };
         Self {
             title: "Rescue sheet — read before changes that can lock you out".into(),
-            provider_console: "If SSH fails: open your hosting provider's web console (serial/VNC), \
+            provider_console:
+                "If SSH fails: open your hosting provider's web console (serial/VNC), \
                  log in as root or the deploy user, then run the undo command below."
-                .into(),
+                    .into(),
             undo_command: "sudo guard undo --last".into(),
             confirm_command: "sudo guard confirm   # from a NEW SSH login only".into(),
             deadline_unix: secs,

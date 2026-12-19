@@ -34,10 +34,60 @@ pub struct Purpose {
 }
 
 pub const PURPOSES: &[Purpose] = &[
-    Purpose { key: "personal", title: "Personal or hobby", blurb: "Your own projects, a VPN, a bot, tests.", extra: &["Hardened network settings", "Alerts to your phone", "Backups with a test restore"] },
-    Purpose { key: "website", title: "A website or web app", blurb: "Public pages, a shop, an API, a blog.", extra: &["Hardened network settings", "Alerts to your phone", "Encrypted backups", "Web shell watch", "Web app protection", "Easy HTTPS and app hosting", "Code watch", "Fake-secret decoys", "Secret and AI-setup scan"] },
-    Purpose { key: "business", title: "Company or client work", blurb: "Other people depend on it and may ask for proof.", extra: &["Hardened network settings", "Alerts to your phone", "Backups with a test restore", "File change check", "Fake-secret decoys", "Secret and AI-setup scan", "Practice attacks (guard drill)"] },
-    Purpose { key: "ai", title: "AI tools or agents", blurb: "Runs AI services, MCP servers or coding agents.", extra: &["Hardened network settings", "Alerts to your phone", "Secret and AI-setup scan", "Fake-secret decoys", "Machine-speed alarm", "Trap services", "AI-service attacker blocklist"] },
+    Purpose {
+        key: "personal",
+        title: "Personal or hobby",
+        blurb: "Your own projects, a VPN, a bot, tests.",
+        extra: &[
+            "Hardened network settings",
+            "Alerts to your phone",
+            "Backups with a test restore",
+        ],
+    },
+    Purpose {
+        key: "website",
+        title: "A website or web app",
+        blurb: "Public pages, a shop, an API, a blog.",
+        extra: &[
+            "Hardened network settings",
+            "Alerts to your phone",
+            "Encrypted backups",
+            "Web shell watch",
+            "Web app protection",
+            "Easy HTTPS and app hosting",
+            "Code watch",
+            "Fake-secret decoys",
+            "Secret and AI-setup scan",
+        ],
+    },
+    Purpose {
+        key: "business",
+        title: "Company or client work",
+        blurb: "Other people depend on it and may ask for proof.",
+        extra: &[
+            "Hardened network settings",
+            "Alerts to your phone",
+            "Backups with a test restore",
+            "File change check",
+            "Fake-secret decoys",
+            "Secret and AI-setup scan",
+            "Practice attacks (guard drill)",
+        ],
+    },
+    Purpose {
+        key: "ai",
+        title: "AI tools or agents",
+        blurb: "Runs AI services, MCP servers or coding agents.",
+        extra: &[
+            "Hardened network settings",
+            "Alerts to your phone",
+            "Secret and AI-setup scan",
+            "Fake-secret decoys",
+            "Machine-speed alarm",
+            "Trap services",
+            "AI-service attacker blocklist",
+        ],
+    },
 ];
 
 fn purpose_of(key: Option<&str>) -> Option<&'static Purpose> {
@@ -47,15 +97,25 @@ fn purpose_of(key: Option<&str>) -> Option<&'static Purpose> {
 fn icon(name: &str) -> String {
     let d = match name {
         "home" => "<path d=\"M3 11l9-8 9 8\"/><path d=\"M5 10v10h14V10\"/>",
-        "tool" => "<path d=\"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z\"/>",
+        "tool" => {
+            "<path d=\"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z\"/>"
+        }
         "activity" => "<path d=\"M22 12h-4l-3 9L9 3l-3 9H2\"/>",
         "puzzle" => "<path d=\"M10 4h4v3a2 2 0 1 0 4 0V4h2v6h-3a2 2 0 1 0 0 4h3v6H4V4z\"/>",
-        "target" => "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/>",
+        "target" => {
+            "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/>"
+        }
         "refresh" => "<path d=\"M21 12a9 9 0 1 1-3-6.7\"/><path d=\"M21 3v6h-6\"/>",
-        "history" => "<path d=\"M3 12a9 9 0 1 0 3-6.7\"/><path d=\"M3 3v6h6\"/><path d=\"M12 7v5l3 2\"/>",
-        "settings" => "<path d=\"M4 6h16M4 12h16M4 18h16\"/><circle cx=\"9\" cy=\"6\" r=\"2\" fill=\"#fff\"/><circle cx=\"15\" cy=\"12\" r=\"2\" fill=\"#fff\"/><circle cx=\"8\" cy=\"18\" r=\"2\" fill=\"#fff\"/>",
+        "history" => {
+            "<path d=\"M3 12a9 9 0 1 0 3-6.7\"/><path d=\"M3 3v6h6\"/><path d=\"M12 7v5l3 2\"/>"
+        }
+        "settings" => {
+            "<path d=\"M4 6h16M4 12h16M4 18h16\"/><circle cx=\"9\" cy=\"6\" r=\"2\" fill=\"#fff\"/><circle cx=\"15\" cy=\"12\" r=\"2\" fill=\"#fff\"/><circle cx=\"8\" cy=\"18\" r=\"2\" fill=\"#fff\"/>"
+        }
         "alert" => "<path d=\"M8 2h8l6 6v8l-6 6H8l-6-6V8z\"/><path d=\"M12 8v5M12 16h.01\"/>",
-        "shield" => "<path d=\"M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z\"/><path d=\"M9 12l2 2 4-4\"/>",
+        "shield" => {
+            "<path d=\"M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z\"/><path d=\"M9 12l2 2 4-4\"/>"
+        }
         _ => "",
     };
     format!(
@@ -80,12 +140,19 @@ const NAV: &[(&str, &str, &str)] = &[
 pub fn layout(title: &str, active: &str, body: &str, shell: &Shell) -> String {
     let mut nav = String::new();
     for (href, label, ic) in NAV {
-        let cur = if *href == active { " class=\"on\" aria-current=\"page\"" } else { "" };
+        let cur = if *href == active {
+            " class=\"on\" aria-current=\"page\""
+        } else {
+            ""
+        };
         let badge = match (*href, shell.fixes) {
             ("/fixes", Some(n)) if n > 0 => format!("<span class=\"nb\">{n}</span>"),
             _ => String::new(),
         };
-        nav.push_str(&format!("<a href=\"{href}\"{cur}>{}<span>{label}</span>{badge}</a>", icon(ic)));
+        nav.push_str(&format!(
+            "<a href=\"{href}\"{cur}>{}<span>{label}</span>{badge}</a>",
+            icon(ic)
+        ));
     }
     let em = if active == "/emergency" { " on" } else { "" };
     let banner = shell.pending.map_or_else(String::new, pending_banner);
@@ -103,7 +170,11 @@ pub fn layout(title: &str, active: &str, body: &str, shell: &Shell) -> String {
 <footer>Runs on this server only. Nothing here is sent anywhere.</footer></div></div>\
 <script src=\"/app.js\" defer></script></body></html>",
         esc(title),
-        if shell.refresh { "<meta http-equiv=\"refresh\" content=\"4\">" } else { "" },
+        if shell.refresh {
+            "<meta http-equiv=\"refresh\" content=\"4\">"
+        } else {
+            ""
+        },
         icon("shield"),
         icon("alert"),
     )
@@ -125,19 +196,46 @@ Run it again to get a new link.</p></div>",
 /// Simple message screen.
 #[must_use]
 pub fn message(title: &str, active: &str, text: &str, shell: &Shell) -> String {
-    layout(title, active, &format!("<div class=\"card narrow\"><h1>{}</h1><p>{}</p></div>", esc(title), esc(text)), shell)
+    layout(
+        title,
+        active,
+        &format!(
+            "<div class=\"card narrow\"><h1>{}</h1><p>{}</p></div>",
+            esc(title),
+            esc(text)
+        ),
+        shell,
+    )
 }
 
 fn csrf_field(csrf: &str) -> String {
-    format!("<input type=\"hidden\" name=\"csrf\" value=\"{}\">", esc(csrf))
+    format!(
+        "<input type=\"hidden\" name=\"csrf\" value=\"{}\">",
+        esc(csrf)
+    )
 }
 
-fn button_form(action: &str, csrf: &str, fields: &[(&str, &str)], label: &str, class: &str) -> String {
-    let mut f = format!("<form method=\"post\" action=\"{action}\">{}", csrf_field(csrf));
+fn button_form(
+    action: &str,
+    csrf: &str,
+    fields: &[(&str, &str)],
+    label: &str,
+    class: &str,
+) -> String {
+    let mut f = format!(
+        "<form method=\"post\" action=\"{action}\">{}",
+        csrf_field(csrf)
+    );
     for (k, v) in fields {
-        f.push_str(&format!("<input type=\"hidden\" name=\"{k}\" value=\"{}\">", esc(v)));
+        f.push_str(&format!(
+            "<input type=\"hidden\" name=\"{k}\" value=\"{}\">",
+            esc(v)
+        ));
     }
-    f.push_str(&format!("<button class=\"btn {class}\" type=\"submit\">{}</button></form>", esc(label)));
+    f.push_str(&format!(
+        "<button class=\"btn {class}\" type=\"submit\">{}</button></form>",
+        esc(label)
+    ));
     f
 }
 
@@ -168,7 +266,10 @@ pub fn must_progress(report: &CheckReport) -> (usize, usize) {
         .iter()
         .filter(|f| f.label == Label::Must && f.status != Status::Skip)
         .collect();
-    (must.iter().filter(|f| f.status == Status::Pass).count(), must.len())
+    (
+        must.iter().filter(|f| f.status == Status::Pass).count(),
+        must.len(),
+    )
 }
 
 fn shield_name(level: u8) -> &'static str {
@@ -199,23 +300,55 @@ Otherwise Guard puts everything back in <b class=\"countdown\" data-deadline=\"{
 
 fn tile(label: &str, value: Option<u32>, caption: &str) -> String {
     let (v, cls) = value.map_or(("–".to_owned(), "t"), |p| {
-        (format!("{p}%"), if p >= 90 { "t hot" } else if p >= 75 { "t warm" } else { "t" })
+        (
+            format!("{p}%"),
+            if p >= 90 {
+                "t hot"
+            } else if p >= 75 {
+                "t warm"
+            } else {
+                "t"
+            },
+        )
     });
-    let bar = value.map_or(String::new(), |p| format!("<div class=\"mini\"><i class=\"w{}\"></i></div>", p.min(100)));
-    format!("<div class=\"{cls}\"><span class=\"k\">{}</span><span class=\"v\">{v}</span>{bar}<span class=\"c\">{}</span></div>", esc(label), esc(caption))
+    let bar = value.map_or(String::new(), |p| {
+        format!(
+            "<div class=\"mini\"><i class=\"w{}\"></i></div>",
+            p.min(100)
+        )
+    });
+    format!(
+        "<div class=\"{cls}\"><span class=\"k\">{}</span><span class=\"v\">{v}</span>{bar}<span class=\"c\">{}</span></div>",
+        esc(label),
+        esc(caption)
+    )
 }
 
 fn badge(label: Label) -> String {
-    format!("<span class=\"badge {}\">{}</span>", label.as_str().to_ascii_lowercase(), label.as_str())
+    format!(
+        "<span class=\"badge {}\">{}</span>",
+        label.as_str().to_ascii_lowercase(),
+        label.as_str()
+    )
 }
 
 fn what_might_break(module: &str) -> &'static str {
     match module {
-        "ssh.server" => "If your SSH key is not set up you could lose access. Guard refuses when password is the only way in, and a 5 minute timer puts everything back unless you confirm from a new SSH window.",
-        "firewall.inbound" => "Ports you did not allow stop answering (your SSH port stays open). A 5 minute timer puts everything back unless you confirm from a new SSH window.",
-        "kernel.sysctl" => "Rarely anything. A few VPN or routing setups rely on settings this changes.",
-        "updates.auto" => "Security updates install by themselves and some services restart when they do.",
-        "ssh.bruteforce" => "Too many wrong passwords bans that address for a while. Your own typos can do it too.",
+        "ssh.server" => {
+            "If your SSH key is not set up you could lose access. Guard refuses when password is the only way in, and a 5 minute timer puts everything back unless you confirm from a new SSH window."
+        }
+        "firewall.inbound" => {
+            "Ports you did not allow stop answering (your SSH port stays open). A 5 minute timer puts everything back unless you confirm from a new SSH window."
+        }
+        "kernel.sysctl" => {
+            "Rarely anything. A few VPN or routing setups rely on settings this changes."
+        }
+        "updates.auto" => {
+            "Security updates install by themselves and some services restart when they do."
+        }
+        "ssh.bruteforce" => {
+            "Too many wrong passwords bans that address for a while. Your own typos can do it too."
+        }
         "user.admin" => "Adds or changes an admin account. Check the plan before you apply.",
         _ => "Guard shows the exact changes first and you can undo them.",
     }
@@ -230,13 +363,26 @@ fn fixable(f: &GuardFinding) -> Option<&str> {
 /// A row in a "to fix" list: title, badges, details, action.
 fn fix_row(f: &GuardFinding, csrf: &str, with_details: bool) -> String {
     let action = match fixable(f) {
-        Some(m) => button_form("/fix/plan", csrf, &[("module", m)], "Review fix", "primary small"),
+        Some(m) => button_form(
+            "/fix/plan",
+            csrf,
+            &[("module", m)],
+            "Review fix",
+            "primary small",
+        ),
         None => "<span class=\"you\">You do this</span>".to_owned(),
     };
-    let state = if f.status == Status::Unknown { "<span class=\"badge unk\">Could not check</span>" } else { "" };
+    let state = if f.status == Status::Unknown {
+        "<span class=\"badge unk\">Could not check</span>"
+    } else {
+        ""
+    };
     let details = if with_details {
         let brk = fixable(f).map_or(String::new(), |m| {
-            format!("<h4>What might break</h4><p>{}</p>", esc(what_might_break(m)))
+            format!(
+                "<h4>What might break</h4><p>{}</p>",
+                esc(what_might_break(m))
+            )
         });
         format!(
             "<details><summary>Details</summary><div class=\"more\"><p class=\"why\">{}</p>{brk}<p class=\"id\">{} · {} importance</p></div></details>",
@@ -256,7 +402,14 @@ fn fix_row(f: &GuardFinding, csrf: &str, with_details: bool) -> String {
 
 /// Overview, or the first-run steps when no check has happened yet.
 #[must_use]
-pub fn overview(report: Option<&CheckReport>, sys: &Sys, activity: &[String], blocked: Option<usize>, csrf: &str, shell: &Shell) -> String {
+pub fn overview(
+    report: Option<&CheckReport>,
+    sys: &Sys,
+    activity: &[String],
+    blocked: Option<usize>,
+    csrf: &str,
+    shell: &Shell,
+) -> String {
     let (pill, pill_cls) = match report {
         None => ("Not checked yet", "mute"),
         Some(r) if r.things_to_fix == 0 => ("Looking good", "ok"),
@@ -294,7 +447,13 @@ pub fn overview(report: Option<&CheckReport>, sys: &Sys, activity: &[String], bl
 <li><b>Fix</b><span>One at a time. Each shows its exact changes and can be undone.</span></li></ol>",
             esc(p.title)
         ));
-        b.push_str(&button_form("/check", csrf, &[], "Run the first check", "primary"));
+        b.push_str(&button_form(
+            "/check",
+            csrf,
+            &[],
+            "Run the first check",
+            "primary",
+        ));
         b.push_str("</div>");
         return layout("Overview", "/", &b, shell);
     };
@@ -329,9 +488,16 @@ pub fn overview(report: Option<&CheckReport>, sys: &Sys, activity: &[String], bl
     b.push_str("</div>");
 
     b.push_str("<div class=\"card\"><div class=\"chead\"><h2>Add-ons</h2><a class=\"link\" href=\"/addons\">See all</a></div><table class=\"tbl\"><thead><tr><th>Protection</th><th>Status</th></tr></thead><tbody>");
-    for (name, module) in [("Safe login", "ssh.server"), ("Firewall", "firewall.inbound"), ("Block password guessing", "ssh.bruteforce"), ("Automatic security updates", "updates.auto")] {
+    for (name, module) in [
+        ("Safe login", "ssh.server"),
+        ("Firewall", "firewall.inbound"),
+        ("Block password guessing", "ssh.bruteforce"),
+        ("Automatic security updates", "updates.auto"),
+    ] {
         let (s, c) = module_state(Some(r), module);
-        b.push_str(&format!("<tr><td>{name}</td><td><span class=\"st {c}\">{s}</span></td></tr>"));
+        b.push_str(&format!(
+            "<tr><td>{name}</td><td><span class=\"st {c}\">{s}</span></td></tr>"
+        ));
     }
     b.push_str("</tbody></table></div>");
 
@@ -347,9 +513,18 @@ pub fn overview(report: Option<&CheckReport>, sys: &Sys, activity: &[String], bl
     }
     b.push_str("</div>");
     for n in &r.notices {
-        b.push_str(&format!("<p class=\"note\">{}</p>", esc(&sanitize::clean(n))));
+        b.push_str(&format!(
+            "<p class=\"note\">{}</p>",
+            esc(&sanitize::clean(n))
+        ));
     }
-    b.push_str(&button_form("/check", csrf, &[], "Run the check again", "ghost"));
+    b.push_str(&button_form(
+        "/check",
+        csrf,
+        &[],
+        "Run the check again",
+        "ghost",
+    ));
     layout("Overview", "/", &b, shell)
 }
 
@@ -357,18 +532,30 @@ pub fn overview(report: Option<&CheckReport>, sys: &Sys, activity: &[String], bl
 #[must_use]
 pub fn fixes(report: Option<&CheckReport>, csrf: &str, shell: &Shell) -> String {
     let Some(r) = report else {
-        return layout("Fixes", "/fixes", "<div class=\"card narrow\"><h1>Fixes</h1><p>Run the check first, from the Overview.</p></div>", shell);
+        return layout(
+            "Fixes",
+            "/fixes",
+            "<div class=\"card narrow\"><h1>Fixes</h1><p>Run the check first, from the Overview.</p></div>",
+            shell,
+        );
     };
     let mut b = format!(
         "<div class=\"top\"><h1>Fixes <small>{} to fix</small></h1></div>",
         r.things_to_fix
     );
     for (label, blurb) in [
-        (Label::Must, "Leaving these open puts the server at clear risk."),
+        (
+            Label::Must,
+            "Leaving these open puts the server at clear risk.",
+        ),
         (Label::Optional, "Worth doing on most servers."),
         (Label::Advanced, "Extra protection that needs care."),
     ] {
-        let items: Vec<&GuardFinding> = r.findings.iter().filter(|f| f.label == label && open(f)).collect();
+        let items: Vec<&GuardFinding> = r
+            .findings
+            .iter()
+            .filter(|f| f.label == label && open(f))
+            .collect();
         b.push_str(&format!(
             "<div class=\"card\"><div class=\"chead\"><h2>{} <span class=\"count\">{}</span></h2><span class=\"sub\">{blurb}</span></div>",
             label.as_str(),
@@ -401,7 +588,13 @@ pub fn plan_review(module: &str, plan: &str, hash: &str, csrf: &str, shell: &She
         b.push_str(&rescue_box());
     }
     b.push_str("<div class=\"row\">");
-    b.push_str(&button_form("/fix/apply", csrf, &[("module", module), ("hash", hash)], "Apply these changes", "primary"));
+    b.push_str(&button_form(
+        "/fix/apply",
+        csrf,
+        &[("module", module), ("hash", hash)],
+        "Apply these changes",
+        "primary",
+    ));
     b.push_str("<a class=\"btn ghost\" href=\"/fixes\">Cancel</a></div>");
     layout("Review", "/fixes", &b, shell)
 }
@@ -444,7 +637,9 @@ fn list_html(name: &str, list: &BreakinList) -> String {
             "<p class=\"sub\">{}</p>",
             esc(list.reason.as_deref().unwrap_or("could not list"))
         )),
-        ListStatus::Ok if list.items.is_empty() => s.push_str("<p class=\"okmsg\">Nothing found.</p>"),
+        ListStatus::Ok if list.items.is_empty() => {
+            s.push_str("<p class=\"okmsg\">Nothing found.</p>")
+        }
         ListStatus::Ok => {
             s.push_str("<ul class=\"mono\">");
             for item in list.items.iter().take(sanitize::MAX_LISTED_ITEMS) {
@@ -459,7 +654,14 @@ fn list_html(name: &str, list: &BreakinList) -> String {
 
 /// Monitor: break-in inventory from the last check.
 #[must_use]
-pub fn monitor(report: Option<&CheckReport>, blocks: Option<&[Block]>, web: Option<&crate::webshell::Overview>, speed: Option<&crate::speed::Status>, csrf: &str, shell: &Shell) -> String {
+pub fn monitor(
+    report: Option<&CheckReport>,
+    blocks: Option<&[Block]>,
+    web: Option<&crate::webshell::Overview>,
+    speed: Option<&crate::speed::Status>,
+    csrf: &str,
+    shell: &Shell,
+) -> String {
     let mut b = String::from(
         "<div class=\"top\"><h1>Monitor <small>what the last check saw</small></h1></div>\
 <p class=\"sub wide\">Graphs come in a later release. \
@@ -470,7 +672,11 @@ Read these lists and judge them yourself: the text comes from the server and is 
         if w.roots.is_empty() {
             b.push_str("<p class=\"sub\">No web folder found (looked in /var/www, /srv/www, /srv/http and the nginx default). Shells started by a web server are still watched.</p>");
         } else {
-            let roots: Vec<String> = w.roots.iter().map(|r| format!("<code>{}</code>", esc(r))).collect();
+            let roots: Vec<String> = w
+                .roots
+                .iter()
+                .map(|r| format!("<code>{}</code>", esc(r)))
+                .collect();
             b.push_str(&format!("<p class=\"sub\">Watching {} for new or changed scripts, and every look checks whether a web server started a shell. The watcher must be running (see Settings). Some programs run shell commands on purpose, so read each line before acting.</p>", roots.join(", ")));
         }
         if w.findings.is_empty() {
@@ -478,7 +684,13 @@ Read these lists and judge them yourself: the text comes from the server and is 
         }
         for f in w.findings.iter().take(20) {
             let act = if f.kind == "file" && f.target.starts_with('/') {
-                button_form("/webshell/quarantine", csrf, &[("path", &f.target)], "Quarantine", "ghost small")
+                button_form(
+                    "/webshell/quarantine",
+                    csrf,
+                    &[("path", &f.target)],
+                    "Quarantine",
+                    "ghost small",
+                )
             } else {
                 String::new()
             };
@@ -537,7 +749,9 @@ Read these lists and judge them yourself: the text comes from the server and is 
         b.push_str("</div>");
     }
     match report.and_then(|r| r.breakin.as_ref()) {
-        None => b.push_str("<div class=\"card\"><p>No check has run yet. Start one from the Overview.</p></div>"),
+        None => b.push_str(
+            "<div class=\"card\"><p>No check has run yet. Start one from the Overview.</p></div>",
+        ),
         Some(x) => {
             b.push_str("<div class=\"grid2\">");
             b.push_str(&list_html("Users", &x.users));
@@ -553,7 +767,14 @@ Read these lists and judge them yourself: the text comes from the server and is 
 
 /// Traps: decoy files and the fake AI service, and what touched them.
 #[must_use]
-pub fn traps(st: Option<&crate::decoys::Status>, watch_age: Option<u64>, audit_on: bool, block_on: bool, csrf: &str, shell: &Shell) -> String {
+pub fn traps(
+    st: Option<&crate::decoys::Status>,
+    watch_age: Option<u64>,
+    audit_on: bool,
+    block_on: bool,
+    csrf: &str,
+    shell: &Shell,
+) -> String {
     let mut b = String::from(
         "<div class=\"top\"><h1>Traps <small>fake things that nothing real uses</small></h1></div>\
 <p class=\"sub wide\">Anything that touches a trap is up to no good. Traps only watch: Guard never fights back. \
@@ -573,9 +794,17 @@ A clever attacker may spot a trap, so they add to your protection and never repl
             b.push_str(&format!("<li><code>{}</code></li>", esc(p)));
         }
         b.push_str("</ul>");
-        b.push_str(&button_form("/traps/do", csrf, &[("action", "plant")], "Plant decoy files", "btn"));
+        b.push_str(&button_form(
+            "/traps/do",
+            csrf,
+            &[("action", "plant")],
+            "Plant decoy files",
+            "btn",
+        ));
     } else {
-        b.push_str("<p class=\"sub\">Planted. Reading, changing or deleting one raises an alert.</p>");
+        b.push_str(
+            "<p class=\"sub\">Planted. Reading, changing or deleting one raises an alert.</p>",
+        );
         for f in &st.files {
             b.push_str(&format!("<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\"><code>{}</code></div></div><div class=\"fact\"><span class=\"pill {}\">{}</span></div></div>", esc(&f.path), if f.intact { "ok" } else { "bad" }, if f.intact { "In place" } else { "Touched" }));
         }
@@ -583,17 +812,49 @@ A clever attacker may spot a trap, so they add to your protection and never repl
             b.push_str("<p class=\"note bad\">This disk does not record when files are read, so only changes and deletions are seen here.</p>");
         }
         b.push_str("<p class=\"sub\">Backup or virus-scan tools that read everything will also set these off.</p>");
-        b.push_str(&button_form("/traps/do", csrf, &[("action", "remove")], "Remove decoy files", "ghost"));
+        b.push_str(&button_form(
+            "/traps/do",
+            csrf,
+            &[("action", "remove")],
+            "Remove decoy files",
+            "ghost",
+        ));
     }
     b.push_str("</div>");
     b.push_str("<div class=\"card\"><h2>Fake AI service</h2>");
     b.push_str(&format!("<p class=\"sub\">Pretends to be an open model server on port {} for scanners that hunt unsecured AI services. It runs without privileges and only answers. <b>It opens that port to the internet</b>, so turn it on only if you want that. Someone only looking is noted quietly; someone trying to use it is urgent.</p>", st.ai_port));
     if st.ai_on {
-        let (cls, word) = if st.ai_state == "running" { ("ok", "On and listening".to_owned()) } else { ("bad", if st.ai_state.is_empty() { "On, starting".to_owned() } else { st.ai_state.clone() }) };
-        b.push_str(&format!("<p><span class=\"pill {cls}\">{}</span></p>", esc(&word)));
-        b.push_str(&button_form("/traps/do", csrf, &[("action", "ai-off")], "Turn off", "ghost"));
+        let (cls, word) = if st.ai_state == "running" {
+            ("ok", "On and listening".to_owned())
+        } else {
+            (
+                "bad",
+                if st.ai_state.is_empty() {
+                    "On, starting".to_owned()
+                } else {
+                    st.ai_state.clone()
+                },
+            )
+        };
+        b.push_str(&format!(
+            "<p><span class=\"pill {cls}\">{}</span></p>",
+            esc(&word)
+        ));
+        b.push_str(&button_form(
+            "/traps/do",
+            csrf,
+            &[("action", "ai-off")],
+            "Turn off",
+            "ghost",
+        ));
     } else {
-        b.push_str(&button_form("/traps/do", csrf, &[("action", "ai-on")], "Turn on", "btn"));
+        b.push_str(&button_form(
+            "/traps/do",
+            csrf,
+            &[("action", "ai-on")],
+            "Turn on",
+            "btn",
+        ));
     }
     b.push_str("</div><div class=\"card\"><h2>What touched them</h2>");
     if st.findings.is_empty() {
@@ -612,7 +873,13 @@ A clever attacker may spot a trap, so they add to your protection and never repl
     b.push_str("<div class=\"card\"><h2>Programs started from /tmp</h2><p class=\"sub\">Attackers drop a tool in <code>/tmp</code>, <code>/var/tmp</code>, <code>/dev/shm</code> or a web folder and run it. When this is on, Guard notices each time. It needs the Linux audit system (auditd) to be installed already.</p>");
     if audit_on {
         b.push_str("<p><span class=\"pill ok\">On</span></p>");
-        b.push_str(&button_form("/auditlog/off", csrf, &[], "Turn off", "ghost"));
+        b.push_str(&button_form(
+            "/auditlog/off",
+            csrf,
+            &[],
+            "Turn off",
+            "ghost",
+        ));
     } else {
         b.push_str(&button_form("/auditlog/on", csrf, &[], "Turn on", "btn"));
     }
@@ -620,7 +887,13 @@ A clever attacker may spot a trap, so they add to your protection and never repl
     b.push_str("<div class=\"card\"><h2>Block who uses the trap</h2><p class=\"sub\">When on, an address that really uses the fake AI service, or presents a key that exists only in a decoy file here, cannot open new connections for 24 hours. Plain scanners are not blocked. Never blocked: private addresses and anyone with an open SSH session. Open connections are left alone, and every block ends by itself. The watcher must be running.</p>");
     if block_on {
         b.push_str("<p><span class=\"pill ok\">On</span></p>");
-        b.push_str(&button_form("/trapblock/off", csrf, &[], "Turn off and let everyone back in", "ghost"));
+        b.push_str(&button_form(
+            "/trapblock/off",
+            csrf,
+            &[],
+            "Turn off and let everyone back in",
+            "ghost",
+        ));
     } else {
         b.push_str(&button_form("/trapblock/on", csrf, &[], "Turn on", "btn"));
     }
@@ -629,7 +902,13 @@ A clever attacker may spot a trap, so they add to your protection and never repl
     b.push_str(&proven_html(st));
     b.push_str("</div>");
     b.push_str("<div class=\"card\"><h2>Practice attack</h2><p class=\"sub\">Checks that Guard notices a touched decoy and that your alert reaches you. It uses throwaway files and touches nothing real. A practice alert is sent if you set up a channel.</p>");
-    b.push_str(&button_form("/drill/run", csrf, &[], "Run practice attack", "btn"));
+    b.push_str(&button_form(
+        "/drill/run",
+        csrf,
+        &[],
+        "Run practice attack",
+        "btn",
+    ));
     b.push_str("</div>");
     layout("Traps", "/traps", &b, shell)
 }
@@ -638,10 +917,14 @@ A clever attacker may spot a trap, so they add to your protection and never repl
 fn proven_html(st: &crate::decoys::Status) -> String {
     let exist = st.files.len() + usize::from(st.ai_on);
     if st.drill_at == 0 {
-        return format!("<p class=\"sub\"><b>{exist}</b> trap(s) are set up and <b>0</b> have been proven to raise an alert. Run a practice attack below to find out whether Guard really notices.</p>");
+        return format!(
+            "<p class=\"sub\"><b>{exist}</b> trap(s) are set up and <b>0</b> have been proven to raise an alert. Run a practice attack below to find out whether Guard really notices.</p>"
+        );
     }
     let count = |w: &str| st.drill_steps.iter().filter(|(_, x)| x == w).count();
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
     let age = crate::changes::age_words(now.saturating_sub(st.drill_at));
     let mut h = format!(
         "<p class=\"sub\">Last practice attack: {age}. <b>{}</b> worked, <b>{}</b> failed, <b>{}</b> not tried (not tried proves nothing).</p>",
@@ -666,7 +949,11 @@ pub fn coming_later(title: &str, active: &str, text: &str, shell: &Shell) -> Str
     layout(
         title,
         active,
-        &format!("<div class=\"top\"><h1>{}</h1><span class=\"pill mute\">Coming later</span></div><div class=\"card\"><p>{}</p></div>", esc(title), esc(text)),
+        &format!(
+            "<div class=\"top\"><h1>{}</h1><span class=\"pill mute\">Coming later</span></div><div class=\"card\"><p>{}</p></div>",
+            esc(title),
+            esc(text)
+        ),
         shell,
     )
 }
@@ -674,12 +961,27 @@ pub fn coming_later(title: &str, active: &str, text: &str, shell: &Shell) -> Str
 /// History screen.
 #[must_use]
 pub fn history(text: &str, csrf: &str, shell: &Shell) -> String {
-    let since = button_form("/changes/run", csrf, &[], "Show what changed since my last look", "btn");
-    let areas = button_form("/areas/run", csrf, &[], "Group my results for an auditor", "ghost");
+    let since = button_form(
+        "/changes/run",
+        csrf,
+        &[],
+        "Show what changed since my last look",
+        "btn",
+    );
+    let areas = button_form(
+        "/areas/run",
+        csrf,
+        &[],
+        "Group my results for an auditor",
+        "ghost",
+    );
     layout(
         "History",
         "/history",
-        &format!("<div class=\"top\"><h1>History <small>what Guard changed</small></h1></div><div class=\"card\"><h2>Since your last look</h2><p class=\"sub\">Compares a fresh check with the one saved last time and saves today as the new starting point.</p>{since}</div><div class=\"card\"><h2>For an auditor or customer</h2><p class=\"sub\">Groups your results by area, with the matching SOC 2 and ISO 27001 names. A guide, not an audit.</p>{areas}</div><div class=\"card\"><pre class=\"plan\">{}</pre></div>", esc(text)),
+        &format!(
+            "<div class=\"top\"><h1>History <small>what Guard changed</small></h1></div><div class=\"card\"><h2>Since your last look</h2><p class=\"sub\">Compares a fresh check with the one saved last time and saves today as the new starting point.</p>{since}</div><div class=\"card\"><h2>For an auditor or customer</h2><p class=\"sub\">Groups your results by area, with the matching SOC 2 and ISO 27001 names. A guide, not an audit.</p>{areas}</div><div class=\"card\"><pre class=\"plan\">{}</pre></div>",
+            esc(text)
+        ),
         shell,
     )
 }
@@ -688,13 +990,26 @@ impl Settings {
     /// The purpose key as a `'static` string from the known list.
     #[must_use]
     pub fn purpose_key(&self) -> Option<&'static str> {
-        PURPOSES.iter().find(|p| p.key == self.purpose).map(|p| p.key)
+        PURPOSES
+            .iter()
+            .find(|p| p.key == self.purpose)
+            .map(|p| p.key)
     }
 }
 
 /// Settings: server purpose and where alerts go.
 #[must_use]
-pub fn settings(version: &str, port: u16, s: &Settings, csrf: &str, saved: bool, watch_age: Option<u64>, svc: Option<&crate::watchsvc::Status>, speed: Option<&crate::speed::Status>, shell: &Shell) -> String {
+pub fn settings(
+    version: &str,
+    port: u16,
+    s: &Settings,
+    csrf: &str,
+    saved: bool,
+    watch_age: Option<u64>,
+    svc: Option<&crate::watchsvc::Status>,
+    speed: Option<&crate::speed::Status>,
+    shell: &Shell,
+) -> String {
     let mut b = String::from("<div class=\"top\"><h1>Settings</h1></div>");
     if saved {
         b.push_str("<p class=\"banner okb\" role=\"status\">Saved.</p>");
@@ -713,9 +1028,16 @@ pub fn settings(version: &str, port: u16, s: &Settings, csrf: &str, saved: bool,
     ));
     for (k, name) in settings::CHANNELS {
         let sel = if *k == s.channel { " selected" } else { "" };
-        b.push_str(&format!("<option value=\"{k}\"{sel}>{}</option>", esc(name)));
+        b.push_str(&format!(
+            "<option value=\"{k}\"{sel}>{}</option>",
+            esc(name)
+        ));
     }
-    let hint = if s.target.is_empty() { String::new() } else { format!(" ({})", esc(&s.masked_target())) };
+    let hint = if s.target.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", esc(&s.masked_target()))
+    };
     b.push_str(&format!(
         "</select></label>\
 <label>Address or bot token{hint}<input type=\"text\" name=\"target\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"https://ntfy.sh/your-topic, or 123456:ABC... for Telegram\"></label>\
@@ -724,7 +1046,11 @@ pub fn settings(version: &str, port: u16, s: &Settings, csrf: &str, saved: bool,
         esc(&s.chat)
     ));
     for (k, name) in settings::EVENTS {
-        let on = if s.events.iter().any(|e| e == k) { " checked" } else { "" };
+        let on = if s.events.iter().any(|e| e == k) {
+            " checked"
+        } else {
+            ""
+        };
         b.push_str(&format!("<label class=\"check\"><input type=\"checkbox\" name=\"ev_{k}\" value=\"1\"{on}>{}</label>", esc(name)));
     }
     b.push_str("</fieldset><p class=\"note\">Leave the address empty to keep the one already saved.</p><button class=\"btn primary\" type=\"submit\">Save alert settings</button></form>");
@@ -780,10 +1106,22 @@ Give it the <code>guard-agent</code> account, not root: an assistant with root c
 pub fn emergency(locked: bool, out_on: bool, csrf: &str, shell: &Shell) -> String {
     let mut b = String::from("<div class=\"top\"><h1>Emergency</h1></div>");
     b.push_str("<div class=\"card\"><h2>If you think the server is hacked</h2><p class=\"sub\">Step 1 saves a copy of what is running, who is logged in, keys and logs, so nothing is lost. Step 2 blocks every incoming connection except from your own computer. Then rebuild the server from a clean image: a hacked server cannot be trusted again, even after cleaning.</p>");
-    b.push_str(&button_form("/emergency/evidence", csrf, &[], "1. Save evidence", "btn"));
+    b.push_str(&button_form(
+        "/emergency/evidence",
+        csrf,
+        &[],
+        "1. Save evidence",
+        "btn",
+    ));
     if locked {
         b.push_str("<p class=\"note bad\">The server is locked now. It opens again by itself 15 minutes after locking, or press the button.</p>");
-        b.push_str(&button_form("/emergency/undo", csrf, &[], "Open the server again", "ghost"));
+        b.push_str(&button_form(
+            "/emergency/undo",
+            csrf,
+            &[],
+            "Open the server again",
+            "ghost",
+        ));
     } else {
         b.push_str("<form method=\"post\" action=\"/emergency/lock\">");
         b.push_str(&csrf_field(csrf));
@@ -793,14 +1131,26 @@ pub fn emergency(locked: bool, out_on: bool, csrf: &str, shell: &Shell) -> Strin
     b.push_str("<div class=\"card\"><h2>Block strange outgoing connections</h2><p class=\"sub\">A hacked program has to connect out to send your files or take orders. While this is on, the server may start new connections only to ordinary ports (names, time, web, SSH). Your logins and website are not affected. A reboot turns it off.</p>");
     if out_on {
         b.push_str("<p class=\"note\">It is on now.</p>");
-        b.push_str(&button_form("/outbound/off", csrf, &[], "Turn it off", "ghost"));
+        b.push_str(&button_form(
+            "/outbound/off",
+            csrf,
+            &[],
+            "Turn it off",
+            "ghost",
+        ));
     } else {
         b.push_str(&button_form("/outbound/on", csrf, &[], "Turn it on", "btn"));
     }
     b.push_str("</div>");
     b.push_str(&rescue_box());
     b.push_str("<div class=\"card dangerzone\"><h2>Undo the last change</h2><p>Puts back what the last Guard fix changed.</p>");
-    b.push_str(&button_form("/undo", csrf, &[], "Undo the last change", "danger"));
+    b.push_str(&button_form(
+        "/undo",
+        csrf,
+        &[],
+        "Undo the last change",
+        "danger",
+    ));
     b.push_str("</div>");
     layout("Emergency", "/emergency", &b, shell)
 }
@@ -818,55 +1168,282 @@ struct Item {
 }
 
 const fn now(name: &'static str, label: Label, what: &'static str, module: &'static str) -> Item {
-    Item { name, tool: "built into Guard", label, what, module: Some(module), when: "", addon: None }
+    Item {
+        name,
+        tool: "built into Guard",
+        label,
+        what,
+        module: Some(module),
+        when: "",
+        addon: None,
+    }
 }
 
-const fn later(name: &'static str, tool: &'static str, label: Label, what: &'static str, when: &'static str) -> Item {
-    Item { name, tool, label, what, module: None, when, addon: None }
+const fn later(
+    name: &'static str,
+    tool: &'static str,
+    label: Label,
+    what: &'static str,
+    when: &'static str,
+) -> Item {
+    Item {
+        name,
+        tool,
+        label,
+        what,
+        module: None,
+        when,
+        addon: None,
+    }
 }
 
-const fn addon(name: &'static str, tool: &'static str, label: Label, what: &'static str, id: &'static str) -> Item {
-    Item { name, tool, label, what, module: None, when: "", addon: Some(id) }
+const fn addon(
+    name: &'static str,
+    tool: &'static str,
+    label: Label,
+    what: &'static str,
+    id: &'static str,
+) -> Item {
+    Item {
+        name,
+        tool,
+        label,
+        what,
+        module: None,
+        when: "",
+        addon: Some(id),
+    }
 }
 
 const CATALOG: &[Item] = &[
-    now("Safe login", Label::Must, "Turns off passwords and root for SSH, so only keys get in.", "ssh.server"),
-    now("Firewall", Label::Must, "Blocks every incoming port you did not allow. Your SSH port stays open.", "firewall.inbound"),
-    now("Automatic security updates", Label::Must, "Installs Linux security updates by itself.", "updates.auto"),
-    now("Admin account", Label::Must, "Sets up a normal admin user so you do not log in as root.", "user.admin"),
-    now("Block password guessing", Label::Must, "Bans addresses that fail to log in again and again.", "ssh.bruteforce"),
-    now("Close open databases and admin panels", Label::Must, "Closes database and admin ports the internet can reach with the firewall. Check from your own computer with guard outside.", "firewall.inbound"),
-    later("Fix flaws being attacked right now", "CISA KEV list", Label::Must, "Flags installed software with a flaw attackers are using this week. Pending security updates show on the Updates page.", "updates"),
-    later("Protect secrets and .env files", "built into Guard", Label::Must, "Finds passwords and keys other users on the server can read and locks them to their owner. You see the list first and can put it all back.", "secrets"),
-    later("Tighten scheduled jobs and SSH key lists", "built into Guard", Label::Optional, "Finds cron files and authorized_keys lists that other users can edit, and removes that right. You see the list first and can put it all back.", "perms"),
-    now("Hardened network settings", Label::Optional, "Safer kernel network settings against spoofing and redirects.", "kernel.sysctl"),
-    later("Alerts to your phone", "ntfy, Telegram, webhook", Label::Optional, "Tells you about a new login, a new open port, a full disk or high CPU. Choose where in Settings, then run sudo guard watch.", "settings"),
-    later("Fake-secret decoys", "built into Guard", Label::Optional, "Fake keys and files that raise an alarm the moment someone touches them. Set up on the Traps page.", "traps"),
-    addon("Easy HTTPS for your app", "Caddy", Label::Optional, "Puts your website or app on a real https address and keeps the certificate renewed by itself. You add one name and the port your app uses. Needs the name to point at this server.", "caddy"),
-    addon("Encrypted backups", "restic", Label::Must, "Backs up your files to a folder on this machine, encrypted, and proves every week that a file can really be restored. A backup you never tested is only a hope. Needs a second disk or mounted share to be worth much.", "restic"),
-    addon("File change check", "AIDE", Label::Optional, "Takes a snapshot of your system files and tells you which ones changed since, so a hidden change cannot go unseen. It only reports. The first snapshot takes a few minutes.", "aide"),
-    later("Web shell watch", "built into Guard", Label::Optional, "Warns when a web server starts a shell, or a script appears in an upload folder or changes. Results show on Monitor, where you can quarantine a file and restore it. Turn on its phone alert in Settings; the watcher must be running.", "settings"),
-    later("Secret and AI-setup scan", "built into Guard", Label::Optional, "Finds leaked keys and risky AI assistant setups, then tightens file permissions with an undo. Shown on Fixes.", "secrets"),
-    later("Code watch", "OSV (api.osv.dev)", Label::Optional, "Warns when a package your project uses gets a known vulnerability. Off until you choose folders; sends only package names and versions, once a day. Set up on the Code watch page.", "code"),
-    addon("Web firewall (Apache)", "ModSecurity, OWASP rules", Label::Optional, "Recognises common web attacks such as SQL injection in requests to your Apache sites. Starts in detect-only mode, so nothing is blocked until you choose to. Needs Apache already installed.", "modsecurity"),
-    later("Practice attacks (guard drill)", "built into Guard", Label::Optional, "Harmless tests that prove your decoys and alerts really work. Run it from Traps or with sudo guard drill.", "traps"),
-    later("Hide SSH behind a private network", "WireGuard, Tailscale", Label::Advanced, "Closes SSH to the internet so only your private network can reach it. It needs a login to your private network and is done in two steps from a terminal, so you cannot lock yourself out; see docs/design.md, private access.", "terminal"),
-    later("Hardware or passkey SSH keys", "FIDO2", Label::Advanced, "Your login key lives on a physical device and cannot be copied. Guard checks whether any login key is hardware-backed (see ACCT-005 on Fixes); create one with ssh-keygen -t ed25519-sk. The Hardware keys page explains the steps and checks a public key you paste.", "hwkeys"),
-    later("Lock outgoing traffic", "built into Guard", Label::Advanced, "Only allowed programs can talk out, which stops many hacks from phoning home.", "outbound"),
-    later("Machine-speed alarm", "built into Guard", Label::Advanced, "Warns when a service account such as the web user starts many shell or download commands in a few minutes, far faster than a person. It only alerts. Set the limit in Settings; alarms show on Monitor.", "settings"),
-    later("Trap services", "built into Guard", Label::Advanced, "A fake open AI model server that only scanners and attackers touch. Set up on the Traps page; it opens a port.", "traps"),
-    addon("Shared attacker blocklist", "CrowdSec", Label::Advanced, "Blocks addresses other servers already caught attacking. Installed when you press Add; removable.", "crowdsec"),
-    later("Block who uses the trap", "built into Guard", Label::Advanced, "Blocks, for 24 hours, an address that really uses the fake AI service or a decoy key. Shows its list from the command line. Off by default. Set up on the Traps page.", "traps"),
-    later("Container watch", "built into Guard", Label::Advanced, "Alerts when a container appears that was not there before, or a name starts using a different image. It only tells you; turn on its phone alert in Settings and keep the watcher running.", "settings"),
-    later("Temporary access keys", "built into Guard", Label::Advanced, "Keys that expire by themselves, and a list of who can log in.", "access"),
-    later("Rebuild file (guard.toml)", "built into Guard", Label::Advanced, "Writes a file that sets a new server up like this one. Recovery after a hack is a rebuild. Export it and read the steps on the Rebuild file page; nothing is run for you.", "rebuild"),
-    later("Compliance reports", "CIS, PCI DSS, SOC 2, ISO 27001", Label::Advanced, "Groups your results by area (who can log in, what the internet can reach, and so on) with the matching SOC 2 and ISO 27001 names. A guide, not an audit. On the History page.", "history"),
-    later("Many servers from one file", "built into Guard", Label::Advanced, "One table for many servers. Collect each server's report yourself (ssh host sudo guard check --json) and put the files in one folder; the Many servers page reads them. Guard holds no key to any other server.", "fleet"),
+    now(
+        "Safe login",
+        Label::Must,
+        "Turns off passwords and root for SSH, so only keys get in.",
+        "ssh.server",
+    ),
+    now(
+        "Firewall",
+        Label::Must,
+        "Blocks every incoming port you did not allow. Your SSH port stays open.",
+        "firewall.inbound",
+    ),
+    now(
+        "Automatic security updates",
+        Label::Must,
+        "Installs Linux security updates by itself.",
+        "updates.auto",
+    ),
+    now(
+        "Admin account",
+        Label::Must,
+        "Sets up a normal admin user so you do not log in as root.",
+        "user.admin",
+    ),
+    now(
+        "Block password guessing",
+        Label::Must,
+        "Bans addresses that fail to log in again and again.",
+        "ssh.bruteforce",
+    ),
+    now(
+        "Close open databases and admin panels",
+        Label::Must,
+        "Closes database and admin ports the internet can reach with the firewall. Check from your own computer with guard outside.",
+        "firewall.inbound",
+    ),
+    later(
+        "Fix flaws being attacked right now",
+        "CISA KEV list",
+        Label::Must,
+        "Flags installed software with a flaw attackers are using this week. Pending security updates show on the Updates page.",
+        "updates",
+    ),
+    later(
+        "Protect secrets and .env files",
+        "built into Guard",
+        Label::Must,
+        "Finds passwords and keys other users on the server can read and locks them to their owner. You see the list first and can put it all back.",
+        "secrets",
+    ),
+    later(
+        "Tighten scheduled jobs and SSH key lists",
+        "built into Guard",
+        Label::Optional,
+        "Finds cron files and authorized_keys lists that other users can edit, and removes that right. You see the list first and can put it all back.",
+        "perms",
+    ),
+    now(
+        "Hardened network settings",
+        Label::Optional,
+        "Safer kernel network settings against spoofing and redirects.",
+        "kernel.sysctl",
+    ),
+    later(
+        "Alerts to your phone",
+        "ntfy, Telegram, webhook",
+        Label::Optional,
+        "Tells you about a new login, a new open port, a full disk or high CPU. Choose where in Settings, then run sudo guard watch.",
+        "settings",
+    ),
+    later(
+        "Fake-secret decoys",
+        "built into Guard",
+        Label::Optional,
+        "Fake keys and files that raise an alarm the moment someone touches them. Set up on the Traps page.",
+        "traps",
+    ),
+    addon(
+        "Easy HTTPS for your app",
+        "Caddy",
+        Label::Optional,
+        "Puts your website or app on a real https address and keeps the certificate renewed by itself. You add one name and the port your app uses. Needs the name to point at this server.",
+        "caddy",
+    ),
+    addon(
+        "Encrypted backups",
+        "restic",
+        Label::Must,
+        "Backs up your files to a folder on this machine, encrypted, and proves every week that a file can really be restored. A backup you never tested is only a hope. Needs a second disk or mounted share to be worth much.",
+        "restic",
+    ),
+    addon(
+        "File change check",
+        "AIDE",
+        Label::Optional,
+        "Takes a snapshot of your system files and tells you which ones changed since, so a hidden change cannot go unseen. It only reports. The first snapshot takes a few minutes.",
+        "aide",
+    ),
+    later(
+        "Web shell watch",
+        "built into Guard",
+        Label::Optional,
+        "Warns when a web server starts a shell, or a script appears in an upload folder or changes. Results show on Monitor, where you can quarantine a file and restore it. Turn on its phone alert in Settings; the watcher must be running.",
+        "settings",
+    ),
+    later(
+        "Secret and AI-setup scan",
+        "built into Guard",
+        Label::Optional,
+        "Finds leaked keys and risky AI assistant setups, then tightens file permissions with an undo. Shown on Fixes.",
+        "secrets",
+    ),
+    later(
+        "Code watch",
+        "OSV (api.osv.dev)",
+        Label::Optional,
+        "Warns when a package your project uses gets a known vulnerability. Off until you choose folders; sends only package names and versions, once a day. Set up on the Code watch page.",
+        "code",
+    ),
+    addon(
+        "Web firewall (Apache)",
+        "ModSecurity, OWASP rules",
+        Label::Optional,
+        "Recognises common web attacks such as SQL injection in requests to your Apache sites. Starts in detect-only mode, so nothing is blocked until you choose to. Needs Apache already installed.",
+        "modsecurity",
+    ),
+    later(
+        "Practice attacks (guard drill)",
+        "built into Guard",
+        Label::Optional,
+        "Harmless tests that prove your decoys and alerts really work. Run it from Traps or with sudo guard drill.",
+        "traps",
+    ),
+    later(
+        "Hide SSH behind a private network",
+        "WireGuard, Tailscale",
+        Label::Advanced,
+        "Closes SSH to the internet so only your private network can reach it. It needs a login to your private network and is done in two steps from a terminal, so you cannot lock yourself out; see docs/design.md, private access.",
+        "terminal",
+    ),
+    later(
+        "Hardware or passkey SSH keys",
+        "FIDO2",
+        Label::Advanced,
+        "Your login key lives on a physical device and cannot be copied. Guard checks whether any login key is hardware-backed (see ACCT-005 on Fixes); create one with ssh-keygen -t ed25519-sk. The Hardware keys page explains the steps and checks a public key you paste.",
+        "hwkeys",
+    ),
+    later(
+        "Lock outgoing traffic",
+        "built into Guard",
+        Label::Advanced,
+        "Only allowed programs can talk out, which stops many hacks from phoning home.",
+        "outbound",
+    ),
+    later(
+        "Machine-speed alarm",
+        "built into Guard",
+        Label::Advanced,
+        "Warns when a service account such as the web user starts many shell or download commands in a few minutes, far faster than a person. It only alerts. Set the limit in Settings; alarms show on Monitor.",
+        "settings",
+    ),
+    later(
+        "Trap services",
+        "built into Guard",
+        Label::Advanced,
+        "A fake open AI model server that only scanners and attackers touch. Set up on the Traps page; it opens a port.",
+        "traps",
+    ),
+    addon(
+        "Shared attacker blocklist",
+        "CrowdSec",
+        Label::Advanced,
+        "Blocks addresses other servers already caught attacking. Installed when you press Add; removable.",
+        "crowdsec",
+    ),
+    later(
+        "Block who uses the trap",
+        "built into Guard",
+        Label::Advanced,
+        "Blocks, for 24 hours, an address that really uses the fake AI service or a decoy key. Shows its list from the command line. Off by default. Set up on the Traps page.",
+        "traps",
+    ),
+    later(
+        "Container watch",
+        "built into Guard",
+        Label::Advanced,
+        "Alerts when a container appears that was not there before, or a name starts using a different image. It only tells you; turn on its phone alert in Settings and keep the watcher running.",
+        "settings",
+    ),
+    later(
+        "Temporary access keys",
+        "built into Guard",
+        Label::Advanced,
+        "Keys that expire by themselves, and a list of who can log in.",
+        "access",
+    ),
+    later(
+        "Rebuild file (guard.toml)",
+        "built into Guard",
+        Label::Advanced,
+        "Writes a file that sets a new server up like this one. Recovery after a hack is a rebuild. Export it and read the steps on the Rebuild file page; nothing is run for you.",
+        "rebuild",
+    ),
+    later(
+        "Compliance reports",
+        "CIS, PCI DSS, SOC 2, ISO 27001",
+        Label::Advanced,
+        "Groups your results by area (who can log in, what the internet can reach, and so on) with the matching SOC 2 and ISO 27001 names. A guide, not an audit. On the History page.",
+        "history",
+    ),
+    later(
+        "Many servers from one file",
+        "built into Guard",
+        Label::Advanced,
+        "One table for many servers. Collect each server's report yourself (ssh host sudo guard check --json) and put the files in one folder; the Many servers page reads them. Guard holds no key to any other server.",
+        "fleet",
+    ),
 ];
 
 fn module_state(report: Option<&CheckReport>, module: &str) -> (&'static str, &'static str) {
-    let Some(r) = report else { return ("Not checked yet", "mute") };
-    let mine: Vec<&GuardFinding> = r.findings.iter().filter(|f| f.fix_id.as_deref() == Some(module)).collect();
+    let Some(r) = report else {
+        return ("Not checked yet", "mute");
+    };
+    let mine: Vec<&GuardFinding> = r
+        .findings
+        .iter()
+        .filter(|f| f.fix_id.as_deref() == Some(module))
+        .collect();
     if mine.is_empty() {
         ("Not checked", "mute")
     } else if mine.iter().any(|f| f.status == Status::Fail) {
@@ -880,7 +1457,12 @@ fn module_state(report: Option<&CheckReport>, module: &str) -> (&'static str, &'
 
 /// Add-ons grouped Must / Optional / Advanced, with what can be turned on today.
 #[must_use]
-pub fn addons(report: Option<&CheckReport>, views: &[(&str, View)], csrf: &str, shell: &Shell) -> String {
+pub fn addons(
+    report: Option<&CheckReport>,
+    views: &[(&str, View)],
+    csrf: &str,
+    shell: &Shell,
+) -> String {
     let mut b = String::from(
         "<div class=\"top\"><h1>Add-ons <small>choose what protects this server</small></h1></div>\
 <p class=\"sub wide\">Nothing is turned on for you. <b>Must</b> means leaving it out puts the server at clear risk. \
@@ -899,10 +1481,31 @@ An add-on that is off installs nothing and uses no memory.</p>",
     for (label, blurb) in [
         (Label::Must, "Every server needs these."),
         (Label::Optional, "Pick the ones that fit your server."),
-        (Label::Advanced, "For people who know what they are changing."),
+        (
+            Label::Advanced,
+            "For people who know what they are changing.",
+        ),
     ] {
         let items: Vec<&Item> = CATALOG.iter().filter(|i| i.label == label).collect();
-        let ready = items.iter().filter(|i| i.module.is_some() || i.addon.is_some() || i.when == "settings" || i.when == "traps" || i.when == "secrets" || i.when == "perms" || i.when == "code" || i.when == "access" || i.when == "history" || i.when == "outbound" || i.when == "updates" || i.when == "rebuild" || i.when == "fleet" || i.when == "hwkeys").count();
+        let ready = items
+            .iter()
+            .filter(|i| {
+                i.module.is_some()
+                    || i.addon.is_some()
+                    || i.when == "settings"
+                    || i.when == "traps"
+                    || i.when == "secrets"
+                    || i.when == "perms"
+                    || i.when == "code"
+                    || i.when == "access"
+                    || i.when == "history"
+                    || i.when == "outbound"
+                    || i.when == "updates"
+                    || i.when == "rebuild"
+                    || i.when == "fleet"
+                    || i.when == "hwkeys"
+            })
+            .count();
         b.push_str(&format!(
             "<div class=\"card\"><div class=\"chead\"><h2>{} <span class=\"count\">{}</span></h2><span class=\"sub\">{blurb} {ready} can be turned on today.</span></div>",
             label.as_str(),
@@ -912,34 +1515,96 @@ An add-on that is off installs nothing and uses no memory.</p>",
             let mut extra = String::new();
             let (right, state) = match (i.module, i.addon) {
                 (None, Some(id)) => match views.iter().find(|(k, _)| *k == id).map(|(_, v)| v) {
-                    None => ("<span class=\"you\">Not available right now</span>".to_owned(), String::new()),
+                    None => (
+                        "<span class=\"you\">Not available right now</span>".to_owned(),
+                        String::new(),
+                    ),
                     Some(v) => addon_cell(id, v, csrf, &mut extra),
                 },
                 (Some(m), _) => {
                     let (s, cls) = module_state(report, m);
                     let btn = if s == "Off" {
-                        button_form("/fix/plan", csrf, &[("module", m)], "Turn on", "primary small")
+                        button_form(
+                            "/fix/plan",
+                            csrf,
+                            &[("module", m)],
+                            "Turn on",
+                            "primary small",
+                        )
                     } else {
                         String::new()
                     };
                     (btn, format!(" <span class=\"st {cls}\">{s}</span>"))
                 }
-                (None, None) if i.when == "settings" => ("<a class=\"btn ghost small\" href=\"/settings\">Set up in Settings</a>".to_owned(), String::new()),
-                (None, None) if i.when == "secrets" => (button_form("/secrets/plan", csrf, &[], "Review fix", "primary small"), String::new()),
-                (None, None) if i.when == "perms" => (button_form("/perms/plan", csrf, &[], "Review fix", "primary small"), String::new()),
-                (None, None) if i.when == "updates" => ("<a class=\"btn ghost small\" href=\"/updates\">Open Updates</a>".to_owned(), String::new()),
-                (None, None) if i.when == "access" => ("<a class=\"btn ghost small\" href=\"/access\">Open Access</a>".to_owned(), String::new()),
-                (None, None) if i.when == "history" => ("<a class=\"btn ghost small\" href=\"/history\">Open History</a>".to_owned(), String::new()),
-                (None, None) if i.when == "outbound" => ("<a class=\"btn ghost small\" href=\"/outbound\">Open Outgoing lock</a>".to_owned(), String::new()),
-                (None, None) if i.when == "rebuild" => ("<a class=\"btn ghost small\" href=\"/rebuild\">Open Rebuild file</a>".to_owned(), String::new()),
-                (None, None) if i.when == "fleet" => ("<a class=\"btn ghost small\" href=\"/fleet\">Open Many servers</a>".to_owned(), String::new()),
-                (None, None) if i.when == "hwkeys" => ("<a class=\"btn ghost small\" href=\"/hwkeys\">Open Hardware keys</a>".to_owned(), String::new()),
-                (None, None) if i.when == "terminal" => ("<span class=\"you\">Set up from a terminal</span>".to_owned(), String::new()),
-                (None, None) if i.when == "code" => ("<a class=\"btn ghost small\" href=\"/code\">Set up Code watch</a>".to_owned(), String::new()),
-                (None, None) if i.when == "traps" => ("<a class=\"btn ghost small\" href=\"/traps\">Set up in Traps</a>".to_owned(), String::new()),
-                (None, None) => (format!("<span class=\"you\">Not available yet · {}</span>", esc(i.when)), String::new()),
+                (None, None) if i.when == "settings" => (
+                    "<a class=\"btn ghost small\" href=\"/settings\">Set up in Settings</a>"
+                        .to_owned(),
+                    String::new(),
+                ),
+                (None, None) if i.when == "secrets" => (
+                    button_form("/secrets/plan", csrf, &[], "Review fix", "primary small"),
+                    String::new(),
+                ),
+                (None, None) if i.when == "perms" => (
+                    button_form("/perms/plan", csrf, &[], "Review fix", "primary small"),
+                    String::new(),
+                ),
+                (None, None) if i.when == "updates" => (
+                    "<a class=\"btn ghost small\" href=\"/updates\">Open Updates</a>".to_owned(),
+                    String::new(),
+                ),
+                (None, None) if i.when == "access" => (
+                    "<a class=\"btn ghost small\" href=\"/access\">Open Access</a>".to_owned(),
+                    String::new(),
+                ),
+                (None, None) if i.when == "history" => (
+                    "<a class=\"btn ghost small\" href=\"/history\">Open History</a>".to_owned(),
+                    String::new(),
+                ),
+                (None, None) if i.when == "outbound" => (
+                    "<a class=\"btn ghost small\" href=\"/outbound\">Open Outgoing lock</a>"
+                        .to_owned(),
+                    String::new(),
+                ),
+                (None, None) if i.when == "rebuild" => (
+                    "<a class=\"btn ghost small\" href=\"/rebuild\">Open Rebuild file</a>"
+                        .to_owned(),
+                    String::new(),
+                ),
+                (None, None) if i.when == "fleet" => (
+                    "<a class=\"btn ghost small\" href=\"/fleet\">Open Many servers</a>".to_owned(),
+                    String::new(),
+                ),
+                (None, None) if i.when == "hwkeys" => (
+                    "<a class=\"btn ghost small\" href=\"/hwkeys\">Open Hardware keys</a>"
+                        .to_owned(),
+                    String::new(),
+                ),
+                (None, None) if i.when == "terminal" => (
+                    "<span class=\"you\">Set up from a terminal</span>".to_owned(),
+                    String::new(),
+                ),
+                (None, None) if i.when == "code" => (
+                    "<a class=\"btn ghost small\" href=\"/code\">Set up Code watch</a>".to_owned(),
+                    String::new(),
+                ),
+                (None, None) if i.when == "traps" => (
+                    "<a class=\"btn ghost small\" href=\"/traps\">Set up in Traps</a>".to_owned(),
+                    String::new(),
+                ),
+                (None, None) => (
+                    format!(
+                        "<span class=\"you\">Not available yet · {}</span>",
+                        esc(i.when)
+                    ),
+                    String::new(),
+                ),
             };
-            let rec = if me.is_some_and(|p| p.extra.contains(&i.name)) { " <span class=\"badge rec\">Recommended</span>" } else { "" };
+            let rec = if me.is_some_and(|p| p.extra.contains(&i.name)) {
+                " <span class=\"badge rec\">Recommended</span>"
+            } else {
+                ""
+            };
             b.push_str(&format!(
                 "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{} {}{rec}{state} <span class=\"dim\">{}</span></div><p class=\"sub\">{}</p></div><div class=\"fact\">{right}</div></div>",
                 esc(i.name),
@@ -955,8 +1620,10 @@ An add-on that is off installs nothing and uses no memory.</p>",
 }
 
 fn purpose_card(csrf: &str) -> String {
-    let mut s = String::from("<div class=\"card\"><h2>What is this server for?</h2>\
-<p class=\"sub\">Guard uses your answer to suggest the right protections. It changes nothing, and you can change your answer later.</p><div class=\"choices\">");
+    let mut s = String::from(
+        "<div class=\"card\"><h2>What is this server for?</h2>\
+<p class=\"sub\">Guard uses your answer to suggest the right protections. It changes nothing, and you can change your answer later.</p><div class=\"choices\">",
+    );
     for p in PURPOSES {
         s.push_str(&format!(
             "<form method=\"post\" action=\"/purpose\">{}<input type=\"hidden\" name=\"purpose\" value=\"{}\"><button class=\"choice\" type=\"submit\"><b>{}</b><span>{}</span></button></form>",
@@ -970,7 +1637,15 @@ fn purpose_card(csrf: &str) -> String {
 /// Screen to pick or change the server's purpose.
 #[must_use]
 pub fn choose_purpose(csrf: &str, shell: &Shell) -> String {
-    layout("Server purpose", "/settings", &format!("<div class=\"top\"><h1>Server purpose</h1></div>{}", purpose_card(csrf)), shell)
+    layout(
+        "Server purpose",
+        "/settings",
+        &format!(
+            "<div class=\"top\"><h1>Server purpose</h1></div>{}",
+            purpose_card(csrf)
+        ),
+        shell,
+    )
 }
 
 fn watcher_line(age: Option<u64>) -> String {
@@ -984,7 +1659,11 @@ fn watcher_line(age: Option<u64>) -> String {
 /// Result of "Send a test alert".
 #[must_use]
 pub fn alert_test_result(ok: bool, text: &str, shell: &Shell) -> String {
-    let (title, cls) = if ok { ("Test alert sent", "ok") } else { ("Test alert not delivered", "bad") };
+    let (title, cls) = if ok {
+        ("Test alert sent", "ok")
+    } else {
+        ("Test alert not delivered", "bad")
+    };
     layout(
         title,
         "/settings",
@@ -992,7 +1671,11 @@ pub fn alert_test_result(ok: bool, text: &str, shell: &Shell) -> String {
             "<div class=\"top\"><h1>{title}</h1><span class=\"pill {cls}\">{}</span></div><div class=\"card\"><p>{}</p>{}<p><a class=\"btn primary\" href=\"/settings\">Back to settings</a></p></div>",
             if ok { "ok" } else { "failed" },
             esc(&sanitize::clean(text)),
-            if ok { "<p class=\"sub\">Check your phone or channel now.</p>" } else { "" }
+            if ok {
+                "<p class=\"sub\">Check your phone or channel now.</p>"
+            } else {
+                ""
+            }
         ),
         shell,
     )
@@ -1000,8 +1683,15 @@ pub fn alert_test_result(ok: bool, text: &str, shell: &Shell) -> String {
 
 /// Updates: Guard's version, Linux packages waiting (security first), and add-on versions.
 #[must_use]
-pub fn updates(st: Option<&crate::updates::Status>, refreshed: bool, csrf: &str, shell: &Shell) -> String {
-    let mut b = String::from("<div class=\"top\"><h1>Updates <small>what is out of date, security fixes first</small></h1></div>");
+pub fn updates(
+    st: Option<&crate::updates::Status>,
+    refreshed: bool,
+    csrf: &str,
+    shell: &Shell,
+) -> String {
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Updates <small>what is out of date, security fixes first</small></h1></div>",
+    );
     if refreshed {
         b.push_str("<p class=\"banner okb\" role=\"status\">The package lists were refreshed.</p>");
     }
@@ -1023,7 +1713,9 @@ pub fn updates(st: Option<&crate::updates::Status>, refreshed: bool, csrf: &str,
             b.push_str("<p class=\"note bad\">A restart is needed to finish updates that are already installed.</p>");
         }
         if st.pending.is_empty() {
-            b.push_str("<p class=\"sub\">Everything the package lists know about is installed.</p>");
+            b.push_str(
+                "<p class=\"sub\">Everything the package lists know about is installed.</p>",
+            );
         } else {
             b.push_str(&format!(
                 "<p class=\"sub\"><span class=\"pill {}\">{sec} security</span> <span class=\"pill mute\">{other} other</span> waiting{}</p>",
@@ -1041,7 +1733,10 @@ pub fn updates(st: Option<&crate::updates::Status>, refreshed: bool, csrf: &str,
                 ));
             }
             if st.pending.len() > 25 {
-                b.push_str(&format!("<p class=\"sub\">and {} more.</p>", st.pending.len() - 25));
+                b.push_str(&format!(
+                    "<p class=\"sub\">and {} more.</p>",
+                    st.pending.len() - 25
+                ));
             }
         }
         let age = match st.list_age_days {
@@ -1052,7 +1747,13 @@ pub fn updates(st: Option<&crate::updates::Status>, refreshed: bool, csrf: &str,
         b.push_str(&format!(
             "<p class=\"sub\">{age} Linux security updates should install by themselves: turn that on under Fixes (Automatic security updates). Refreshing asks your Linux distribution's own servers, as any update check does, and sends nothing else.</p>"
         ));
-        b.push_str(&button_form("/updates/refresh", csrf, &[], "Check for new updates", "ghost"));
+        b.push_str(&button_form(
+            "/updates/refresh",
+            csrf,
+            &[],
+            "Check for new updates",
+            "ghost",
+        ));
     }
     b.push_str("</div>");
     if let Some(c) = &st.crowdsec {
@@ -1063,13 +1764,28 @@ pub fn updates(st: Option<&crate::updates::Status>, refreshed: bool, csrf: &str,
         ));
         let mut btns = String::new();
         if !c.candidate.is_empty() && c.candidate != c.installed {
-            btns.push_str(&button_form("/addon/plan", csrf, &[("id", "crowdsec"), ("action", "update")], "Update CrowdSec", "primary small"));
+            btns.push_str(&button_form(
+                "/addon/plan",
+                csrf,
+                &[("id", "crowdsec"), ("action", "update")],
+                "Update CrowdSec",
+                "primary small",
+            ));
         } else if !c.installed.is_empty() {
             b.push_str("<p class=\"sub\">Up to date.</p>");
         }
         if !c.previous.is_empty() {
-            b.push_str(&format!("<p class=\"sub\">Before the last update: {}.</p>", esc(&c.previous.join(", "))));
-            btns.push_str(&button_form("/addon/plan", csrf, &[("id", "crowdsec"), ("action", "rollback")], "Go back to that version", "ghost small"));
+            b.push_str(&format!(
+                "<p class=\"sub\">Before the last update: {}.</p>",
+                esc(&c.previous.join(", "))
+            ));
+            btns.push_str(&button_form(
+                "/addon/plan",
+                csrf,
+                &[("id", "crowdsec"), ("action", "rollback")],
+                "Go back to that version",
+                "ghost small",
+            ));
         }
         if !btns.is_empty() {
             b.push_str(&format!("<div class=\"row\">{btns}</div>"));
@@ -1092,60 +1808,140 @@ fn addon_cell(id: &str, v: &View, csrf: &str, extra: &mut String) -> (String, St
             if !v.log.is_empty() {
                 extra.push_str(&format!("<pre class=\"plan joblog\">{}</pre>", esc(&v.log)));
             }
-            (String::from("<span class=\"you\">Please wait. This page updates by itself.</span>"), format!(" <span class=\"st mute\">{word}</span>"))
+            (
+                String::from(
+                    "<span class=\"you\">Please wait. This page updates by itself.</span>",
+                ),
+                format!(" <span class=\"st mute\">{word}</span>"),
+            )
         }
         "installed" if id == "restic" => {
-            let mut btns = String::from("<a class=\"btn small\" href=\"/backup\">Manage backups</a>");
-            btns.push_str(&button_form("/addon/plan", csrf, &[("id", id), ("action", "remove")], "Remove", "ghost small"));
+            let mut btns =
+                String::from("<a class=\"btn small\" href=\"/backup\">Manage backups</a>");
+            btns.push_str(&button_form(
+                "/addon/plan",
+                csrf,
+                &[("id", id), ("action", "remove")],
+                "Remove",
+                "ghost small",
+            ));
             (btns, " <span class=\"st ok\">On</span>".to_owned())
         }
         "installed" if id == "modsecurity" => {
-            let mut btns = String::from("<a class=\"btn small\" href=\"/webfw\">Open Web firewall</a>");
-            btns.push_str(&button_form("/addon/plan", csrf, &[("id", id), ("action", "remove")], "Remove", "ghost small"));
+            let mut btns =
+                String::from("<a class=\"btn small\" href=\"/webfw\">Open Web firewall</a>");
+            btns.push_str(&button_form(
+                "/addon/plan",
+                csrf,
+                &[("id", id), ("action", "remove")],
+                "Remove",
+                "ghost small",
+            ));
             (btns, " <span class=\"st ok\">On</span>".to_owned())
         }
         "installed" if id == "caddy" => {
             let mut btns = String::from("<a class=\"btn small\" href=\"/https\">Manage sites</a>");
-            btns.push_str(&button_form("/addon/plan", csrf, &[("id", id), ("action", "remove")], "Remove", "ghost small"));
+            btns.push_str(&button_form(
+                "/addon/plan",
+                csrf,
+                &[("id", id), ("action", "remove")],
+                "Remove",
+                "ghost small",
+            ));
             (btns, " <span class=\"st ok\">On</span>".to_owned())
         }
         "installed" if id == "aide" => {
             let mut btns = button_form("/aide/check", csrf, &[], "Check files now", "btn small");
-            btns.push_str(&button_form("/aide/accept", csrf, &[], "Accept changes", "ghost small"));
-            btns.push_str(&button_form("/addon/plan", csrf, &[("id", id), ("action", "remove")], "Remove", "ghost small"));
+            btns.push_str(&button_form(
+                "/aide/accept",
+                csrf,
+                &[],
+                "Accept changes",
+                "ghost small",
+            ));
+            btns.push_str(&button_form(
+                "/addon/plan",
+                csrf,
+                &[("id", id), ("action", "remove")],
+                "Remove",
+                "ghost small",
+            ));
             (btns, " <span class=\"st ok\">On</span>".to_owned())
         }
         "installed" => (
-            button_form("/addon/plan", csrf, &[("id", id), ("action", "remove")], "Remove", "ghost small"),
+            button_form(
+                "/addon/plan",
+                csrf,
+                &[("id", id), ("action", "remove")],
+                "Remove",
+                "ghost small",
+            ),
             " <span class=\"st ok\">On</span>".to_owned(),
         ),
         "failed" => {
-            extra.push_str(&format!("<p class=\"note bad\">The last try did not work: {}</p>", esc(&v.msg)));
+            extra.push_str(&format!(
+                "<p class=\"note bad\">The last try did not work: {}</p>",
+                esc(&v.msg)
+            ));
             if !v.log.is_empty() {
                 extra.push_str(&format!("<pre class=\"plan joblog\">{}</pre>", esc(&v.log)));
             }
-            let mut btns = button_form("/addon/plan", csrf, &[("id", id), ("action", "install")], "Try again", "primary small");
+            let mut btns = button_form(
+                "/addon/plan",
+                csrf,
+                &[("id", id), ("action", "install")],
+                "Try again",
+                "primary small",
+            );
             if v.action == "remove" {
-                btns.push_str(&button_form("/addon/plan", csrf, &[("id", id), ("action", "remove")], "Remove", "ghost small"));
+                btns.push_str(&button_form(
+                    "/addon/plan",
+                    csrf,
+                    &[("id", id), ("action", "remove")],
+                    "Remove",
+                    "ghost small",
+                ));
             }
             (btns, " <span class=\"st bad\">Failed</span>".to_owned())
         }
-        "unsupported" => (format!("<span class=\"you\">{}</span>", esc(&v.msg)), String::new()),
+        "unsupported" => (
+            format!("<span class=\"you\">{}</span>", esc(&v.msg)),
+            String::new(),
+        ),
         _ => {
             if v.msg.starts_with("failed") {
-                extra.push_str(&format!("<p class=\"note bad\">The last try did not work: {}</p>", esc(&v.msg)));
+                extra.push_str(&format!(
+                    "<p class=\"note bad\">The last try did not work: {}</p>",
+                    esc(&v.msg)
+                ));
                 if !v.log.is_empty() {
                     extra.push_str(&format!("<pre class=\"plan joblog\">{}</pre>", esc(&v.log)));
                 }
             }
-            (button_form("/addon/plan", csrf, &[("id", id), ("action", "install")], "Add", "primary small"), " <span class=\"st mute\">Not installed</span>".to_owned())
+            (
+                button_form(
+                    "/addon/plan",
+                    csrf,
+                    &[("id", id), ("action", "install")],
+                    "Add",
+                    "primary small",
+                ),
+                " <span class=\"st mute\">Not installed</span>".to_owned(),
+            )
         }
     }
 }
 
 /// Review of an add-on install or removal: exact steps, then the button.
 #[must_use]
-pub fn addon_review(id: &str, action: &str, plan: &str, hash: &str, csrf: &str, shell: &Shell) -> String {
+pub fn addon_review(
+    id: &str,
+    action: &str,
+    plan: &str,
+    hash: &str,
+    csrf: &str,
+    shell: &Shell,
+) -> String {
     let go = match action {
         "remove" => "Remove it now",
         "update" => "Update it now",
@@ -1159,14 +1955,26 @@ pub fn addon_review(id: &str, action: &str, plan: &str, hash: &str, csrf: &str, 
         esc(plan)
     );
     b.push_str("<div class=\"row\">");
-    b.push_str(&button_form("/addon/run", csrf, &[("id", id), ("action", action), ("hash", hash)], go, "primary"));
+    b.push_str(&button_form(
+        "/addon/run",
+        csrf,
+        &[("id", id), ("action", action), ("hash", hash)],
+        go,
+        "primary",
+    ));
     b.push_str("<a class=\"btn ghost\" href=\"/addons\">Cancel</a></div>");
     layout("Review add-on", "/addons", &b, shell)
 }
 
 /// Review page for locking secret files, with a put-back button when something was locked before.
 #[must_use]
-pub fn secrets_review(plan: &str, hash: &str, restorable: usize, csrf: &str, shell: &Shell) -> String {
+pub fn secrets_review(
+    plan: &str,
+    hash: &str,
+    restorable: usize,
+    csrf: &str,
+    shell: &Shell,
+) -> String {
     let mut b = format!(
         "<div class=\"top\"><h1>Protect secret files</h1></div>\
 <div class=\"card\"><h2>Exactly what will change</h2><p class=\"sub\">Nothing has happened yet. Only permissions change; no file is read, moved or edited.</p><pre class=\"plan\">{}</pre>\
@@ -1175,10 +1983,22 @@ pub fn secrets_review(plan: &str, hash: &str, restorable: usize, csrf: &str, she
     );
     b.push_str("<div class=\"row\">");
     if !plan.starts_with("Nothing to lock") {
-        b.push_str(&button_form("/secrets/lock", csrf, &[("hash", hash)], "Lock these files", "primary"));
+        b.push_str(&button_form(
+            "/secrets/lock",
+            csrf,
+            &[("hash", hash)],
+            "Lock these files",
+            "primary",
+        ));
     }
     if restorable > 0 {
-        b.push_str(&button_form("/secrets/restore", csrf, &[], &format!("Put back {restorable} locked file(s)"), "ghost"));
+        b.push_str(&button_form(
+            "/secrets/restore",
+            csrf,
+            &[],
+            &format!("Put back {restorable} locked file(s)"),
+            "ghost",
+        ));
     }
     b.push_str("<a class=\"btn ghost\" href=\"/fixes\">Back</a></div>");
     layout("Protect secret files", "/fixes", &b, shell)
@@ -1186,7 +2006,13 @@ pub fn secrets_review(plan: &str, hash: &str, restorable: usize, csrf: &str, she
 
 /// Review screen for tightening scheduled-job and SSH key-list permissions.
 #[must_use]
-pub fn perms_review(plan: &str, hash: &str, restorable: usize, csrf: &str, shell: &Shell) -> String {
+pub fn perms_review(
+    plan: &str,
+    hash: &str,
+    restorable: usize,
+    csrf: &str,
+    shell: &Shell,
+) -> String {
     let mut b = format!(
         "<div class=\"top\"><h1>Tighten scheduled jobs and SSH key lists</h1></div>\
 <div class=\"card\"><h2>Exactly what will change</h2><p class=\"sub\">Nothing has happened yet. Only permissions change; no file is read, moved or edited.</p><pre class=\"plan\">{}</pre>\
@@ -1195,10 +2021,22 @@ pub fn perms_review(plan: &str, hash: &str, restorable: usize, csrf: &str, shell
     );
     b.push_str("<div class=\"row\">");
     if !plan.starts_with("Nothing to tighten") {
-        b.push_str(&button_form("/perms/apply", csrf, &[("hash", hash)], "Tighten these", "primary"));
+        b.push_str(&button_form(
+            "/perms/apply",
+            csrf,
+            &[("hash", hash)],
+            "Tighten these",
+            "primary",
+        ));
     }
     if restorable > 0 {
-        b.push_str(&button_form("/perms/restore", csrf, &[], &format!("Put back {restorable} change(s)"), "ghost"));
+        b.push_str(&button_form(
+            "/perms/restore",
+            csrf,
+            &[],
+            &format!("Put back {restorable} change(s)"),
+            "ghost",
+        ));
     }
     b.push_str("<a class=\"btn ghost\" href=\"/fixes\">Back</a></div>");
     layout("Tighten permissions", "/fixes", &b, shell)
@@ -1207,7 +2045,16 @@ pub fn perms_review(plan: &str, hash: &str, restorable: usize, csrf: &str, shell
 /// A page that shows a block of text from the server (always escaped), with a way back.
 #[must_use]
 pub fn text_report(title: &str, back: &str, text: &str, shell: &Shell) -> String {
-    layout(title, back, &format!("<div class=\"top\"><h1>{}</h1></div><div class=\"card\"><pre class=\"plan\">{}</pre><a class=\"btn ghost\" href=\"{back}\">Back</a></div>", esc(title), esc(text)), shell)
+    layout(
+        title,
+        back,
+        &format!(
+            "<div class=\"top\"><h1>{}</h1></div><div class=\"card\"><pre class=\"plan\">{}</pre><a class=\"btn ghost\" href=\"{back}\">Back</a></div>",
+            esc(title),
+            esc(text)
+        ),
+        shell,
+    )
 }
 
 /// Temporary SSH keys: give access that ends by itself, and take it back.
@@ -1225,12 +2072,20 @@ Port forwarding is not allowed for these keys. Paste the <b>public</b> key only 
 <label>Their public key<input type=\"text\" name=\"key\" placeholder=\"ssh-ed25519 AAAA...\" maxlength=\"4000\" required></label></div>\
 <button class=\"btn primary\" type=\"submit\">Give access</button></form><p class=\"sub\">Root is refused: use a normal admin user.</p></div>");
     b.push_str("<div class=\"card\"><h2>Temporary keys now</h2>");
-    let rows: Vec<Vec<&str>> = list.lines().map(|l| l.split_whitespace().collect::<Vec<_>>()).filter(|f| f.len() >= 5 && f[0].len() == 8).collect();
+    let rows: Vec<Vec<&str>> = list
+        .lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>())
+        .filter(|f| f.len() >= 5 && f[0].len() == 8)
+        .collect();
     if rows.is_empty() {
         b.push_str("<p class=\"sub\">None.</p>");
     }
     for f in &rows {
-        let state = if f[1] == "expired" { "<span class=\"badge unk\">Expired</span>" } else { "<span class=\"badge rec\">Active</span>" };
+        let state = if f[1] == "expired" {
+            "<span class=\"badge unk\">Expired</span>"
+        } else {
+            "<span class=\"badge rec\">Active</span>"
+        };
         b.push_str(&format!(
             "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{state} <code>{}</code> <span class=\"dim\">{}</span></div><p class=\"sub\">Ends {} (server time, UTC) · {}</p></div><div class=\"fact\">{}</div></div>",
             esc(f[0]),
@@ -1241,7 +2096,13 @@ Port forwarding is not allowed for these keys. Paste the <b>public</b> key only 
         ));
     }
     if rows.iter().any(|f| f[1] == "expired") {
-        b.push_str(&button_form("/access/prune", csrf, &[], "Clean up expired keys", "btn small"));
+        b.push_str(&button_form(
+            "/access/prune",
+            csrf,
+            &[],
+            "Clean up expired keys",
+            "btn small",
+        ));
     }
     b.push_str("</div>");
     layout("Access", "/access", &b, shell)
@@ -1251,7 +2112,14 @@ Port forwarding is not allowed for these keys. Paste the <b>public</b> key only 
 fn nice_stamp(s: &str) -> String {
     let d = s.trim_end_matches('Z');
     if d.len() == 14 && d.chars().all(|c| c.is_ascii_digit()) {
-        format!("{}-{}-{} {}:{}", &d[0..4], &d[4..6], &d[6..8], &d[8..10], &d[10..12])
+        format!(
+            "{}-{}-{} {}:{}",
+            &d[0..4],
+            &d[4..6],
+            &d[6..8],
+            &d[8..10],
+            &d[10..12]
+        )
     } else {
         s.to_owned()
     }
@@ -1266,7 +2134,12 @@ mod access_tests {
         assert_eq!(nice_stamp("20261218173000Z"), "2026-12-18 17:30");
         assert_eq!(nice_stamp("x"), "x");
         let list = "0a1b2c3d  active   expires 20261218173000Z  /home/<script>alert(1)</script>/.ssh/authorized_keys\nNo temporary keys.\n";
-        let shell = Shell { fixes: None, pending: None, purpose: None, refresh: false };
+        let shell = Shell {
+            fixes: None,
+            pending: None,
+            purpose: None,
+            refresh: false,
+        };
         let html = access(list, "tok", &shell);
         assert!(!html.contains("<script>alert"), "path text must be escaped");
         assert!(html.contains("2026-12-18 17:30") && html.contains("/access/revoke"));
@@ -1276,19 +2149,26 @@ mod access_tests {
 /// Easy HTTPS: the sites Guard set up, and a form to add one.
 #[must_use]
 pub fn https_page(list: &str, installed: bool, csrf: &str, shell: &Shell) -> String {
-    let mut b = String::from("<div class=\"top\"><h1>Easy HTTPS <small>your app on a real https address</small></h1></div>");
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Easy HTTPS <small>your app on a real https address</small></h1></div>",
+    );
     if !installed {
         b.push_str("<div class=\"card\"><p>Easy HTTPS is not installed yet.</p><a class=\"btn\" href=\"/addons\">Open Add-ons</a></div>");
         return layout("Easy HTTPS", "/addons", &b, shell);
     }
     b.push_str("<p class=\"sub wide\">Visitors reach your app through Caddy, which gets and renews the certificate. Before adding a name: it must point to this server in DNS, and the firewall must allow ports 80 and 443. The app itself keeps listening only on this server.</p>");
-    b.push_str("<div class=\"card\"><h2>Add a site</h2><form method=\"post\" action=\"/https/add\">");
+    b.push_str(
+        "<div class=\"card\"><h2>Add a site</h2><form method=\"post\" action=\"/https/add\">",
+    );
     b.push_str(&csrf_field(csrf));
     b.push_str("<div class=\"stack\"><label>Name<input type=\"text\" name=\"domain\" placeholder=\"app.example.com\" maxlength=\"253\" required></label>\
 <label>Port your app listens on<input type=\"number\" name=\"port\" placeholder=\"3000\" min=\"1\" max=\"65535\" required></label></div>\
 <button class=\"btn primary\" type=\"submit\">Add site</button></form></div>");
     b.push_str("<div class=\"card\"><h2>Your sites</h2>");
-    let sites: Vec<(&str, &str)> = list.lines().filter_map(|l| l.split_once("  ->  127.0.0.1:")).collect();
+    let sites: Vec<(&str, &str)> = list
+        .lines()
+        .filter_map(|l| l.split_once("  ->  127.0.0.1:"))
+        .collect();
     if sites.is_empty() {
         b.push_str("<p class=\"sub\">None yet.</p>");
     }
@@ -1307,7 +2187,9 @@ pub fn https_page(list: &str, installed: bool, csrf: &str, shell: &Shell) -> Str
 /// Backups: set up, run, test restore, schedule.
 #[must_use]
 pub fn backup_page(status: &str, installed: bool, csrf: &str, shell: &Shell) -> String {
-    let mut b = String::from("<div class=\"top\"><h1>Backups <small>encrypted, and proven to restore</small></h1></div>");
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Backups <small>encrypted, and proven to restore</small></h1></div>",
+    );
     if !installed {
         b.push_str("<div class=\"card\"><p>The backup add-on is not installed yet.</p><a class=\"btn\" href=\"/addons\">Open Add-ons</a></div>");
         return layout("Backups", "/addons", &b, shell);
@@ -1321,7 +2203,13 @@ pub fn backup_page(status: &str, installed: bool, csrf: &str, shell: &Shell) -> 
 <button class=\"btn primary\" type=\"submit\">Set up backups</button></form></div>");
         return layout("Backups", "/addons", &b, shell);
     }
-    let get = |k: &str| status.lines().find_map(|l| l.strip_prefix(&format!("{k} "))).unwrap_or("").to_owned();
+    let get = |k: &str| {
+        status
+            .lines()
+            .find_map(|l| l.strip_prefix(&format!("{k} ")))
+            .unwrap_or("")
+            .to_owned()
+    };
     b.push_str(&format!("<div class=\"card\"><h2>Where</h2><p><code>{}</code></p><p class=\"sub\">Backs up: <code>{}</code></p></div>", esc(&get("repo")), esc(&get("sources"))));
     let line = |k: &str, label: &str| {
         let v = get(k);
@@ -1332,7 +2220,15 @@ pub fn backup_page(status: &str, installed: bool, csrf: &str, shell: &Shell) -> 
         } else {
             ("bad", v.clone())
         };
-        format!("<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{label}</div><p class=\"sub\">{}</p></div><div class=\"fact\"><span class=\"pill {cls}\">{}</span></div></div>", esc(&text), if cls == "ok" { "Good" } else { "Needs attention" })
+        format!(
+            "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{label}</div><p class=\"sub\">{}</p></div><div class=\"fact\"><span class=\"pill {cls}\">{}</span></div></div>",
+            esc(&text),
+            if cls == "ok" {
+                "Good"
+            } else {
+                "Needs attention"
+            }
+        )
     };
     b.push_str("<div class=\"card\"><h2>Last runs</h2>");
     b.push_str(&line("backup", "Backup"));
@@ -1340,14 +2236,32 @@ pub fn backup_page(status: &str, installed: bool, csrf: &str, shell: &Shell) -> 
     b.push_str("<p class=\"sub\">A backup counts only once a test restore has passed.</p></div>");
     b.push_str("<div class=\"card\"><h2>Do it now</h2><div class=\"row\">");
     b.push_str(&button_form("/backup/run", csrf, &[], "Back up now", "btn"));
-    b.push_str(&button_form("/backup/test", csrf, &[], "Test restore now", "ghost"));
+    b.push_str(&button_form(
+        "/backup/test",
+        csrf,
+        &[],
+        "Test restore now",
+        "ghost",
+    ));
     b.push_str("</div></div><div class=\"card\"><h2>Every night</h2>");
     if get("schedule") == "on" {
         b.push_str("<p><span class=\"pill ok\">On</span> A backup at night, a test restore once a week.</p>");
-        b.push_str(&button_form("/backup/schedule-off", csrf, &[], "Turn off", "ghost"));
+        b.push_str(&button_form(
+            "/backup/schedule-off",
+            csrf,
+            &[],
+            "Turn off",
+            "ghost",
+        ));
     } else {
         b.push_str("<p class=\"sub\">Off. Turn it on so backups happen without you.</p>");
-        b.push_str(&button_form("/backup/schedule-on", csrf, &[], "Turn on", "btn"));
+        b.push_str(&button_form(
+            "/backup/schedule-on",
+            csrf,
+            &[],
+            "Turn on",
+            "btn",
+        ));
     }
     b.push_str("</div>");
     layout("Backups", "/addons", &b, shell)
@@ -1356,17 +2270,29 @@ pub fn backup_page(status: &str, installed: bool, csrf: &str, shell: &Shell) -> 
 /// Code watch: choose project folders, scan now.
 #[must_use]
 pub fn code_page(status: &str, csrf: &str, shell: &Shell) -> String {
-    let mut b = String::from("<div class=\"top\"><h1>Code watch <small>known vulnerabilities in your packages</small></h1></div>");
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Code watch <small>known vulnerabilities in your packages</small></h1></div>",
+    );
     b.push_str("<p class=\"sub wide\">Guard reads the lock files in the folders you choose and asks the public OSV database about each package. <b>Only package names and versions leave this server</b>, once a day, nothing else. Guard never changes your project; it only tells you.</p>");
     if status.trim().starts_with("on") {
-        let get = |k: &str| status.lines().find_map(|l| l.strip_prefix(&format!("{k} "))).unwrap_or("").to_owned();
+        let get = |k: &str| {
+            status
+                .lines()
+                .find_map(|l| l.strip_prefix(&format!("{k} ")))
+                .unwrap_or("")
+                .to_owned()
+        };
         b.push_str(&format!("<div class=\"card\"><h2>Watching</h2><p><code>{}</code></p><p class=\"sub\">Last scan: {}. Known problems: {}.</p>", esc(&get("folders")), esc(&get("last")), esc(&get("known"))));
         b.push_str("<div class=\"row\">");
         b.push_str(&button_form("/code/scan", csrf, &[], "Scan now", "btn"));
         b.push_str(&button_form("/code/off", csrf, &[], "Turn off", "ghost"));
-        b.push_str("</div><p class=\"sub\">Turn on the phone alert for this in Settings.</p></div>");
+        b.push_str(
+            "</div><p class=\"sub\">Turn on the phone alert for this in Settings.</p></div>",
+        );
     } else {
-        b.push_str("<div class=\"card\"><h2>Turn on</h2><form method=\"post\" action=\"/code/on\">");
+        b.push_str(
+            "<div class=\"card\"><h2>Turn on</h2><form method=\"post\" action=\"/code/on\">",
+        );
         b.push_str(&csrf_field(csrf));
         b.push_str("<div class=\"stack\"><label>Project folders (one full path per line)<textarea name=\"folders\" rows=\"3\" placeholder=\"/var/www/shop\" required></textarea></label></div><button class=\"btn primary\" type=\"submit\">Turn on Code watch</button></form></div>");
     }
@@ -1377,15 +2303,40 @@ pub fn code_page(status: &str, csrf: &str, shell: &Shell) -> String {
 /// The opt-in version notice.
 #[must_use]
 pub fn updatecheck_page(status: &str, csrf: &str, shell: &Shell) -> String {
-    let get = |k: &str| status.lines().find_map(|l| l.strip_prefix(&format!("{k} "))).unwrap_or("").to_owned();
-    let mut b = String::from("<div class=\"top\"><h1>Version notice <small>is a newer Guard out?</small></h1></div>");
+    let get = |k: &str| {
+        status
+            .lines()
+            .find_map(|l| l.strip_prefix(&format!("{k} ")))
+            .unwrap_or("")
+            .to_owned()
+    };
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Version notice <small>is a newer Guard out?</small></h1></div>",
+    );
     b.push_str("<p class=\"sub wide\">Off by default. When on, once a week Guard fetches one small file that holds only a version number, from the https address you choose. Nothing else is sent. Guard never downloads or installs a new version; it only tells you.</p>");
-    b.push_str(&format!("<div class=\"card\"><h2>Your version</h2><p>{}</p>", esc(&get("version"))));
+    b.push_str(&format!(
+        "<div class=\"card\"><h2>Your version</h2><p>{}</p>",
+        esc(&get("version"))
+    ));
     if status.trim().starts_with("on") {
         b.push_str(&format!("<p class=\"sub\">Looks at <code>{}</code>. Last look: {}. Newest known: {}.</p><div class=\"row\">", esc(&get("address")), esc(&get("last")), esc(&get("newest"))));
-        b.push_str(&button_form("/updatecheck/now", csrf, &[], "Look now", "btn"));
-        b.push_str(&button_form("/updatecheck/off", csrf, &[], "Turn off", "ghost"));
-        b.push_str("</div><p class=\"sub\">Turn on the phone alert for this in Settings.</p></div>");
+        b.push_str(&button_form(
+            "/updatecheck/now",
+            csrf,
+            &[],
+            "Look now",
+            "btn",
+        ));
+        b.push_str(&button_form(
+            "/updatecheck/off",
+            csrf,
+            &[],
+            "Turn off",
+            "ghost",
+        ));
+        b.push_str(
+            "</div><p class=\"sub\">Turn on the phone alert for this in Settings.</p></div>",
+        );
     } else {
         b.push_str("</div><div class=\"card\"><h2>Turn on</h2><form method=\"post\" action=\"/updatecheck/on\">");
         b.push_str(&csrf_field(csrf));
@@ -1397,14 +2348,28 @@ pub fn updatecheck_page(status: &str, csrf: &str, shell: &Shell) -> String {
 /// Outgoing lock: on or off.
 #[must_use]
 pub fn outbound_page(on: bool, csrf: &str, shell: &Shell) -> String {
-    let mut b = String::from("<div class=\"top\"><h1>Outgoing lock <small>stop a hacked program from phoning home</small></h1></div>");
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Outgoing lock <small>stop a hacked program from phoning home</small></h1></div>",
+    );
     b.push_str("<p class=\"sub wide\">A reverse shell, a coin miner or a tricked AI tool has to make a new outgoing connection. This lets new outgoing connections use only ordinary ports (names, time, web, SSH for git) and blocks the rest. Answers to incoming connections always work, so your own login and your website are not affected. A reboot clears it, and you can turn it off here at any time.</p>");
     if on {
         b.push_str("<div class=\"card\"><p><span class=\"pill ok\">On</span></p>");
-        b.push_str(&button_form("/outbound/off", csrf, &[("back", "/outbound")], "Turn off", "ghost"));
+        b.push_str(&button_form(
+            "/outbound/off",
+            csrf,
+            &[("back", "/outbound")],
+            "Turn off",
+            "ghost",
+        ));
     } else {
         b.push_str("<div class=\"card\"><p><span class=\"pill mute\">Off</span> If a program of yours needs another outgoing port (mail, a database service), set it from a terminal: <code>sudo guard outbound on 587</code>.</p>");
-        b.push_str(&button_form("/outbound/on", csrf, &[("back", "/outbound")], "Turn on", "btn"));
+        b.push_str(&button_form(
+            "/outbound/on",
+            csrf,
+            &[("back", "/outbound")],
+            "Turn on",
+            "btn",
+        ));
     }
     b.push_str("</div>");
     layout("Outgoing lock", "/addons", &b, shell)
@@ -1413,10 +2378,18 @@ pub fn outbound_page(on: bool, csrf: &str, shell: &Shell) -> String {
 /// The rebuild file: export how this server is set up, and read the steps for a fresh one. Nothing is run.
 #[must_use]
 pub fn rebuild_page(csrf: &str, shell: &Shell) -> String {
-    let mut b = String::from("<div class=\"top\"><h1>Rebuild file <small>how to set up a new server like this one</small></h1></div>");
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Rebuild file <small>how to set up a new server like this one</small></h1></div>",
+    );
     b.push_str("<p class=\"sub wide\">After a hack the right move is a fresh server, not a cleanup. This writes down how this server is set up: purpose, protections, add-ons, alert channel. It holds no password, key, token or alert address. The steps are only shown: <b>Guard runs nothing</b> from this page.</p>");
     b.push_str("<div class=\"card\"><h2>1. Write the file</h2><p class=\"sub\">Shows the file for this server. Copy it into a file called <code>guard.toml</code> and keep it somewhere safe, off this server.</p>");
-    b.push_str(&button_form("/rebuild/export", csrf, &[], "Show the file", "primary"));
+    b.push_str(&button_form(
+        "/rebuild/export",
+        csrf,
+        &[],
+        "Show the file",
+        "primary",
+    ));
     b.push_str("</div><div class=\"card\"><h2>2. Read the steps for a new server</h2><p class=\"sub\">Paste a <code>guard.toml</code> (up to 4000 characters). Guard checks it and lists the exact commands you would run on the new server. It runs none of them.</p><form method=\"post\" action=\"/rebuild/plan\">");
     b.push_str(&csrf_field(csrf));
     b.push_str("<div class=\"stack\"><label>guard.toml<textarea name=\"file\" rows=\"10\" maxlength=\"4000\" required spellcheck=\"false\"></textarea></label></div><button class=\"btn primary\" type=\"submit\">Show the steps</button></form></div>");
@@ -1426,13 +2399,24 @@ pub fn rebuild_page(csrf: &str, shell: &Shell) -> String {
 /// Many servers in one table, from report files the owner collected. Guard never connects to another server.
 #[must_use]
 pub fn fleet_page(csrf: &str, shell: &Shell) -> String {
-    let mut b = String::from("<div class=\"top\"><h1>Many servers <small>one table, worst first</small></h1></div>");
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Many servers <small>one table, worst first</small></h1></div>",
+    );
     b.push_str("<p class=\"sub wide\">Guard holds no key to any other server and never connects to one. You collect each server's report yourself, in your own terminal, and put the files in one folder on this server. This page reads them and lists the servers worst first: most failing Must items, then lowest score.</p>");
     b.push_str("<div class=\"card\"><h2>1. Collect a report from each server</h2><p class=\"sub\">From your own computer, once per server:</p><pre class=\"plan\">");
-    b.push_str(&esc(&format!("ssh web-01 'sudo guard check --json' | sudo tee {}/web-01.json >/dev/null", crate::fleet::DIR)));
+    b.push_str(&esc(&format!(
+        "ssh web-01 'sudo guard check --json' | sudo tee {}/web-01.json >/dev/null",
+        crate::fleet::DIR
+    )));
     b.push_str("</pre><p class=\"sub\">The file name becomes the server's name in the table. Reports are read as plain text, never run, and anything odd in them is cleaned.</p></div>");
     b.push_str("<div class=\"card\"><h2>2. Show the table</h2>");
-    b.push_str(&button_form("/fleet/run", csrf, &[], "Read the reports", "primary"));
+    b.push_str(&button_form(
+        "/fleet/run",
+        csrf,
+        &[],
+        "Read the reports",
+        "primary",
+    ));
     b.push_str("</div>");
     layout("Many servers", "/addons", &b, shell)
 }
@@ -1440,7 +2424,9 @@ pub fn fleet_page(csrf: &str, shell: &Shell) -> String {
 /// Hardware or passkey SSH keys: the steps (done on your own computer) and a check of a pasted public key.
 #[must_use]
 pub fn hwkeys_page(result: Option<&str>, csrf: &str, shell: &Shell) -> String {
-    let mut b = String::from("<div class=\"top\"><h1>Hardware keys <small>a login key that cannot be copied</small></h1></div>");
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Hardware keys <small>a login key that cannot be copied</small></h1></div>",
+    );
     b.push_str("<p class=\"sub wide\">An ordinary SSH key is a file: a thief or a hacked laptop can copy it. A hardware (FIDO2 or passkey) key lives on a small device such as a YubiKey and needs a touch to log in, so a copied file is useless. The private part never leaves your device, so everything below happens on your own computer. Guard does not create the key and does not change who may log in from this page.</p>");
     b.push_str("<div class=\"card\"><h2>1. Create the key on your own computer</h2><pre class=\"plan\">ssh-keygen -t ed25519-sk -O resident -C \"my-yubikey\"</pre><p class=\"sub\">Plug the device in and touch it when asked. This writes a public key file ending in <code>.pub</code>. Needs OpenSSH 8.2 or newer on your computer and on this server.</p></div>");
     b.push_str("<div class=\"card\"><h2>2. Check the public key</h2><p class=\"sub\">Paste the contents of the <code>.pub</code> file (public part only, never the private file). Guard only reads the text and tells you whether it is a hardware key.</p><form method=\"post\" action=\"/hwkeys/check\">");
@@ -1457,8 +2443,16 @@ pub fn hwkeys_page(result: Option<&str>, csrf: &str, shell: &Shell) -> String {
 #[must_use]
 pub fn webfw_page(status: &str, recent: &str, csrf: &str, shell: &Shell) -> String {
     let first = status.lines().next().unwrap_or("off");
-    let get = |k: &str| status.lines().find_map(|l| l.strip_prefix(&format!("{k} "))).unwrap_or("").to_owned();
-    let mut b = String::from("<div class=\"top\"><h1>Web firewall <small>for your Apache websites</small></h1></div>");
+    let get = |k: &str| {
+        status
+            .lines()
+            .find_map(|l| l.strip_prefix(&format!("{k} ")))
+            .unwrap_or("")
+            .to_owned()
+    };
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Web firewall <small>for your Apache websites</small></h1></div>",
+    );
     if first == "off" || first.is_empty() {
         b.push_str("<div class=\"card\"><p>The web firewall is not installed yet.</p><a class=\"btn\" href=\"/addons\">Open Add-ons</a></div>");
         return layout("Web firewall", "/addons", &b, shell);
@@ -1468,17 +2462,33 @@ pub fn webfw_page(status: &str, recent: &str, csrf: &str, shell: &Shell) -> Stri
     match first {
         "block" => {
             b.push_str("<p><span class=\"pill ok\">Blocking</span> Requests the rules judge to be attacks are refused.</p>");
-            b.push_str(&button_form("/webfw/detect", csrf, &[], "Back to detect-only", "ghost"));
+            b.push_str(&button_form(
+                "/webfw/detect",
+                csrf,
+                &[],
+                "Back to detect-only",
+                "ghost",
+            ));
         }
         "detect" => {
             b.push_str("<p><span class=\"pill mute\">Detect-only</span> Attacks are logged, nothing is blocked.</p>");
             b.push_str(&format!("<p class=\"sub\">Requests that would have been blocked in the log so far: <b>{}</b>.</p>", esc(&get("would_block"))));
-            b.push_str(&button_form("/webfw/block", csrf, &[], "Start blocking", "btn"));
+            b.push_str(&button_form(
+                "/webfw/block",
+                csrf,
+                &[],
+                "Start blocking",
+                "btn",
+            ));
         }
-        _ => b.push_str("<p>The mode could not be read. Run <code>sudo guard webfw status</code>.</p>"),
+        _ => b.push_str(
+            "<p>The mode could not be read. Run <code>sudo guard webfw status</code>.</p>",
+        ),
     }
     if get("rules") == "no" {
-        b.push_str("<p class=\"sub\">The OWASP rule set was not found, so little will be recognised.</p>");
+        b.push_str(
+            "<p class=\"sub\">The OWASP rule set was not found, so little will be recognised.</p>",
+        );
     }
     b.push_str("</div><div class=\"card\"><h2>What it noticed</h2><pre class=\"plan\">");
     b.push_str(&esc(recent));

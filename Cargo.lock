@@ -402,6 +402,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "guard"
+version = "0.8.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "owo-colors",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tracing",
+ "tracing-subscriber",
+ "vps-ready",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

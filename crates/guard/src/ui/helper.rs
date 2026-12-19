@@ -37,14 +37,17 @@ pub struct SocketBackend {
 
 impl Backend for SocketBackend {
     fn call(&self, op: &str, args: &[&str]) -> Result<Answer, String> {
-        let mut stream = UnixStream::connect(&self.path).map_err(|e| format!("helper not reachable: {e}"))?;
+        let mut stream =
+            UnixStream::connect(&self.path).map_err(|e| format!("helper not reachable: {e}"))?;
         let mut line = format!("{}\t{op}", self.token);
         for a in args {
             line.push('\t');
             line.push_str(a);
         }
         line.push('\n');
-        stream.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+        stream
+            .write_all(line.as_bytes())
+            .map_err(|e| e.to_string())?;
         let mut reader = BufReader::new(stream);
         let mut first = String::new();
         reader.read_line(&mut first).map_err(|e| e.to_string())?;
@@ -113,7 +116,10 @@ fn run_timed(exe: &Path, args: &[&str], secs: u64, pending_ok: bool) -> Result<A
             Ok(Some(status)) => {
                 let body = read(&path);
                 let _ = std::fs::remove_file(&path);
-                return Ok(Answer { exit: status.code().unwrap_or(-1), body });
+                return Ok(Answer {
+                    exit: status.code().unwrap_or(-1),
+                    body,
+                });
             }
             Ok(None) => {}
             Err(e) => return Err(e.to_string()),
@@ -190,11 +196,18 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         ("settings_set", a) => {
             let s = super::settings::Settings::from_args(a)?;
             super::settings::save(Path::new(super::settings::FILE), &s)?;
-            Ok(Answer { exit: 0, body: String::new() })
+            Ok(Answer {
+                exit: 0,
+                body: String::new(),
+            })
         }
         ("addon_plan", [id, action]) if known_addon(id, action) => {
             let a = run_guard(exe, &["addon", "plan", action, id])?;
-            if a.exit == 0 { Ok(a) } else { Err(a.body.trim().to_owned()) }
+            if a.exit == 0 {
+                Ok(a)
+            } else {
+                Err(a.body.trim().to_owned())
+            }
         }
         ("addon_run", [id, action, hash]) if known_addon(id, action) => {
             let plan = run_guard(exe, &["addon", "plan", action, id])?;
@@ -205,23 +218,62 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
                 return Err("The plan changed since you looked at it. Open it again.".into());
             }
             spawn_detached(exe, &["addon", "run", action, id])?;
-            Ok(Answer { exit: 0, body: String::new() })
+            Ok(Answer {
+                exit: 0,
+                body: String::new(),
+            })
         }
-        ("addon_status", [id]) if crate::addons::IDS.contains(id) => run_guard(exe, &["addon", "status", id]),
-        ("addon_data", [id]) if crate::addons::IDS.contains(id) => run_timed(exe, &["addon", "data", id], if *id == "aide" { 290 } else { 25 }, false),
-        ("addon_accept", [id]) if *id == "aide" => run_timed(exe, &["addon", "accept", id], 290, false),
-        ("addon_unblock", [id, ip]) if *id == "crowdsec" && ip.parse::<std::net::IpAddr>().is_ok() => run_timed(exe, &["addon", "unblock", id, ip], 25, false),
-        ("watch_service", [action]) if ["install", "remove", "status"].contains(action) => run_timed(exe, &["watch-service", action], 90, false),
+        ("addon_status", [id]) if crate::addons::IDS.contains(id) => {
+            run_guard(exe, &["addon", "status", id])
+        }
+        ("addon_data", [id]) if crate::addons::IDS.contains(id) => run_timed(
+            exe,
+            &["addon", "data", id],
+            if *id == "aide" { 290 } else { 25 },
+            false,
+        ),
+        ("addon_accept", [id]) if *id == "aide" => {
+            run_timed(exe, &["addon", "accept", id], 290, false)
+        }
+        ("addon_unblock", [id, ip])
+            if *id == "crowdsec" && ip.parse::<std::net::IpAddr>().is_ok() =>
+        {
+            run_timed(exe, &["addon", "unblock", id, ip], 25, false)
+        }
+        ("watch_service", [action]) if ["install", "remove", "status"].contains(action) => {
+            run_timed(exe, &["watch-service", action], 90, false)
+        }
         ("updates_status", []) => run_timed(exe, &["updates", "status"], 90, false),
         ("updates_refresh", []) => run_timed(exe, &["updates", "refresh"], 170, false),
         ("speed_status", []) => run_timed(exe, &["speed", "status"], 25, false),
-        ("speed_set", [c, m]) if c.len() <= 3 && m.len() <= 2 && c.bytes().chain(m.bytes()).all(|b| b.is_ascii_digit()) => run_timed(exe, &["speed", "set", c, m], 25, false),
+        ("speed_set", [c, m])
+            if c.len() <= 3
+                && m.len() <= 2
+                && c.bytes().chain(m.bytes()).all(|b| b.is_ascii_digit()) =>
+        {
+            run_timed(exe, &["speed", "set", c, m], 25, false)
+        }
         ("decoys_status", []) => run_timed(exe, &["decoys", "status"], 25, false),
-        ("decoys_do", [action]) if ["plant", "remove", "ai-on", "ai-off"].contains(action) => run_timed(exe, &["decoys", action], 25, false),
+        ("decoys_do", [action]) if ["plant", "remove", "ai-on", "ai-off"].contains(action) => {
+            run_timed(exe, &["decoys", action], 25, false)
+        }
         ("secrets_plan", []) => run_timed(exe, &["secrets", "plan"], 60, false),
-        ("secrets_lock", [hash]) if !hash.is_empty() && hash.chars().all(|c| c.is_ascii_hexdigit()) => run_timed(exe, &["secrets", "lock", hash], 60, false),
+        ("secrets_lock", [hash])
+            if !hash.is_empty() && hash.chars().all(|c| c.is_ascii_hexdigit()) =>
+        {
+            run_timed(exe, &["secrets", "lock", hash], 60, false)
+        }
         ("codewatch_status", []) => run_timed(exe, &["codewatch", "status"], 20, false),
-        ("codewatch_on", folders) if !folders.is_empty() && folders.len() <= 10 && folders.iter().all(|p| p.starts_with('/') && p.len() <= 200 && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"/_.-".contains(&b))) => {
+        ("codewatch_on", folders)
+            if !folders.is_empty()
+                && folders.len() <= 10
+                && folders.iter().all(|p| {
+                    p.starts_with('/')
+                        && p.len() <= 200
+                        && p.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"/_.-".contains(&b))
+                }) =>
+        {
             let mut a = vec!["codewatch", "on"];
             a.extend(folders.iter().copied());
             run_timed(exe, &a, 30, false)
@@ -229,7 +281,14 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         ("codewatch_off", []) => run_timed(exe, &["codewatch", "off"], 20, false),
         ("codewatch_scan", []) => run_timed(exe, &["codewatch", "scan"], 400, false),
         ("updatecheck_status", []) => run_timed(exe, &["updatecheck", "status"], 20, false),
-        ("updatecheck_on", [u]) if u.starts_with("https://") && u.len() <= 200 && u.bytes().all(|b| b.is_ascii_alphanumeric() || b"/:._-?=&%~+".contains(&b)) => run_timed(exe, &["updatecheck", "on", u], 20, false),
+        ("updatecheck_on", [u])
+            if u.starts_with("https://")
+                && u.len() <= 200
+                && u.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"/:._-?=&%~+".contains(&b)) =>
+        {
+            run_timed(exe, &["updatecheck", "on", u], 20, false)
+        }
         ("updatecheck_off", []) => run_timed(exe, &["updatecheck", "off"], 20, false),
         ("updatecheck_now", []) => run_timed(exe, &["updatecheck", "now"], 60, false),
         ("areas", []) => run_timed(exe, &["areas"], 120, false),
@@ -259,16 +318,30 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
             Ok(a)
         }
         ("https_list", []) => run_timed(exe, &["https", "list"], 20, false),
-        ("https_remove", [d]) if crate::https::valid_domain(d) => run_timed(exe, &["https", "remove", d], 40, false),
-        ("https_add", [d, p]) if crate::https::valid_domain(d) && p.parse::<u16>().is_ok_and(crate::https::valid_port) => run_timed(exe, &["https", "add", d, p], 60, false),
+        ("https_remove", [d]) if crate::https::valid_domain(d) => {
+            run_timed(exe, &["https", "remove", d], 40, false)
+        }
+        ("https_add", [d, p])
+            if crate::https::valid_domain(d)
+                && p.parse::<u16>().is_ok_and(crate::https::valid_port) =>
+        {
+            run_timed(exe, &["https", "add", d, p], 60, false)
+        }
         ("keys_list", []) => run_timed(exe, &["keys", "list"], 20, false),
         ("keys_prune", []) => run_timed(exe, &["keys", "prune"], 20, false),
-        ("keys_revoke", [id]) if id.len() == 8 && id.chars().all(|c| c.is_ascii_hexdigit()) => run_timed(exe, &["keys", "revoke", id], 20, false),
+        ("keys_revoke", [id]) if id.len() == 8 && id.chars().all(|c| c.is_ascii_hexdigit()) => {
+            run_timed(exe, &["keys", "revoke", id], 20, false)
+        }
         ("keys_add", [user, hours, key])
             if !user.is_empty()
                 && user.len() <= 32
-                && user.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
-                && user.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+                && user
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_ascii_alphanumeric())
+                && user
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
                 && hours.len() <= 3
                 && hours.chars().all(|c| c.is_ascii_digit())
                 && key.len() <= 4000
@@ -282,10 +355,23 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         ("rebuild_export", []) => run_timed(exe, &["rebuild", "export"], 30, false),
         ("perms_plan", []) => run_timed(exe, &["perms", "plan"], 30, false),
         ("perms_count", []) => run_timed(exe, &["perms", "count"], 20, false),
-        ("perms_apply", [hash]) if !hash.is_empty() && hash.chars().all(|c| c.is_ascii_hexdigit()) => run_timed(exe, &["perms", "apply", hash], 30, false),
+        ("perms_apply", [hash])
+            if !hash.is_empty() && hash.chars().all(|c| c.is_ascii_hexdigit()) =>
+        {
+            run_timed(exe, &["perms", "apply", hash], 30, false)
+        }
         ("perms_restore", []) => run_timed(exe, &["perms", "restore"], 30, false),
         ("backup_status", []) => run_timed(exe, &["backup", "status"], 20, false),
-        ("backup_setup", [repo, sources @ ..]) if !sources.is_empty() && sources.len() <= 10 && std::iter::once(repo).chain(sources.iter()).all(|p| p.starts_with('/') && p.len() <= 200 && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"/_.-".contains(&b))) => {
+        ("backup_setup", [repo, sources @ ..])
+            if !sources.is_empty()
+                && sources.len() <= 10
+                && std::iter::once(repo).chain(sources.iter()).all(|p| {
+                    p.starts_with('/')
+                        && p.len() <= 200
+                        && p.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"/_.-".contains(&b))
+                }) =>
+        {
             let mut a = vec!["backup", "setup", *repo];
             a.extend(sources.iter().copied());
             run_timed(exe, &a, 180, false)
@@ -295,8 +381,17 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         ("backup_schedule_on", []) => run_timed(exe, &["backup", "schedule", "on"], 60, false),
         ("backup_schedule_off", []) => run_timed(exe, &["backup", "schedule", "off"], 60, false),
         ("webshell_list", []) => run_timed(exe, &["webshell", "list"], 25, false),
-        ("webshell_quarantine", [path]) if path.starts_with('/') => run_timed(exe, &["webshell", "quarantine", path], 25, false),
-        ("webshell_restore", [name]) if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_') => run_timed(exe, &["webshell", "restore", name], 25, false),
+        ("webshell_quarantine", [path]) if path.starts_with('/') => {
+            run_timed(exe, &["webshell", "quarantine", path], 25, false)
+        }
+        ("webshell_restore", [name])
+            if !name.is_empty()
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_') =>
+        {
+            run_timed(exe, &["webshell", "restore", name], 25, false)
+        }
         ("alert_test", []) => run_timed(exe, &["alerts", "--test"], 30, false),
         ("watch_status", []) => Ok(Answer {
             exit: 0,
@@ -304,7 +399,10 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         }),
         // Is the engine free? While an apply waits for confirm it holds the lock,
         // so a history call that does not finish in 3 seconds means "still waiting".
-        ("probe", []) => run_timed(exe, &["history"], 3, false).map(|a| Answer { exit: a.exit, body: String::new() }),
+        ("probe", []) => run_timed(exe, &["history"], 3, false).map(|a| Answer {
+            exit: a.exit,
+            body: String::new(),
+        }),
         _ => Err("refused: unknown operation".into()),
     }
 }
@@ -318,7 +416,11 @@ pub fn serve(exe: PathBuf, path: &Path, token: String, owner_uid: u32) -> std::i
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
         let mut line = String::new();
-        if BufReader::new(&stream).take(2048).read_line(&mut line).is_err() {
+        if BufReader::new(&stream)
+            .take(2048)
+            .read_line(&mut line)
+            .is_err()
+        {
             continue;
         }
         let parts: Vec<&str> = line.trim_end_matches('\n').split('\t').collect();
@@ -385,12 +487,18 @@ mod tests {
 
     #[test]
     fn apply_waiting_for_confirm_returns_quickly_with_exit_4() {
-        let exe = script("pending", "echo 'Changes are live. Run guard confirm'; sleep 3");
+        let exe = script(
+            "pending",
+            "echo 'Changes are live. Run guard confirm'; sleep 3",
+        );
         let started = Instant::now();
         let a = run_timed(&exe, &[], 30, true).unwrap();
         assert_eq!(a.exit, 4);
         assert!(a.body.contains("Changes are live"));
-        assert!(started.elapsed() < Duration::from_secs(2), "must not wait for the child");
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "must not wait for the child"
+        );
         let _ = std::fs::remove_file(exe);
     }
 

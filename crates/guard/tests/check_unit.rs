@@ -136,13 +136,21 @@ fn world_readable_env_fails_secrets() {
         .expect("secret");
     assert_eq!(secret.status, Status::Fail);
     assert!(secret.explanation.contains("/var/www/.env"));
-    assert!(!serde_json::to_string(secret).unwrap().contains("do-not-print"));
+    assert!(
+        !serde_json::to_string(secret)
+            .unwrap()
+            .contains("do-not-print")
+    );
 }
 
 #[test]
 fn public_cert_names_are_not_secrets() {
-    assert!(!secret_name_for_test(&Path::new("/etc/ssl/certs/fullchain.pem").to_path_buf()));
-    assert!(!secret_name_for_test(&Path::new("/etc/ssl/certs/site.crt").to_path_buf()));
+    assert!(!secret_name_for_test(
+        &Path::new("/etc/ssl/certs/fullchain.pem").to_path_buf()
+    ));
+    assert!(!secret_name_for_test(
+        &Path::new("/etc/ssl/certs/site.crt").to_path_buf()
+    ));
 }
 
 #[test]

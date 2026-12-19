@@ -51,19 +51,40 @@ pub fn curl_config(s: &Settings, host: &str, alert: &Alert) -> Result<String, St
     match s.channel.as_str() {
         "ntfy" => {
             c.push_str(&format!("url = {}\n", quote(&s.target)));
-            c.push_str(&format!("header = {}\n", quote(&format!("Title: Guard on {}", tidy(host, 60)))));
-            c.push_str(&format!("data-raw = {}\n", quote(&format!("{title}\n{body}"))));
+            c.push_str(&format!(
+                "header = {}\n",
+                quote(&format!("Title: Guard on {}", tidy(host, 60)))
+            ));
+            c.push_str(&format!(
+                "data-raw = {}\n",
+                quote(&format!("{title}\n{body}"))
+            ));
         }
         "webhook" => {
             let json = serde_json::json!({ "text": text, "title": title, "body": body, "host": tidy(host, 60) });
             c.push_str(&format!("url = {}\n", quote(&s.target)));
-            c.push_str(&format!("header = {}\n", quote("Content-Type: application/json")));
+            c.push_str(&format!(
+                "header = {}\n",
+                quote("Content-Type: application/json")
+            ));
             c.push_str(&format!("data-raw = {}\n", quote(&json.to_string())));
         }
         "telegram" => {
-            c.push_str(&format!("url = {}\n", quote(&format!("https://api.telegram.org/bot{}/sendMessage", s.target))));
-            c.push_str(&format!("data-urlencode = {}\n", quote(&format!("chat_id={}", s.chat))));
-            c.push_str(&format!("data-urlencode = {}\n", quote(&format!("text={text}"))));
+            c.push_str(&format!(
+                "url = {}\n",
+                quote(&format!(
+                    "https://api.telegram.org/bot{}/sendMessage",
+                    s.target
+                ))
+            ));
+            c.push_str(&format!(
+                "data-urlencode = {}\n",
+                quote(&format!("chat_id={}", s.chat))
+            ));
+            c.push_str(&format!(
+                "data-urlencode = {}\n",
+                quote(&format!("text={text}"))
+            ));
         }
         _ => return Err("No alert channel is chosen. Pick one in Settings.".into()),
     }
@@ -96,7 +117,9 @@ pub fn send_with(curl: &Path, s: &Settings, host: &str, alert: &Alert) -> Result
         .spawn()
         .map_err(|e| format!("could not run curl: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(config.as_bytes()).map_err(|e| e.to_string())?;
+        stdin
+            .write_all(config.as_bytes())
+            .map_err(|e| e.to_string())?;
     }
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if out.status.success() {
@@ -106,7 +129,10 @@ pub fn send_with(curl: &Path, s: &Settings, host: &str, alert: &Alert) -> Result
         let msg = String::from_utf8_lossy(&out.stderr);
         let line = msg.lines().next().unwrap_or("send failed");
         let hide = |t: &str| t.replace(&s.target, "[address]");
-        Err(format!("The alert was not delivered: {}", tidy(&hide(line), 160)))
+        Err(format!(
+            "The alert was not delivered: {}",
+            tidy(&hide(line), 160)
+        ))
     }
 }
 
@@ -119,7 +145,9 @@ pub fn send(s: &Settings, host: &str, alert: &Alert) -> Result<(), String> {
         .iter()
         .map(Path::new)
         .find(|p| p.exists())
-        .ok_or("curl is not installed. Install it (for example: apt install curl) and try again.")?;
+        .ok_or(
+            "curl is not installed. Install it (for example: apt install curl) and try again.",
+        )?;
     send_with(curl, s, host, alert)
 }
 
@@ -133,27 +161,55 @@ mod tests {
     }
 
     fn alert() -> Alert {
-        Alert { title: "New login".into(), body: "root from 203.0.113.9\n\"quoted\" \\ back".into() }
+        Alert {
+            title: "New login".into(),
+            body: "root from 203.0.113.9\n\"quoted\" \\ back".into(),
+        }
     }
 
     #[test]
     fn builds_each_channel_and_escapes_text() {
-        let n = curl_config(&settings("ntfy", "https://ntfy.sh/topic-x", "-"), "web1", &alert()).unwrap();
+        let n = curl_config(
+            &settings("ntfy", "https://ntfy.sh/topic-x", "-"),
+            "web1",
+            &alert(),
+        )
+        .unwrap();
         assert!(n.contains("url = \"https://ntfy.sh/topic-x\""));
-        assert!(n.contains("data-raw = \"New login\\nroot from 203.0.113.9 \\\"quoted\\\" \\\\ back\""), "{n}");
-        let t = curl_config(&settings("telegram", "123456:ABC_d", "-100200"), "web1", &alert()).unwrap();
+        assert!(
+            n.contains("data-raw = \"New login\\nroot from 203.0.113.9 \\\"quoted\\\" \\\\ back\""),
+            "{n}"
+        );
+        let t = curl_config(
+            &settings("telegram", "123456:ABC_d", "-100200"),
+            "web1",
+            &alert(),
+        )
+        .unwrap();
         assert!(t.contains("https://api.telegram.org/bot123456:ABC_d/sendMessage"));
         assert!(t.contains("chat_id=-100200"));
-        let w = curl_config(&settings("webhook", "https://hooks.example.com/x", "-"), "web1", &alert()).unwrap();
+        let w = curl_config(
+            &settings("webhook", "https://hooks.example.com/x", "-"),
+            "web1",
+            &alert(),
+        )
+        .unwrap();
         assert!(w.contains("Content-Type: application/json"));
         assert!(curl_config(&Settings::parse(""), "web1", &alert()).is_err());
     }
 
     #[test]
     fn hostile_text_cannot_add_config_lines() {
-        let a = Alert { title: "x\"\nurl = \"https://evil.example/\"".into(), body: "@/etc/shadow".into() };
+        let a = Alert {
+            title: "x\"\nurl = \"https://evil.example/\"".into(),
+            body: "@/etc/shadow".into(),
+        };
         let c = curl_config(&settings("ntfy", "https://ntfy.sh/t", "-"), "h", &a).unwrap();
-        assert_eq!(c.lines().filter(|l| l.starts_with("url =")).count(), 1, "{c}");
+        assert_eq!(
+            c.lines().filter(|l| l.starts_with("url =")).count(),
+            1,
+            "{c}"
+        );
         assert!(c.contains("data-raw"), "raw data never reads files");
     }
 
@@ -165,7 +221,10 @@ mod tests {
         let out = dir.join("seen");
         std::fs::write(
             &fake,
-            format!("#!/bin/sh\necho \"$@\" > {0}.args\ncat > {0}.stdin\n", out.display()),
+            format!(
+                "#!/bin/sh\necho \"$@\" > {0}.args\ncat > {0}.stdin\n",
+                out.display()
+            ),
         )
         .unwrap();
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -173,7 +232,10 @@ mod tests {
         send_with(&fake, &s, "web1", &alert()).unwrap();
         let args = std::fs::read_to_string(dir.join("seen.args")).unwrap();
         let stdin = std::fs::read_to_string(dir.join("seen.stdin")).unwrap();
-        assert!(!args.contains("TOPSECRET"), "token must not be in arguments: {args}");
+        assert!(
+            !args.contains("TOPSECRET"),
+            "token must not be in arguments: {args}"
+        );
         assert!(args.contains("--proto =https") && args.contains("--max-redirs 0"));
         assert!(stdin.contains("TOPSECRETtoken"));
         let _ = std::fs::remove_dir_all(dir);

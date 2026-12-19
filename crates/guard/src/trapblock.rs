@@ -34,10 +34,23 @@ pub fn rules() -> String {
 #[must_use]
 pub fn blockable(ip: IpAddr) -> bool {
     match ip {
-        IpAddr::V4(v) => !(v.is_loopback() || v.is_private() || v.is_link_local() || v.is_unspecified() || v.is_broadcast() || v.is_multicast() || v.octets()[0] == 100 && (64..128).contains(&v.octets()[1])),
+        IpAddr::V4(v) => {
+            !(v.is_loopback()
+                || v.is_private()
+                || v.is_link_local()
+                || v.is_unspecified()
+                || v.is_broadcast()
+                || v.is_multicast()
+                || v.octets()[0] == 100 && (64..128).contains(&v.octets()[1]))
+        }
         IpAddr::V6(v) => {
             let s = v.segments();
-            !(v.is_loopback() || v.is_unspecified() || v.is_multicast() || s[0] & 0xfe00 == 0xfc00 || s[0] & 0xffc0 == 0xfe80 || v.to_ipv4_mapped().is_some())
+            !(v.is_loopback()
+                || v.is_unspecified()
+                || v.is_multicast()
+                || s[0] & 0xfe00 == 0xfc00
+                || s[0] & 0xffc0 == 0xfe80
+                || v.to_ipv4_mapped().is_some())
         }
     }
 }
@@ -45,7 +58,14 @@ pub fn blockable(ip: IpAddr) -> bool {
 /// The SSH ports from `sshd_config` text (22 when none is set).
 #[must_use]
 pub fn ssh_ports(config: &str) -> Vec<u16> {
-    let mut p: Vec<u16> = config.lines().filter_map(|l| l.trim().strip_prefix("Port ").and_then(|v| v.trim().parse().ok())).collect();
+    let mut p: Vec<u16> = config
+        .lines()
+        .filter_map(|l| {
+            l.trim()
+                .strip_prefix("Port ")
+                .and_then(|v| v.trim().parse().ok())
+        })
+        .collect();
     if p.is_empty() {
         p.push(22);
     }
@@ -55,25 +75,45 @@ pub fn ssh_ports(config: &str) -> Vec<u16> {
 /// Peer addresses in `ss -Htn state established` output whose local port is one of `ports`.
 #[must_use]
 pub fn ssh_peers(ss: &str, ports: &[u16]) -> Vec<IpAddr> {
-    let strip = |a: &str| a.trim_start_matches('[').rsplit_once(':').map(|(h, p)| (h.trim_end_matches(']').to_owned(), p.to_owned()));
+    let strip = |a: &str| {
+        a.trim_start_matches('[')
+            .rsplit_once(':')
+            .map(|(h, p)| (h.trim_end_matches(']').to_owned(), p.to_owned()))
+    };
     ss.lines()
         .filter_map(|l| {
             let f: Vec<&str> = l.split_whitespace().collect();
             let (local, peer) = (f.get(2)?, f.get(3)?);
             let (_, lp) = strip(local)?;
             let (ph, _) = strip(peer)?;
-            ports.contains(&lp.parse().ok()?).then(|| ph.split('%').next().unwrap_or("").parse().ok()).flatten()
+            ports
+                .contains(&lp.parse().ok()?)
+                .then(|| ph.split('%').next().unwrap_or("").parse().ok())
+                .flatten()
         })
         .collect()
 }
 
 fn tool(name: &str) -> Option<&'static str> {
-    ["/usr/sbin", "/sbin", "/usr/bin", "/bin"].iter().map(|d| format!("{d}/{name}")).find(|p| Path::new(p).exists()).map(|p| &*Box::leak(p.into_boxed_str()))
+    ["/usr/sbin", "/sbin", "/usr/bin", "/bin"]
+        .iter()
+        .map(|d| format!("{d}/{name}"))
+        .find(|p| Path::new(p).exists())
+        .map(|p| &*Box::leak(p.into_boxed_str()))
 }
 
 fn out(name: &str, args: &[&str]) -> Option<String> {
-    let o = Command::new(tool(name)?).args(args).env_clear().env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin").stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
-    o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
+    let o = Command::new(tool(name)?)
+        .args(args)
+        .env_clear()
+        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    o.status
+        .success()
+        .then(|| String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
 /// Whether the table exists now.
@@ -87,19 +127,29 @@ fn enabled() -> bool {
 }
 
 fn ensure() -> Result<(), String> {
-    if table_exists() { Ok(()) } else { nft(Some(&rules()), &["-f", "-"]) }
+    if table_exists() {
+        Ok(())
+    } else {
+        nft(Some(&rules()), &["-f", "-"])
+    }
 }
 
 /// Switch on.
 pub fn on() -> Result<(), String> {
     ensure()?;
-    std::fs::create_dir_all("/var/lib/guard").and_then(|()| std::fs::write(MARKER, "on\n")).map_err(|e| e.to_string())
+    std::fs::create_dir_all("/var/lib/guard")
+        .and_then(|()| std::fs::write(MARKER, "on\n"))
+        .map_err(|e| e.to_string())
 }
 
 /// Switch off and let everyone back in.
 pub fn off() -> Result<(), String> {
     let _ = std::fs::remove_file(MARKER);
-    if table_exists() { nft(None, &["delete", "table", "inet", TABLE]) } else { Ok(()) }
+    if table_exists() {
+        nft(None, &["delete", "table", "inet", TABLE])
+    } else {
+        Ok(())
+    }
 }
 
 /// Called when someone used the trap. Does nothing unless switched on. Returns whether the address was blocked.
@@ -108,14 +158,22 @@ pub fn block(ip: IpAddr) -> bool {
         return false;
     }
     let ports = ssh_ports(&std::fs::read_to_string("/etc/ssh/sshd_config").unwrap_or_default());
-    if out("ss", &["-Htn", "state", "established"]).is_some_and(|s| ssh_peers(&s, &ports).contains(&ip)) {
+    if out("ss", &["-Htn", "state", "established"])
+        .is_some_and(|s| ssh_peers(&s, &ports).contains(&ip))
+    {
         return false;
     }
     if ensure().is_err() {
         return false;
     }
     let set = if ip.is_ipv4() { "bad4" } else { "bad6" };
-    nft(Some(&format!("add element inet {TABLE} {set} {{ {ip} timeout {HOURS}h }}\n")), &["-f", "-"]).is_ok()
+    nft(
+        Some(&format!(
+            "add element inet {TABLE} {set} {{ {ip} timeout {HOURS}h }}\n"
+        )),
+        &["-f", "-"],
+    )
+    .is_ok()
 }
 
 /// How many addresses are blocked now.
@@ -124,7 +182,10 @@ pub fn blocked() -> Vec<String> {
     let mut v = Vec::new();
     for set in ["bad4", "bad6"] {
         if let Some(t) = out("nft", &["list", "set", "inet", TABLE, set]) {
-            for tok in t.split(|c: char| c.is_whitespace() || c == ',' || c == '{' || c == '}').filter_map(|t| t.parse::<IpAddr>().ok()) {
+            for tok in t
+                .split(|c: char| c.is_whitespace() || c == ',' || c == '{' || c == '}')
+                .filter_map(|t| t.parse::<IpAddr>().ok())
+            {
                 v.push(tok.to_string());
             }
         }
@@ -170,7 +231,20 @@ mod tests {
         for ok in ["203.0.113.9", "8.8.8.8", "2001:db8::1"] {
             assert!(blockable(ok.parse().unwrap()), "{ok}");
         }
-        for no in ["127.0.0.1", "10.1.2.3", "192.168.0.5", "172.16.0.1", "169.254.1.1", "100.64.0.1", "0.0.0.0", "::1", "fe80::1", "fd00::5", "::ffff:10.0.0.1", "224.0.0.1"] {
+        for no in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "192.168.0.5",
+            "172.16.0.1",
+            "169.254.1.1",
+            "100.64.0.1",
+            "0.0.0.0",
+            "::1",
+            "fe80::1",
+            "fd00::5",
+            "::ffff:10.0.0.1",
+            "224.0.0.1",
+        ] {
             assert!(!blockable(no.parse().unwrap()), "{no}");
         }
     }
@@ -181,12 +255,22 @@ mod tests {
         assert_eq!(ssh_ports("PermitRootLogin no\n"), vec![22]);
         let ss = "0 0 10.0.0.2:22 198.51.100.7:50122\n0 0 10.0.0.2:443 203.0.113.9:4000\n0 0 [2001:db8::2]:22 [2001:db8::9]:555\n";
         let peers = ssh_peers(ss, &[22]);
-        assert_eq!(peers, vec!["198.51.100.7".parse::<IpAddr>().unwrap(), "2001:db8::9".parse().unwrap()]);
+        assert_eq!(
+            peers,
+            vec![
+                "198.51.100.7".parse::<IpAddr>().unwrap(),
+                "2001:db8::9".parse().unwrap()
+            ]
+        );
     }
 
     #[test]
     fn the_rules_drop_only_new_connections_from_the_sets() {
         let r = rules();
-        assert!(r.contains("ip saddr @bad4 ct state new") && r.contains("flags timeout") && !r.contains("established"));
+        assert!(
+            r.contains("ip saddr @bad4 ct state new")
+                && r.contains("flags timeout")
+                && !r.contains("established")
+        );
     }
 }

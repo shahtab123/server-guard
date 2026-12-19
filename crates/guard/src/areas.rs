@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use crate::check::{kev_options, run_check_on_root, CheckOptions, CheckReport};
+use crate::check::{CheckOptions, CheckReport, kev_options, run_check_on_root};
 use crate::finding::Status;
 
 /// Area name, SOC 2 criterion, ISO 27001:2022 control.
@@ -25,7 +25,14 @@ pub fn area_of(id: &str) -> Area {
         "PERS-001" | "PERS-002" | "LOG-001" | "TIME-001" => WATCH,
         _ if id.starts_with("SSH-") || id.starts_with("ACCT-") => LOGIN,
         _ if id.starts_with("UPD-") => CURRENT,
-        _ if id.starts_with("FW-") || id.starts_with("NET-") || id.starts_with("EXP-") || id.starts_with("CONT-") || id == "WEB-001" => REACH,
+        _ if id.starts_with("FW-")
+            || id.starts_with("NET-")
+            || id.starts_with("EXP-")
+            || id.starts_with("CONT-")
+            || id == "WEB-001" =>
+        {
+            REACH
+        }
         _ => SETTINGS,
     }
 }
@@ -36,7 +43,7 @@ pub fn render(r: &CheckReport) -> String {
     let mut areas: Vec<(Area, u32, u32, Vec<String>)> = Vec::new();
     for f in r.findings.iter().filter(|f| f.status != Status::Skip) {
         let a = area_of(&f.id);
-        let i = areas.iter().position(|x| x.0 .0 == a.0).unwrap_or_else(|| {
+        let i = areas.iter().position(|x| x.0.0 == a.0).unwrap_or_else(|| {
             areas.push((a, 0, 0, Vec::new()));
             areas.len() - 1
         });
@@ -48,9 +55,13 @@ pub fn render(r: &CheckReport) -> String {
             }
         }
     }
-    let mut s = String::from("Your results grouped by what an auditor or customer asks about.\nThis is a guide for talking to them, not an audit or a certificate.\n\n");
+    let mut s = String::from(
+        "Your results grouped by what an auditor or customer asks about.\nThis is a guide for talking to them, not an audit or a certificate.\n\n",
+    );
     for ((name, soc, iso), ok, bad, titles) in &areas {
-        s.push_str(&format!("{name}  (SOC 2 {soc}; ISO 27001 {iso})\n  {ok} fine, {bad} to fix\n"));
+        s.push_str(&format!(
+            "{name}  (SOC 2 {soc}; ISO 27001 {iso})\n  {ok} fine, {bad} to fix\n"
+        ));
         for t in titles {
             s.push_str(&format!("  - {t}\n"));
         }
@@ -62,7 +73,10 @@ pub fn render(r: &CheckReport) -> String {
 /// `sudo guard areas`.
 pub fn cli() -> anyhow::Result<u8> {
     anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
-    let options = CheckOptions { kev: kev_options(None, None, false, false, None), breakin: false };
+    let options = CheckOptions {
+        kev: kev_options(None, None, false, false, None),
+        breakin: false,
+    };
     print!("{}", render(&run_check_on_root(Path::new("/"), &options)?));
     Ok(0)
 }

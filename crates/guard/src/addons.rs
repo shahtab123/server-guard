@@ -25,7 +25,8 @@ const STEP_LIMIT: Duration = Duration::from_secs(900);
 const CROWDSEC_KEY_URL: &str = "https://packagecloud.io/crowdsec/crowdsec/gpgkey";
 /// SHA-256 of the CrowdSec repository key (fingerprints 6A89E3C2303A901A889971D3376ED5326E93CD0C
 /// and C358C5638A13ACC3A665A9419EB2753BF09DFB77), checked 2026-12-17.
-const CROWDSEC_KEY_SHA256: &str = "cd5729fe6f95d29efc48f1cfe63e0d4a3088506cf99f3cf74b572c4b70429980";
+const CROWDSEC_KEY_SHA256: &str =
+    "cd5729fe6f95d29efc48f1cfe63e0d4a3088506cf99f3cf74b572c4b70429980";
 const CROWDSEC_KEY_FILE: &str = "/usr/share/keyrings/crowdsec.asc";
 const CROWDSEC_LIST_FILE: &str = "/etc/apt/sources.list.d/crowdsec_crowdsec.list";
 const CROWDSEC_PACKAGES: [&str; 2] = ["crowdsec", "crowdsec-firewall-bouncer-nftables"];
@@ -75,7 +76,11 @@ fn prev_file(id: &str) -> PathBuf {
 
 /// A package name or version that is safe to hand to apt: letters, digits and `.+-:~` only.
 fn apt_word_ok(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 100 && !s.starts_with('-') && s.bytes().all(|b| b.is_ascii_alphanumeric() || b".+-:~".contains(&b))
+    !s.is_empty()
+        && s.len() <= 100
+        && !s.starts_with('-')
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".+-:~".contains(&b))
 }
 
 /// Reads `package=version` lines, keeping only the packages this add-on owns.
@@ -105,7 +110,9 @@ pub struct Os {
 pub fn parse_os_release(text: &str) -> Os {
     let mut os = Os::default();
     for line in text.lines() {
-        let Some((k, v)) = line.split_once('=') else { continue };
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
         let v = v.trim().trim_matches('"').to_owned();
         match k {
             "ID" => os.id = v,
@@ -121,7 +128,11 @@ pub fn parse_os_release(text: &str) -> Os {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
     /// Fetch an https file and refuse it unless its SHA-256 matches.
-    Download { url: String, dest: String, sha256: String },
+    Download {
+        url: String,
+        dest: String,
+        sha256: String,
+    },
     /// Write a small text file.
     Write { path: String, content: String },
     /// Run a program with fixed arguments.
@@ -129,25 +140,44 @@ pub enum Step {
     /// Delete a file.
     Remove { path: String },
     /// Run a program again and again until it succeeds, for at most `secs` seconds.
-    WaitFor { prog: String, args: Vec<String>, secs: u64 },
+    WaitFor {
+        prog: String,
+        args: Vec<String>,
+        secs: u64,
+    },
 }
 
 impl Step {
     fn describe(&self) -> String {
         match self {
-            Self::Download { url, dest, sha256 } => format!("Download {url} to {dest}, and stop unless its SHA-256 is {sha256}"),
-            Self::Write { path, content } => format!("Write {path} containing: {}", content.trim_end()),
+            Self::Download { url, dest, sha256 } => {
+                format!("Download {url} to {dest}, and stop unless its SHA-256 is {sha256}")
+            }
+            Self::Write { path, content } => {
+                format!("Write {path} containing: {}", content.trim_end())
+            }
             Self::Run { prog, args } => format!("Run: {prog} {}", args.join(" ")),
             Self::Remove { path } => format!("Delete {path}"),
-            Self::WaitFor { prog, args, secs } => format!("Wait up to {secs} seconds until this succeeds: {prog} {}", args.join(" ")),
+            Self::WaitFor { prog, args, secs } => format!(
+                "Wait up to {secs} seconds until this succeeds: {prog} {}",
+                args.join(" ")
+            ),
         }
     }
 }
 
 fn apt(args: &[&str]) -> Step {
-    let mut v = vec!["-o".to_owned(), "DPkg::Lock::Timeout=120".to_owned(), "-o".to_owned(), "Dpkg::Options::=--force-confold".to_owned()];
+    let mut v = vec![
+        "-o".to_owned(),
+        "DPkg::Lock::Timeout=120".to_owned(),
+        "-o".to_owned(),
+        "Dpkg::Options::=--force-confold".to_owned(),
+    ];
     v.extend(args.iter().map(|s| (*s).to_owned()));
-    Step::Run { prog: "apt-get".into(), args: v }
+    Step::Run {
+        prog: "apt-get".into(),
+        args: v,
+    }
 }
 
 /// Add-on facts shown to the owner.
@@ -208,12 +238,21 @@ If a site breaks, go back to detect-only on the Web firewall page, or run: sudo 
 /// The exact steps for an add-on on this server, or why it cannot be done here.
 pub fn steps(id: &str, action: Action, os: &Os) -> Result<Vec<Step>, String> {
     let installed = Path::new(installed_marker(id)).exists();
-    let prev = parse_prev(&std::fs::read_to_string(prev_file(id)).unwrap_or_default(), &CROWDSEC_PACKAGES);
+    let prev = parse_prev(
+        &std::fs::read_to_string(prev_file(id)).unwrap_or_default(),
+        &CROWDSEC_PACKAGES,
+    );
     steps_with(id, action, os, installed, &prev)
 }
 
 /// Same as `steps`, with the machine's state passed in.
-pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[String]) -> Result<Vec<Step>, String> {
+pub fn steps_with(
+    id: &str,
+    action: Action,
+    os: &Os,
+    installed: bool,
+    prev: &[String],
+) -> Result<Vec<Step>, String> {
     match id {
         "crowdsec" => {
             let (family, suite) = match (os.id.as_str(), os.codename.as_str()) {
@@ -224,8 +263,12 @@ pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[St
                 _ => {
                     return Err(format!(
                         "Guard installs CrowdSec on Debian 12 or 13 and Ubuntu 22.04 or 24.04. This server is {}.",
-                        if os.pretty.is_empty() { "not recognised" } else { &os.pretty }
-                    ))
+                        if os.pretty.is_empty() {
+                            "not recognised"
+                        } else {
+                            &os.pretty
+                        }
+                    ));
                 }
             };
             if matches!(action, Action::Update | Action::Rollback) && !installed {
@@ -234,10 +277,26 @@ pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[St
             Ok(match action {
                 Action::Update => vec![
                     apt(&["update"]),
-                    apt(&["install", "-y", "--only-upgrade", CROWDSEC_PACKAGES[0], CROWDSEC_PACKAGES[1]]),
-                    Step::Run { prog: "systemctl".into(), args: vec!["restart".into(), "crowdsec".into()] },
-                    Step::WaitFor { prog: "cscli".into(), args: vec!["lapi".into(), "status".into()], secs: 90 },
-                    Step::Run { prog: "systemctl".into(), args: vec!["restart".into(), "crowdsec-firewall-bouncer".into()] },
+                    apt(&[
+                        "install",
+                        "-y",
+                        "--only-upgrade",
+                        CROWDSEC_PACKAGES[0],
+                        CROWDSEC_PACKAGES[1],
+                    ]),
+                    Step::Run {
+                        prog: "systemctl".into(),
+                        args: vec!["restart".into(), "crowdsec".into()],
+                    },
+                    Step::WaitFor {
+                        prog: "cscli".into(),
+                        args: vec!["lapi".into(), "status".into()],
+                        secs: 90,
+                    },
+                    Step::Run {
+                        prog: "systemctl".into(),
+                        args: vec!["restart".into(), "crowdsec-firewall-bouncer".into()],
+                    },
                 ],
                 Action::Rollback => {
                     if prev.len() != CROWDSEC_PACKAGES.len() {
@@ -247,25 +306,51 @@ pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[St
                     args.extend(prev.iter().map(String::as_str));
                     vec![
                         apt(&args),
-                        Step::Run { prog: "systemctl".into(), args: vec!["restart".into(), "crowdsec".into()] },
-                        Step::WaitFor { prog: "cscli".into(), args: vec!["lapi".into(), "status".into()], secs: 90 },
-                        Step::Run { prog: "systemctl".into(), args: vec!["restart".into(), "crowdsec-firewall-bouncer".into()] },
+                        Step::Run {
+                            prog: "systemctl".into(),
+                            args: vec!["restart".into(), "crowdsec".into()],
+                        },
+                        Step::WaitFor {
+                            prog: "cscli".into(),
+                            args: vec!["lapi".into(), "status".into()],
+                            secs: 90,
+                        },
+                        Step::Run {
+                            prog: "systemctl".into(),
+                            args: vec!["restart".into(), "crowdsec-firewall-bouncer".into()],
+                        },
                     ]
                 }
                 Action::Install => {
                     vec![
-                        Step::Download { url: CROWDSEC_KEY_URL.into(), dest: CROWDSEC_KEY_FILE.into(), sha256: CROWDSEC_KEY_SHA256.into() },
+                        Step::Download {
+                            url: CROWDSEC_KEY_URL.into(),
+                            dest: CROWDSEC_KEY_FILE.into(),
+                            sha256: CROWDSEC_KEY_SHA256.into(),
+                        },
                         Step::Write {
                             path: CROWDSEC_LIST_FILE.into(),
-                            content: format!("deb [signed-by={CROWDSEC_KEY_FILE}] https://packagecloud.io/crowdsec/crowdsec/{family}/ {suite} main\n"),
+                            content: format!(
+                                "deb [signed-by={CROWDSEC_KEY_FILE}] https://packagecloud.io/crowdsec/crowdsec/{family}/ {suite} main\n"
+                            ),
                         },
                         apt(&["update"]),
                         // CrowdSec first: the blocker asks it for a key while it is being set up.
                         apt(&["install", "-y", CROWDSEC_PACKAGES[0]]),
-                        Step::Run { prog: "systemctl".into(), args: vec!["enable".into(), "--now".into(), "crowdsec".into()] },
-                        Step::WaitFor { prog: "cscli".into(), args: vec!["lapi".into(), "status".into()], secs: 90 },
+                        Step::Run {
+                            prog: "systemctl".into(),
+                            args: vec!["enable".into(), "--now".into(), "crowdsec".into()],
+                        },
+                        Step::WaitFor {
+                            prog: "cscli".into(),
+                            args: vec!["lapi".into(), "status".into()],
+                            secs: 90,
+                        },
                         apt(&["install", "-y", CROWDSEC_PACKAGES[1]]),
-                        Step::Run { prog: "systemctl".into(), args: vec!["restart".into(), "crowdsec-firewall-bouncer".into()] },
+                        Step::Run {
+                            prog: "systemctl".into(),
+                            args: vec!["restart".into(), "crowdsec-firewall-bouncer".into()],
+                        },
                     ]
                 }
                 Action::Remove => {
@@ -273,8 +358,12 @@ pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[St
                     rm.extend(CROWDSEC_PACKAGES);
                     vec![
                         apt(&rm),
-                        Step::Remove { path: CROWDSEC_LIST_FILE.into() },
-                        Step::Remove { path: CROWDSEC_KEY_FILE.into() },
+                        Step::Remove {
+                            path: CROWDSEC_LIST_FILE.into(),
+                        },
+                        Step::Remove {
+                            path: CROWDSEC_KEY_FILE.into(),
+                        },
                         apt(&["update"]),
                     ]
                 }
@@ -282,7 +371,14 @@ pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[St
         }
         "aide" => {
             if !matches!(os.id.as_str(), "debian" | "ubuntu") {
-                return Err(format!("Guard installs AIDE on Debian and Ubuntu. This server is {}.", if os.pretty.is_empty() { "not recognised" } else { &os.pretty }));
+                return Err(format!(
+                    "Guard installs AIDE on Debian and Ubuntu. This server is {}.",
+                    if os.pretty.is_empty() {
+                        "not recognised"
+                    } else {
+                        &os.pretty
+                    }
+                ));
             }
             Ok(match action {
                 Action::Install => vec![
@@ -296,9 +392,19 @@ pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[St
             })
         }
         "caddy" => {
-            let ok = matches!((os.id.as_str(), os.codename.as_str()), ("debian", "bookworm" | "trixie") | ("ubuntu", "noble"));
+            let ok = matches!(
+                (os.id.as_str(), os.codename.as_str()),
+                ("debian", "bookworm" | "trixie") | ("ubuntu", "noble")
+            );
             if !ok {
-                return Err(format!("Guard installs Easy HTTPS on Debian 12 or 13 and Ubuntu 24.04. This server is {}.", if os.pretty.is_empty() { "not recognised" } else { &os.pretty }));
+                return Err(format!(
+                    "Guard installs Easy HTTPS on Debian 12 or 13 and Ubuntu 24.04. This server is {}.",
+                    if os.pretty.is_empty() {
+                        "not recognised"
+                    } else {
+                        &os.pretty
+                    }
+                ));
             }
             Ok(match action {
                 Action::Install => vec![
@@ -313,9 +419,19 @@ pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[St
             })
         }
         "restic" => {
-            let ok = matches!((os.id.as_str(), os.codename.as_str()), ("debian", "bookworm" | "trixie") | ("ubuntu", "jammy" | "noble"));
+            let ok = matches!(
+                (os.id.as_str(), os.codename.as_str()),
+                ("debian", "bookworm" | "trixie") | ("ubuntu", "jammy" | "noble")
+            );
             if !ok {
-                return Err(format!("Guard installs backups on Debian 12 or 13 and Ubuntu 22.04 or 24.04. This server is {}.", if os.pretty.is_empty() { "not recognised" } else { &os.pretty }));
+                return Err(format!(
+                    "Guard installs backups on Debian 12 or 13 and Ubuntu 22.04 or 24.04. This server is {}.",
+                    if os.pretty.is_empty() {
+                        "not recognised"
+                    } else {
+                        &os.pretty
+                    }
+                ));
             }
             Ok(match action {
                 Action::Install => vec![apt(&["update"]), apt(&["install", "-y", "restic"])],
@@ -324,9 +440,19 @@ pub fn steps_with(id: &str, action: Action, os: &Os, installed: bool, prev: &[St
             })
         }
         "modsecurity" => {
-            let ok = matches!((os.id.as_str(), os.codename.as_str()), ("debian", "bookworm" | "trixie") | ("ubuntu", "jammy" | "noble"));
+            let ok = matches!(
+                (os.id.as_str(), os.codename.as_str()),
+                ("debian", "bookworm" | "trixie") | ("ubuntu", "jammy" | "noble")
+            );
             if !ok {
-                return Err(format!("Guard installs the web firewall on Debian 12 or 13 and Ubuntu 22.04 or 24.04. This server is {}.", if os.pretty.is_empty() { "not recognised" } else { &os.pretty }));
+                return Err(format!(
+                    "Guard installs the web firewall on Debian 12 or 13 and Ubuntu 22.04 or 24.04. This server is {}.",
+                    if os.pretty.is_empty() {
+                        "not recognised"
+                    } else {
+                        &os.pretty
+                    }
+                ));
             }
             modsecurity_steps(action, Path::new("/usr/sbin/apache2").exists())
         }
@@ -348,7 +474,11 @@ pub fn plan_text(id: &str, action: Action, os: &Os) -> Result<String, String> {
         },
         info.name,
         info.source,
-        if os.pretty.is_empty() { "unknown" } else { &os.pretty },
+        if os.pretty.is_empty() {
+            "unknown"
+        } else {
+            &os.pretty
+        },
     );
     for (n, s) in steps.iter().enumerate() {
         t.push_str(&format!("{}. {}\n", n + 1, s.describe()));
@@ -360,7 +490,10 @@ pub fn plan_text(id: &str, action: Action, os: &Os) -> Result<String, String> {
 }
 
 fn find_tool(name: &str) -> Option<PathBuf> {
-    SAFE_PATH.split(':').map(|d| Path::new(d).join(name)).find(|p| p.exists())
+    SAFE_PATH
+        .split(':')
+        .map(|d| Path::new(d).join(name))
+        .find(|p| p.exists())
 }
 
 fn log(file: &mut std::fs::File, line: &str) {
@@ -399,14 +532,26 @@ fn run_program(prog: &str, args: &[String], logf: &std::fs::File) -> Result<(), 
 
 fn sha256_of(path: &Path) -> Result<String, String> {
     let tool = find_tool("sha256sum").ok_or("sha256sum is not installed")?;
-    let out = Command::new(tool).arg(path).env_clear().output().map_err(|e| e.to_string())?;
-    String::from_utf8_lossy(&out.stdout).split_whitespace().next().map(str::to_owned).ok_or_else(|| "could not read the file's checksum".into())
+    let out = Command::new(tool)
+        .arg(path)
+        .env_clear()
+        .output()
+        .map_err(|e| e.to_string())?;
+    String::from_utf8_lossy(&out.stdout)
+        .split_whitespace()
+        .next()
+        .map(str::to_owned)
+        .ok_or_else(|| "could not read the file's checksum".into())
 }
 
 fn write_file(path: &Path, text: &str, mode: u32) -> std::io::Result<()> {
     let tmp = path.with_extension("guard-tmp");
     let _ = std::fs::remove_file(&tmp);
-    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&tmp)?;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(&tmp)?;
     f.write_all(text.as_bytes())?;
     std::fs::rename(tmp, path)
 }
@@ -417,11 +562,29 @@ fn do_step(step: &Step, logf: &std::fs::File) -> Result<(), String> {
             if let Some(m) = crate::offline::refusal("download anything") {
                 return Err(m);
             }
-            let curl = find_tool("curl").ok_or("curl is not installed. Install it with: apt install curl")?;
+            let curl = find_tool("curl")
+                .ok_or("curl is not installed. Install it with: apt install curl")?;
             let tmp = format!("{dest}.guard-tmp");
             let _ = std::fs::remove_file(&tmp);
             let out = Command::new(curl)
-                .args(["--silent", "--show-error", "--fail", "--location", "--max-redirs", "5", "--proto", "=https", "--proto-redir", "=https", "--tlsv1.2", "--max-time", "60", "-o", &tmp, url])
+                .args([
+                    "--silent",
+                    "--show-error",
+                    "--fail",
+                    "--location",
+                    "--max-redirs",
+                    "5",
+                    "--proto",
+                    "=https",
+                    "--proto-redir",
+                    "=https",
+                    "--tlsv1.2",
+                    "--max-time",
+                    "60",
+                    "-o",
+                    &tmp,
+                    url,
+                ])
                 .env_clear()
                 .env("PATH", SAFE_PATH)
                 .stdin(Stdio::null())
@@ -429,17 +592,30 @@ fn do_step(step: &Step, logf: &std::fs::File) -> Result<(), String> {
                 .map_err(|e| e.to_string())?;
             if !out.status.success() {
                 let _ = std::fs::remove_file(&tmp);
-                return Err(format!("download failed: {}", sanitize::clean(String::from_utf8_lossy(&out.stderr).lines().next().unwrap_or(""))));
+                return Err(format!(
+                    "download failed: {}",
+                    sanitize::clean(
+                        String::from_utf8_lossy(&out.stderr)
+                            .lines()
+                            .next()
+                            .unwrap_or("")
+                    )
+                ));
             }
             let got = sha256_of(Path::new(&tmp))?;
             if got != *sha256 {
                 let _ = std::fs::remove_file(&tmp);
-                return Err(format!("the downloaded file does not match the checksum Guard expects (got {got}); nothing was installed"));
+                return Err(format!(
+                    "the downloaded file does not match the checksum Guard expects (got {got}); nothing was installed"
+                ));
             }
-            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644)).map_err(|e| e.to_string())?;
+            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644))
+                .map_err(|e| e.to_string())?;
             std::fs::rename(&tmp, dest).map_err(|e| e.to_string())
         }
-        Step::Write { path, content } => write_file(Path::new(path), content, 0o644).map_err(|e| e.to_string()),
+        Step::Write { path, content } => {
+            write_file(Path::new(path), content, 0o644).map_err(|e| e.to_string())
+        }
         Step::Run { prog, args } => run_program(prog, args, logf),
         Step::WaitFor { prog, args, secs } => {
             let started = Instant::now();
@@ -472,7 +648,10 @@ fn result_path(id: &str) -> PathBuf {
 }
 
 fn prog_step(prog: &str, args: &[&str]) -> Step {
-    Step::Run { prog: prog.into(), args: args.iter().map(|s| (*s).to_owned()).collect() }
+    Step::Run {
+        prog: prog.into(),
+        args: args.iter().map(|s| (*s).to_owned()).collect(),
+    }
 }
 
 /// The web firewall steps. `apache` is whether Apache is already installed: Guard will not install a web server.
@@ -534,27 +713,45 @@ pub struct View {
 fn tail(path: &Path, lines: usize) -> String {
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let all: Vec<&str> = text.lines().collect();
-    all[all.len().saturating_sub(lines)..].iter().map(|l| sanitize::clean(l)).collect::<Vec<_>>().join("\n")
+    all[all.len().saturating_sub(lines)..]
+        .iter()
+        .map(|l| sanitize::clean(l))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Current state of an add-on, from files in `dir`.
 #[must_use]
 pub fn status_in(dir: &Path, id: &str, installed: bool, systemd: bool, os: &Os) -> View {
-    let mut v = View { log: tail(&dir.join(format!("{id}.log")), 14), ..View::default() };
-    if let Some((pid, action)) = std::fs::read_to_string(dir.join(format!("{id}.job"))).ok().and_then(|t| {
-        let mut it = t.split_whitespace();
-        Some((it.next()?.parse::<u32>().ok()?, it.next()?.to_owned()))
-    }) {
+    let mut v = View {
+        log: tail(&dir.join(format!("{id}.log")), 14),
+        ..View::default()
+    };
+    if let Some((pid, action)) = std::fs::read_to_string(dir.join(format!("{id}.job")))
+        .ok()
+        .and_then(|t| {
+            let mut it = t.split_whitespace();
+            Some((it.next()?.parse::<u32>().ok()?, it.next()?.to_owned()))
+        })
+    {
         if pid_alive(pid) {
             v.state = "working".into();
             v.action = action;
             return v;
         }
     }
-    v.msg = std::fs::read_to_string(dir.join(format!("{id}.result"))).ok().filter(|t| t.starts_with("failed")).map(|t| sanitize::clean(t.trim())).unwrap_or_default();
+    v.msg = std::fs::read_to_string(dir.join(format!("{id}.result")))
+        .ok()
+        .filter(|t| t.starts_with("failed"))
+        .map(|t| sanitize::clean(t.trim()))
+        .unwrap_or_default();
     if v.msg.starts_with("failed") {
         v.state = "failed".into();
-        v.action = if installed { "remove".into() } else { String::new() };
+        v.action = if installed {
+            "remove".into()
+        } else {
+            String::new()
+        };
     } else if installed {
         v.state = "installed".into();
     } else if !systemd {
@@ -573,7 +770,13 @@ pub fn status_in(dir: &Path, id: &str, installed: bool, systemd: bool, os: &Os) 
 #[must_use]
 pub fn status(id: &str) -> View {
     let os = parse_os_release(&std::fs::read_to_string("/etc/os-release").unwrap_or_default());
-    status_in(Path::new(DIR), id, Path::new(installed_marker(id)).exists(), Path::new("/run/systemd/system").exists(), &os)
+    status_in(
+        Path::new(DIR),
+        id,
+        Path::new(installed_marker(id)).exists(),
+        Path::new("/run/systemd/system").exists(),
+        &os,
+    )
 }
 
 /// Where finished add-on jobs are listed, one line each.
@@ -584,14 +787,28 @@ pub const HISTORY_FILE: &str = "/var/lib/guard/addons/history.log";
 pub fn history_line(unix: u64, id: &str, action: Action, outcome: &Result<(), String>) -> String {
     let what = match outcome {
         Ok(()) => "done".to_owned(),
-        Err(e) => format!("failed ({})", e.lines().next().unwrap_or("").chars().take(120).collect::<String>()),
+        Err(e) => format!(
+            "failed ({})",
+            e.lines()
+                .next()
+                .unwrap_or("")
+                .chars()
+                .take(120)
+                .collect::<String>()
+        ),
     };
-    format!("{}  {} {id}: {what}", crate::rescue::format_unix(unix), action.word())
+    format!(
+        "{}  {} {id}: {what}",
+        crate::rescue::format_unix(unix),
+        action.word()
+    )
 }
 
 /// Adds a finished job to the history file (root only; a write error is ignored).
 fn record_history(id: &str, action: Action, outcome: &Result<(), String>) {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
     let line = history_line(now, id, action, outcome);
     crate::chain::append(Path::new(HISTORY_FILE), &line);
 }
@@ -599,7 +816,13 @@ fn record_history(id: &str, action: Action, outcome: &Result<(), String>) {
 /// The last add-on changes, newest first, from the history file text.
 #[must_use]
 pub fn history_text(file: &str, max: usize) -> String {
-    file.lines().rev().filter(|l| !l.trim().is_empty()).take(max).map(|l| crate::chain::plain(l).to_owned()).collect::<Vec<_>>().join("\n")
+    file.lines()
+        .rev()
+        .filter(|l| !l.trim().is_empty())
+        .take(max)
+        .map(|l| crate::chain::plain(l).to_owned())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Runs the add-on job to the end. Writes a log and a result file. Needs root.
@@ -616,19 +839,33 @@ pub fn run(id: &str, action: Action) -> anyhow::Result<u8> {
     let os = parse_os_release(&std::fs::read_to_string("/etc/os-release").unwrap_or_default());
     let plan = steps(id, action, &os).map_err(anyhow::Error::msg)?;
     if action != Action::Remove && !Path::new("/run/systemd/system").exists() {
-        anyhow::bail!("this server does not run systemd (a container, for example), so the add-on's services cannot start");
+        anyhow::bail!(
+            "this server does not run systemd (a container, for example), so the add-on's services cannot start"
+        );
     }
     std::fs::create_dir_all(DIR)?;
     std::fs::set_permissions(DIR, std::fs::Permissions::from_mode(0o700))?;
     // One job per add-on at a time.
-    if let Some(pid) = std::fs::read_to_string(job_path(id)).ok().and_then(|t| t.split_whitespace().next()?.parse::<u32>().ok()) {
+    if let Some(pid) = std::fs::read_to_string(job_path(id))
+        .ok()
+        .and_then(|t| t.split_whitespace().next()?.parse::<u32>().ok())
+    {
         if pid_alive(pid) && pid != std::process::id() {
             anyhow::bail!("that add-on is already being changed");
         }
     }
-    write_file(&job_path(id), &format!("{} {}\n", std::process::id(), action.word()), 0o600)?;
+    write_file(
+        &job_path(id),
+        &format!("{} {}\n", std::process::id(), action.word()),
+        0o600,
+    )?;
     let _ = std::fs::remove_file(result_path(id));
-    let mut logf = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(log_path(id))?;
+    let mut logf = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(log_path(id))?;
     log(&mut logf, &format!("{} {id}", action.word()));
     let mut outcome = Ok(());
     if action == Action::Update {
@@ -640,14 +877,26 @@ pub fn run(id: &str, action: Action) -> anyhow::Result<u8> {
     }
     for (n, step) in plan.iter().enumerate() {
         log(&mut logf, &format!("step {}: {}", n + 1, step.describe()));
-        let rw = std::fs::OpenOptions::new().append(true).open(log_path(id))?;
+        let rw = std::fs::OpenOptions::new()
+            .append(true)
+            .open(log_path(id))?;
         if let Err(e) = do_step(step, &rw) {
             log(&mut logf, &format!("FAILED: {e}"));
             if let Step::Run { prog, args } = step {
                 if prog == "systemctl" {
                     if let Some(svc) = args.last() {
                         log(&mut logf, &format!("--- journal of {svc}"));
-                        let _ = run_program("journalctl", &["-u".into(), svc.clone(), "--no-pager".into(), "-n".into(), "25".into()], &rw);
+                        let _ = run_program(
+                            "journalctl",
+                            &[
+                                "-u".into(),
+                                svc.clone(),
+                                "--no-pager".into(),
+                                "-n".into(),
+                                "25".into(),
+                            ],
+                            &rw,
+                        );
                     }
                 }
             }
@@ -687,7 +936,9 @@ pub struct Block {
 /// Reads `cscli decisions list -o json` text. Anything unexpected is skipped; text is cleaned.
 #[must_use]
 pub fn parse_decisions(json: &str) -> Vec<Block> {
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else { return Vec::new() };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     let mut take = |d: &serde_json::Value| {
         let get = |k: &str| d.get(k).and_then(|x| x.as_str()).unwrap_or("");
@@ -718,7 +969,12 @@ fn run_aide(args: &[&str], secs: u64) -> anyhow::Result<(i32, String)> {
     std::fs::create_dir_all(DIR)?;
     std::fs::set_permissions(DIR, std::fs::Permissions::from_mode(0o700))?;
     let out = Path::new(DIR).join("aide.out");
-    let f = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&out)?;
+    let f = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&out)?;
     let mut child = Command::new(aide)
         .args(["--config", AIDE_CONF])
         .args(args)
@@ -754,7 +1010,12 @@ pub fn aide_summary(code: i32, report: &str) -> String {
         1..=7 => "Some files changed since the snapshot. Changes you made yourself or that came from updates are normal.".to_owned(),
         n => format!("AIDE could not finish its check (exit {n})."),
     };
-    let lines: Vec<String> = report.lines().filter(|l| !l.trim().is_empty()).take(60).map(|l| sanitize::clean(l)).collect();
+    let lines: Vec<String> = report
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .take(60)
+        .map(|l| sanitize::clean(l))
+        .collect();
     format!("{head}\n\n{}", lines.join("\n"))
 }
 
@@ -770,7 +1031,10 @@ fn aide_check() -> anyhow::Result<u8> {
 fn aide_accept() -> anyhow::Result<u8> {
     anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
     let (code, _) = run_aide(&["--update"], 1500)?;
-    anyhow::ensure!((0..=7).contains(&code), "AIDE could not make the new snapshot (exit {code})");
+    anyhow::ensure!(
+        (0..=7).contains(&code),
+        "AIDE could not make the new snapshot (exit {code})"
+    );
     let new = Path::new("/var/lib/aide/aide.db.new");
     let cur = Path::new("/var/lib/aide/aide.db");
     anyhow::ensure!(new.is_file(), "AIDE did not write a new snapshot");
@@ -809,7 +1073,13 @@ pub fn data(id: &str) -> anyhow::Result<u8> {
         std::thread::sleep(Duration::from_millis(100));
     }
     let mut text = String::new();
-    std::io::Read::read_to_string(&mut child.stdout.take().ok_or_else(|| anyhow::anyhow!("no output"))?, &mut text)?;
+    std::io::Read::read_to_string(
+        &mut child
+            .stdout
+            .take()
+            .ok_or_else(|| anyhow::anyhow!("no output"))?,
+        &mut text,
+    )?;
     print!("{text}");
     Ok(0)
 }
@@ -818,7 +1088,9 @@ pub fn data(id: &str) -> anyhow::Result<u8> {
 pub fn unblock(id: &str, ip: &str) -> anyhow::Result<u8> {
     anyhow::ensure!(id == "crowdsec", "no such add-on");
     anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
-    let ip: std::net::IpAddr = ip.parse().map_err(|_| anyhow::anyhow!("that is not an IP address"))?;
+    let ip: std::net::IpAddr = ip
+        .parse()
+        .map_err(|_| anyhow::anyhow!("that is not an IP address"))?;
     let cscli = find_tool("cscli").ok_or_else(|| anyhow::anyhow!("CrowdSec is not installed"))?;
     let out = Command::new(cscli)
         .args(["decisions", "delete", "--ip", &ip.to_string()])
@@ -835,10 +1107,15 @@ pub fn unblock(id: &str, ip: &str) -> anyhow::Result<u8> {
 pub fn cli(args: &[String]) -> anyhow::Result<u8> {
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
     let os = || parse_os_release(&std::fs::read_to_string("/etc/os-release").unwrap_or_default());
-    let act = |w: &str| Action::parse(w).ok_or_else(|| anyhow::anyhow!("action must be install or remove"));
+    let act = |w: &str| {
+        Action::parse(w).ok_or_else(|| anyhow::anyhow!("action must be install or remove"))
+    };
     match a.as_slice() {
         ["plan", w, id] => {
-            println!("{}", plan_text(id, act(w)?, &os()).map_err(anyhow::Error::msg)?);
+            println!(
+                "{}",
+                plan_text(id, act(w)?, &os()).map_err(anyhow::Error::msg)?
+            );
             Ok(0)
         }
         ["run", w, id] => run(id, act(w)?),
@@ -850,7 +1127,9 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
         ["accept", "aide"] => aide_accept(),
         ["data", id] => data(id),
         ["unblock", id, ip] => unblock(id, ip),
-        _ => anyhow::bail!("usage: guard addon plan|run <install|remove> <id> | status <id> | data <id> | unblock <id> <ip>"),
+        _ => anyhow::bail!(
+            "usage: guard addon plan|run <install|remove> <id> | status <id> | data <id> | unblock <id> <ip>"
+        ),
     }
 }
 
@@ -859,53 +1138,88 @@ mod tests {
     use super::*;
 
     fn os(id: &str, codename: &str) -> Os {
-        Os { id: id.into(), codename: codename.into(), pretty: format!("{id} {codename}") }
+        Os {
+            id: id.into(),
+            codename: codename.into(),
+            pretty: format!("{id} {codename}"),
+        }
     }
-
 
     #[test]
     fn web_firewall_needs_apache_and_starts_in_detect_only_mode() {
-        assert!(modsecurity_steps(Action::Install, false).unwrap_err().contains("Apache is not installed"));
+        assert!(
+            modsecurity_steps(Action::Install, false)
+                .unwrap_err()
+                .contains("Apache is not installed")
+        );
         let i = modsecurity_steps(Action::Install, true).unwrap();
         assert!(i.iter().any(|s| matches!(s, Step::Run { prog, args } if prog == "sed" && args.iter().any(|a| a.contains("DetectionOnly")))));
-        let pos = |p: &str| i.iter().position(|s| matches!(s, Step::Run { prog, .. } if prog == p)).unwrap();
-        assert!(pos("apache2ctl") < pos("systemctl"), "the configuration is tested before Apache reloads");
+        let pos = |p: &str| {
+            i.iter()
+                .position(|s| matches!(s, Step::Run { prog, .. } if prog == p))
+                .unwrap()
+        };
+        assert!(
+            pos("apache2ctl") < pos("systemctl"),
+            "the configuration is tested before Apache reloads"
+        );
         assert!(modsecurity_steps(Action::Update, true).is_err());
         assert!(steps("modsecurity", Action::Install, &os("debian", "bullseye")).is_err());
-        assert!(modsecurity_steps(Action::Remove, false).unwrap().iter().any(|s| matches!(s, Step::Run { prog, .. } if prog == "a2dismod")));
+        assert!(
+            modsecurity_steps(Action::Remove, false)
+                .unwrap()
+                .iter()
+                .any(|s| matches!(s, Step::Run { prog, .. } if prog == "a2dismod"))
+        );
     }
     #[test]
     fn caddy_steps_replace_the_default_page_and_refuse_other_systems() {
         let i = steps("caddy", Action::Install, &os("ubuntu", "noble")).unwrap();
         assert!(i.iter().any(|s| matches!(s, Step::Write { path, content } if path == "/etc/caddy/Caddyfile" && content.contains("import /etc/caddy/conf.d/*"))));
-        assert!(!i.iter().any(|s| matches!(s, Step::Download { .. })), "distro archive only");
+        assert!(
+            !i.iter().any(|s| matches!(s, Step::Download { .. })),
+            "distro archive only"
+        );
         assert!(steps("caddy", Action::Install, &os("ubuntu", "jammy")).is_err());
         assert!(steps("caddy", Action::Update, &os("debian", "bookworm")).is_err());
-        assert!(steps("caddy", Action::Remove, &os("debian", "trixie")).unwrap().iter().any(|s| matches!(s, Step::Run { args, .. } if args.contains(&"caddy".to_owned()))));
+        assert!(
+            steps("caddy", Action::Remove, &os("debian", "trixie"))
+                .unwrap()
+                .iter()
+                .any(|s| matches!(s, Step::Run { args, .. } if args.contains(&"caddy".to_owned())))
+        );
     }
 
     #[test]
     fn aide_steps_use_the_distro_archive_only() {
         let i = steps("aide", Action::Install, &os("debian", "trixie")).unwrap();
         assert!(i.iter().all(|s| !matches!(s, Step::Download { .. }) && !matches!(s, Step::Write { path, .. } if path != "/etc/aide/aide.conf.d/99_guard_ignore")), "no repository or key is added");
-        assert!(matches!(&i[3], Step::Run { prog, args } if prog == "aideinit" && args.contains(&"-y".to_owned())));
+        assert!(
+            matches!(&i[3], Step::Run { prog, args } if prog == "aideinit" && args.contains(&"-y".to_owned()))
+        );
         assert!(steps("aide", Action::Install, &os("fedora", "")).is_err());
         assert!(steps("aide", Action::Update, &os("debian", "bookworm")).is_err());
         let r = steps("aide", Action::Remove, &os("ubuntu", "noble")).unwrap();
-        assert!(matches!(&r[0], Step::Run { args, .. } if args.contains(&"--purge".to_owned()) && args.contains(&"aide".to_owned())));
+        assert!(
+            matches!(&r[0], Step::Run { args, .. } if args.contains(&"--purge".to_owned()) && args.contains(&"aide".to_owned()))
+        );
     }
 
     #[test]
     fn aide_summary_is_plain_and_cleaned() {
         assert!(aide_summary(0, "").starts_with("No file changed"));
         let t = aide_summary(4, "changed: /etc/passwd\n\x1b[31mred\n");
-        assert!(t.starts_with("Some files changed") && t.contains("/etc/passwd") && !t.contains('\x1b'));
+        assert!(
+            t.starts_with("Some files changed") && t.contains("/etc/passwd") && !t.contains('\x1b')
+        );
         assert!(aide_summary(17, "boom").contains("could not finish"));
     }
 
     #[test]
     fn reads_os_release() {
-        let o = parse_os_release("PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nID=debian\nVERSION_CODENAME=bookworm\n");
+        let o = parse_os_release(
+            "PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nID=debian\nVERSION_CODENAME=bookworm\n",
+        );
         assert_eq!((o.id.as_str(), o.codename.as_str()), ("debian", "bookworm"));
         assert!(o.pretty.contains("Debian"));
     }
@@ -913,34 +1227,67 @@ mod tests {
     #[test]
     fn crowdsec_steps_are_pinned_and_family_specific() {
         let s = steps("crowdsec", Action::Install, &os("ubuntu", "noble")).unwrap();
-        assert!(matches!(&s[0], Step::Download { sha256, url, .. } if sha256.len() == 64 && url.starts_with("https://packagecloud.io/")));
-        assert!(matches!(&s[1], Step::Write { content, .. } if content.contains("/ubuntu/ noble main") && content.contains("signed-by=")));
-        assert!(matches!(&s[3], Step::Run { prog, args } if prog == "apt-get" && args.contains(&"crowdsec".to_owned())));
-        assert!(matches!(&s[6], Step::Run { prog, args } if prog == "apt-get" && args.contains(&"crowdsec-firewall-bouncer-nftables".to_owned())), "blocker is installed after CrowdSec");
+        assert!(
+            matches!(&s[0], Step::Download { sha256, url, .. } if sha256.len() == 64 && url.starts_with("https://packagecloud.io/"))
+        );
+        assert!(
+            matches!(&s[1], Step::Write { content, .. } if content.contains("/ubuntu/ noble main") && content.contains("signed-by="))
+        );
+        assert!(
+            matches!(&s[3], Step::Run { prog, args } if prog == "apt-get" && args.contains(&"crowdsec".to_owned()))
+        );
+        assert!(
+            matches!(&s[6], Step::Run { prog, args } if prog == "apt-get" && args.contains(&"crowdsec-firewall-bouncer-nftables".to_owned())),
+            "blocker is installed after CrowdSec"
+        );
         let d = steps("crowdsec", Action::Install, &os("debian", "bookworm")).unwrap();
-        assert!(matches!(&d[1], Step::Write { content, .. } if content.contains("/debian/ bookworm main")));
+        assert!(
+            matches!(&d[1], Step::Write { content, .. } if content.contains("/debian/ bookworm main"))
+        );
         let r = steps("crowdsec", Action::Remove, &os("debian", "bookworm")).unwrap();
-        assert!(r.iter().any(|s| matches!(s, Step::Remove { path } if path.ends_with("crowdsec_crowdsec.list"))));
+        assert!(r.iter().any(
+            |s| matches!(s, Step::Remove { path } if path.ends_with("crowdsec_crowdsec.list"))
+        ));
     }
 
     #[test]
     fn update_and_rollback_steps_are_exact_and_need_an_install() {
         let o = os("debian", "bookworm");
         let u = steps_with("crowdsec", Action::Update, &o, true, &[]).unwrap();
-        assert!(matches!(&u[1], Step::Run { prog, args } if prog == "apt-get" && args.contains(&"--only-upgrade".to_owned()) && args.contains(&"crowdsec".to_owned())));
-        assert!(steps_with("crowdsec", Action::Update, &o, false, &[]).is_err(), "nothing to update");
-        let prev = vec!["crowdsec=1.6.2".to_owned(), "crowdsec-firewall-bouncer-nftables=0.0.30".to_owned()];
+        assert!(
+            matches!(&u[1], Step::Run { prog, args } if prog == "apt-get" && args.contains(&"--only-upgrade".to_owned()) && args.contains(&"crowdsec".to_owned()))
+        );
+        assert!(
+            steps_with("crowdsec", Action::Update, &o, false, &[]).is_err(),
+            "nothing to update"
+        );
+        let prev = vec![
+            "crowdsec=1.6.2".to_owned(),
+            "crowdsec-firewall-bouncer-nftables=0.0.30".to_owned(),
+        ];
         let r = steps_with("crowdsec", Action::Rollback, &o, true, &prev).unwrap();
-        assert!(matches!(&r[0], Step::Run { args, .. } if args.contains(&"--allow-downgrades".to_owned()) && args.contains(&"crowdsec=1.6.2".to_owned())));
-        assert!(steps_with("crowdsec", Action::Rollback, &o, true, &[]).unwrap_err().contains("No earlier version"));
+        assert!(
+            matches!(&r[0], Step::Run { args, .. } if args.contains(&"--allow-downgrades".to_owned()) && args.contains(&"crowdsec=1.6.2".to_owned()))
+        );
+        assert!(
+            steps_with("crowdsec", Action::Rollback, &o, true, &[])
+                .unwrap_err()
+                .contains("No earlier version")
+        );
         assert_eq!(Action::parse("rollback"), Some(Action::Rollback));
     }
 
     #[test]
     fn recorded_versions_must_be_safe_words_for_known_packages() {
-        let ok = parse_prev("crowdsec=1.6.2\ncrowdsec-firewall-bouncer-nftables=0.0.30+1\n", &CROWDSEC_PACKAGES);
+        let ok = parse_prev(
+            "crowdsec=1.6.2\ncrowdsec-firewall-bouncer-nftables=0.0.30+1\n",
+            &CROWDSEC_PACKAGES,
+        );
         assert_eq!(ok.len(), 2);
-        let bad = parse_prev("crowdsec=1.6; rm -rf /\nevil=1\ncrowdsec=--force\ncrowdsec=\n", &CROWDSEC_PACKAGES);
+        let bad = parse_prev(
+            "crowdsec=1.6; rm -rf /\nevil=1\ncrowdsec=--force\ncrowdsec=\n",
+            &CROWDSEC_PACKAGES,
+        );
         assert!(bad.is_empty(), "{bad:?}");
     }
 
@@ -948,22 +1295,39 @@ mod tests {
     fn history_lines_are_short_and_newest_first() {
         let a = history_line(0, "crowdsec", Action::Install, &Ok(()));
         assert_eq!(a, "1970-01-01 00:00:00 UTC  install crowdsec: done");
-        let b = history_line(86400, "crowdsec", Action::Update, &Err("apt failed\nsecond line".into()));
-        assert_eq!(b, "1970-01-02 00:00:00 UTC  update crowdsec: failed (apt failed)");
+        let b = history_line(
+            86400,
+            "crowdsec",
+            Action::Update,
+            &Err("apt failed\nsecond line".into()),
+        );
+        assert_eq!(
+            b,
+            "1970-01-02 00:00:00 UTC  update crowdsec: failed (apt failed)"
+        );
         let long = history_line(0, "crowdsec", Action::Remove, &Err("x".repeat(500)));
         assert!(long.len() < 200);
         let text = format!("{a}\n\n{b}\n");
-        assert_eq!(history_text(&text, 10).lines().collect::<Vec<_>>(), vec![b.as_str(), a.as_str()]);
+        assert_eq!(
+            history_text(&text, 10).lines().collect::<Vec<_>>(),
+            vec![b.as_str(), a.as_str()]
+        );
         assert_eq!(history_text(&text, 1), b);
         assert_eq!(history_text("", 5), "");
     }
 
     #[test]
     fn unsupported_and_unknown_are_refused() {
-        assert!(steps("crowdsec", Action::Install, &os("fedora", "x")).unwrap_err().contains("Debian 12"));
+        assert!(
+            steps("crowdsec", Action::Install, &os("fedora", "x"))
+                .unwrap_err()
+                .contains("Debian 12")
+        );
         assert!(steps("crowdsec", Action::Install, &os("debian", "forky")).is_err());
         let t = steps("crowdsec", Action::Install, &os("debian", "trixie")).unwrap();
-        assert!(matches!(&t[1], Step::Write { content, .. } if content.contains("/crowdsec/any/ any main")));
+        assert!(
+            matches!(&t[1], Step::Write { content, .. } if content.contains("/crowdsec/any/ any main"))
+        );
         assert!(steps("rm -rf /", Action::Install, &os("debian", "bookworm")).is_err());
         assert!(info("nope").is_none());
         assert_eq!(Action::parse("install"), Some(Action::Install));
@@ -977,7 +1341,11 @@ mod tests {
         assert!(t.contains("4. Run: apt-get"));
         assert!(t.contains("8. Run: systemctl restart crowdsec-firewall-bouncer"));
         assert!(t.contains("cscli decisions delete --all"));
-        assert!(!plan_text("crowdsec", Action::Remove, &os("debian", "bookworm")).unwrap().contains("What might break"));
+        assert!(
+            !plan_text("crowdsec", Action::Remove, &os("debian", "bookworm"))
+                .unwrap()
+                .contains("What might break")
+        );
     }
 
     #[test]
@@ -986,21 +1354,46 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let o = os("debian", "bookworm");
         assert_eq!(status_in(&dir, "crowdsec", false, true, &o).state, "absent");
-        assert_eq!(status_in(&dir, "crowdsec", true, true, &o).state, "installed");
-        std::fs::write(dir.join("crowdsec.job"), format!("{} install\n", std::process::id())).unwrap();
+        assert_eq!(
+            status_in(&dir, "crowdsec", true, true, &o).state,
+            "installed"
+        );
+        std::fs::write(
+            dir.join("crowdsec.job"),
+            format!("{} install\n", std::process::id()),
+        )
+        .unwrap();
         let v = status_in(&dir, "crowdsec", false, true, &o);
-        assert_eq!((v.state.as_str(), v.action.as_str()), ("working", "install"));
+        assert_eq!(
+            (v.state.as_str(), v.action.as_str()),
+            ("working", "install")
+        );
         std::fs::write(dir.join("crowdsec.job"), "999999999 install\n").unwrap();
-        std::fs::write(dir.join("crowdsec.result"), "failed: apt-get failed (exit 100)\n").unwrap();
+        std::fs::write(
+            dir.join("crowdsec.result"),
+            "failed: apt-get failed (exit 100)\n",
+        )
+        .unwrap();
         std::fs::write(dir.join("crowdsec.log"), "step 1\nFAILED: x\n").unwrap();
         let v = status_in(&dir, "crowdsec", false, true, &o);
         assert_eq!(v.state, "failed");
         assert!(v.msg.starts_with("failed: apt-get"));
-        assert_eq!(status_in(&dir, "crowdsec", true, true, &o).action, "remove", "half-installed is offered for removal");
+        assert_eq!(
+            status_in(&dir, "crowdsec", true, true, &o).action,
+            "remove",
+            "half-installed is offered for removal"
+        );
         std::fs::remove_file(dir.join("crowdsec.result")).unwrap();
-        assert_eq!(status_in(&dir, "crowdsec", false, false, &o).state, "unsupported", "no systemd");
+        assert_eq!(
+            status_in(&dir, "crowdsec", false, false, &o).state,
+            "unsupported",
+            "no systemd"
+        );
         assert!(v.log.contains("FAILED"));
-        assert_eq!(status_in(&dir, "crowdsec", false, true, &os("fedora", "x")).state, "unsupported");
+        assert_eq!(
+            status_in(&dir, "crowdsec", false, true, &os("fedora", "x")).state,
+            "unsupported"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1010,7 +1403,13 @@ mod tests {
         let b = parse_decisions(nested);
         assert_eq!(b.len(), 1);
         assert_eq!(b[0].ip, "203.0.113.9");
-        assert_eq!(parse_decisions(r#"[{"value":"2001:db8::1","scenario":"s\u001b[31m","duration":"1h"}]"#)[0].reason, "s [31m");
+        assert_eq!(
+            parse_decisions(
+                r#"[{"value":"2001:db8::1","scenario":"s\u001b[31m","duration":"1h"}]"#
+            )[0]
+            .reason,
+            "s [31m"
+        );
         assert!(parse_decisions("null").is_empty());
         assert!(parse_decisions("garbage").is_empty());
     }
@@ -1021,13 +1420,58 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let logf = std::fs::File::create(dir.join("log")).unwrap();
         let f = dir.join("hello.txt");
-        do_step(&Step::Write { path: f.display().to_string(), content: "hi\n".into() }, &logf).unwrap();
+        do_step(
+            &Step::Write {
+                path: f.display().to_string(),
+                content: "hi\n".into(),
+            },
+            &logf,
+        )
+        .unwrap();
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "hi\n");
-        assert!(do_step(&Step::Run { prog: "false".into(), args: vec![] }, &logf).is_err());
-        do_step(&Step::Run { prog: "true".into(), args: vec![] }, &logf).unwrap();
-        do_step(&Step::Remove { path: f.display().to_string() }, &logf).unwrap();
-        do_step(&Step::Remove { path: f.display().to_string() }, &logf).unwrap();
-        assert!(do_step(&Step::Download { url: "http://insecure.example/x".into(), dest: dir.join("d").display().to_string(), sha256: "0".repeat(64) }, &logf).is_err());
+        assert!(
+            do_step(
+                &Step::Run {
+                    prog: "false".into(),
+                    args: vec![]
+                },
+                &logf
+            )
+            .is_err()
+        );
+        do_step(
+            &Step::Run {
+                prog: "true".into(),
+                args: vec![],
+            },
+            &logf,
+        )
+        .unwrap();
+        do_step(
+            &Step::Remove {
+                path: f.display().to_string(),
+            },
+            &logf,
+        )
+        .unwrap();
+        do_step(
+            &Step::Remove {
+                path: f.display().to_string(),
+            },
+            &logf,
+        )
+        .unwrap();
+        assert!(
+            do_step(
+                &Step::Download {
+                    url: "http://insecure.example/x".into(),
+                    dest: dir.join("d").display().to_string(),
+                    sha256: "0".repeat(64)
+                },
+                &logf
+            )
+            .is_err()
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

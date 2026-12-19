@@ -46,13 +46,23 @@ fn inspect(path: &Path) -> Option<Candidate> {
     if !md.is_file() {
         return None;
     }
-    Some(Candidate { path: path.to_owned(), mode: md.mode() & 0o7777, uid: md.uid(), gid: md.gid(), id: (md.dev(), md.ino()) })
+    Some(Candidate {
+        path: path.to_owned(),
+        mode: md.mode() & 0o7777,
+        uid: md.uid(),
+        gid: md.gid(),
+        id: (md.dev(), md.ino()),
+    })
 }
 
 /// Files the scan found that Guard can lock, from a list of paths.
 #[must_use]
 pub fn candidates_from(paths: &[PathBuf]) -> Vec<Candidate> {
-    paths.iter().filter_map(|p| inspect(p)).filter(|c| c.locked_mode() != c.mode).collect()
+    paths
+        .iter()
+        .filter_map(|p| inspect(p))
+        .filter(|c| c.locked_mode() != c.mode)
+        .collect()
 }
 
 /// The files Guard would lock on this server, and whether the scan stopped early.
@@ -68,9 +78,19 @@ pub fn plan_text(list: &[Candidate], limited: bool) -> String {
     if list.is_empty() {
         return "Nothing to lock. No secret-looking file is readable by other users.\n".into();
     }
-    let mut s = format!("Remove group and other access from {} file(s). Their content is not touched.\n", list.len());
+    let mut s = format!(
+        "Remove group and other access from {} file(s). Their content is not touched.\n",
+        list.len()
+    );
     for c in list {
-        let _ = writeln!(s, "  {}  {:04o} -> {:04o}  (owner uid {})", sanitize::clean(&c.path.to_string_lossy()), c.mode, c.locked_mode(), c.uid);
+        let _ = writeln!(
+            s,
+            "  {}  {:04o} -> {:04o}  (owner uid {})",
+            sanitize::clean(&c.path.to_string_lossy()),
+            c.mode,
+            c.locked_mode(),
+            c.uid
+        );
     }
     if limited {
         s.push_str("The scan stopped early, so there may be more. Run it again afterwards.\n");
@@ -79,7 +99,15 @@ pub fn plan_text(list: &[Candidate], limited: bool) -> String {
 }
 
 fn journal_line(c: &Candidate) -> String {
-    format!("{}\t{:o}\t{:o}\t{}\t{}\t{}", c.path.display(), c.mode, c.locked_mode(), c.id.0, c.id.1, c.uid)
+    format!(
+        "{}\t{:o}\t{:o}\t{}\t{}\t{}",
+        c.path.display(),
+        c.mode,
+        c.locked_mode(),
+        c.id.0,
+        c.id.1,
+        c.uid
+    )
 }
 
 /// Applies the fix to the planned files. Returns lines saying what happened.
@@ -111,13 +139,24 @@ pub fn lock(list: &[Candidate], journal: &Path) -> Vec<String> {
             let _ = std::fs::DirBuilder::new().recursive(true).create(parent);
             let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
         }
-        let saved = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(journal).and_then(|mut j| writeln!(j, "{}", journal_line(c)));
+        let saved = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .mode(0o600)
+            .open(journal)
+            .and_then(|mut j| writeln!(j, "{}", journal_line(c)));
         if let Err(e) = saved {
-            out.push(format!("{shown}: skipped, could not save the old permissions ({e})"));
+            out.push(format!(
+                "{shown}: skipped, could not save the old permissions ({e})"
+            ));
             continue;
         }
         match file.set_permissions(std::fs::Permissions::from_mode(c.locked_mode())) {
-            Ok(()) => out.push(format!("{shown}: {:04o} -> {:04o}", c.mode, c.locked_mode())),
+            Ok(()) => out.push(format!(
+                "{shown}: {:04o} -> {:04o}",
+                c.mode,
+                c.locked_mode()
+            )),
             Err(e) => out.push(format!("{shown}: failed ({e})")),
         }
     }
@@ -131,8 +170,17 @@ pub fn restore(journal: &Path) -> Vec<String> {
     let mut keep = Vec::new();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
         let f: Vec<&str> = line.split('\t').collect();
-        let [path, old, set, dev, ino, _uid] = f.as_slice() else { continue };
-        let (Ok(old), Ok(set), Ok(dev), Ok(ino)) = (u32::from_str_radix(old, 8), u32::from_str_radix(set, 8), dev.parse::<u64>(), ino.parse::<u64>()) else { continue };
+        let [path, old, set, dev, ino, _uid] = f.as_slice() else {
+            continue;
+        };
+        let (Ok(old), Ok(set), Ok(dev), Ok(ino)) = (
+            u32::from_str_radix(old, 8),
+            u32::from_str_radix(set, 8),
+            dev.parse::<u64>(),
+            ino.parse::<u64>(),
+        ) else {
+            continue;
+        };
         let shown = sanitize::clean(path);
         let Some(now) = inspect(Path::new(path)) else {
             out.push(format!("{shown}: gone, nothing to put back"));
@@ -141,8 +189,12 @@ pub fn restore(journal: &Path) -> Vec<String> {
         if now.id != (dev, ino) {
             out.push(format!("{shown}: is a different file now, left alone"));
         } else if now.mode != set {
-            out.push(format!("{shown}: permissions were changed by someone else, left alone"));
-        } else if let Err(e) = std::fs::File::open(path).and_then(|f| f.set_permissions(std::fs::Permissions::from_mode(old))) {
+            out.push(format!(
+                "{shown}: permissions were changed by someone else, left alone"
+            ));
+        } else if let Err(e) = std::fs::File::open(path)
+            .and_then(|f| f.set_permissions(std::fs::Permissions::from_mode(old)))
+        {
             out.push(format!("{shown}: could not put back ({e})"));
             keep.push(line.to_owned());
         } else {
@@ -160,26 +212,40 @@ pub fn restore(journal: &Path) -> Vec<String> {
 /// How many locked files can still be put back.
 #[must_use]
 pub fn restorable(journal: &Path) -> usize {
-    std::fs::read_to_string(journal).map_or(0, |t| t.lines().filter(|l| !l.trim().is_empty()).count())
+    std::fs::read_to_string(journal)
+        .map_or(0, |t| t.lines().filter(|l| !l.trim().is_empty()).count())
 }
 
 fn note_history(what: &str) {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    crate::chain::append(std::path::Path::new(HISTORY), &format!("{}  {what}", crate::rescue::format_unix(now)));
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    crate::chain::append(
+        std::path::Path::new(HISTORY),
+        &format!("{}  {what}", crate::rescue::format_unix(now)),
+    );
 }
 
 /// `guard secrets plan | lock <hash> | restore`. Needs root.
 pub fn cli(args: &[String]) -> anyhow::Result<u8> {
     anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
     let journal = Path::new(JOURNAL);
-    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+    match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
         ["plan"] => {
             let (list, limited) = candidates();
             print!("{}", plan_text(&list, limited));
         }
         ["hash"] => {
             let (list, limited) = candidates();
-            println!("{}", crate::ui::helper::plan_hash(&plan_text(&list, limited)));
+            println!(
+                "{}",
+                crate::ui::helper::plan_hash(&plan_text(&list, limited))
+            );
         }
         ["lock", hash] => {
             let (list, limited) = candidates();
@@ -244,9 +310,16 @@ mod tests {
         assert_eq!(list.len(), 2, "an already tight file is not listed");
         let done = lock(&list, &j);
         assert!(done.iter().all(|l| l.contains(" -> ")), "{done:?}");
-        assert_eq!((mode_of(&a), mode_of(&b), mode_of(&c)), (0o600, 0o600, 0o600));
+        assert_eq!(
+            (mode_of(&a), mode_of(&b), mode_of(&c)),
+            (0o600, 0o600, 0o600)
+        );
         assert_eq!(restorable(&j), 2);
-        assert_eq!(std::fs::read_to_string(&a).unwrap(), "SECRET=1\n", "content untouched");
+        assert_eq!(
+            std::fs::read_to_string(&a).unwrap(),
+            "SECRET=1\n",
+            "content untouched"
+        );
         let back = restore(&j);
         assert_eq!(back.len(), 2);
         assert_eq!((mode_of(&a), mode_of(&b)), (0o644, 0o640));

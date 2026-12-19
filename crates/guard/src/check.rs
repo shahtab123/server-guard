@@ -150,10 +150,7 @@ pub fn run_check_with_facts(
 }
 
 /// Convenience: real host under `root`.
-pub fn run_check_on_root(
-    root: &Path,
-    options: &CheckOptions,
-) -> anyhow::Result<CheckReport> {
+pub fn run_check_on_root(root: &Path, options: &CheckOptions) -> anyhow::Result<CheckReport> {
     use vps_ready::sys::{RealFs, RealRunner};
 
     let env = if root == Path::new("/") {
