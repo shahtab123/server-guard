@@ -20,6 +20,7 @@
 - **Emergency button.** `sudo guard panic evidence` saves processes, connections, users, keys and logs in a private folder. `sudo guard panic lock <your-ip>` then drops every incoming connection except yours (one firewall table; `undo` or a reboot removes it). A hacked server should be rebuilt, not cleaned.
 - **Temporary SSH keys.** On the Access page, or with `sudo guard keys add <user> <hours> <public key>` gives someone access that stops by itself (sshd enforces the expiry; no port forwarding). `list`, `prune` and `revoke <id>` manage them.
 - **What changed since last time.** `sudo guard changes` shows what got better or worse since your last look, then remembers today as the new starting point (`--peek` skips saving).
+- **Hardware or passkey SSH keys.** The Hardware keys page explains how to create one on your own computer (`ssh-keygen -t ed25519-sk`) and checks a public key you paste; Guard also reports whether any login key is hardware-backed (ACCT-005). It never adds a permanent login key for you.
 - **Rebuild file.** `sudo guard rebuild export > guard.toml` writes down how the server is set up (no passwords, keys or alert addresses). `guard rebuild plan guard.toml` lists the exact steps for a fresh server; it runs nothing. The same two buttons are on the Rebuild file page.
 - **More checks.** Private files in web folders (`.git`, `.env`, database copies, backups), web server version shown to visitors, containers that are privileged or have the Docker socket, extra accounts with root powers, passwordless sudo, scheduled jobs others can edit, and setuid programs left in `/tmp`. Names and modes only; contents are never read.
 - **Proven to work.** The Traps page shows which protections the last practice attack actually proved, which failed and which were not tried, next to the ones that merely exist.
@@ -127,7 +128,6 @@ All 34 items in the Add-ons list have code behind them: a page, a command or an 
 
 **Terminal guide only (no button in the web page):**
 - Hiding SSH behind a private network (WireGuard or Tailscale): two steps from a terminal, described in [docs/design.md](docs/design.md).
-- Hardware or passkey SSH keys: Guard checks whether a login key is hardware-backed; you create the key yourself with `ssh-keygen -t ed25519-sk` and add it with `guard keys`.
 
 **Not tried against the real thing:** delivery to the real ntfy and Telegram services (it is tested against a local stand-in over real TLS), and use of `guard mcp` by a real AI assistant. What was tried is a scripted MCP client in a Debian container (`scripts/prove-mcp.sh`): it connects, the four read tools work, every tool that would change the server is refused, and the assistant account refuses `apply`, `undo`, `confirm`, alert settings and the other changing commands. That script is not an AI assistant, and no assistant has been shown a hostile file or log line yet.
 

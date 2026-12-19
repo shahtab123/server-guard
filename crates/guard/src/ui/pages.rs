@@ -851,7 +851,7 @@ const CATALOG: &[Item] = &[
     addon("Web firewall (Apache)", "ModSecurity, OWASP rules", Label::Optional, "Recognises common web attacks such as SQL injection in requests to your Apache sites. Starts in detect-only mode, so nothing is blocked until you choose to. Needs Apache already installed.", "modsecurity"),
     later("Practice attacks (guard drill)", "built into Guard", Label::Optional, "Harmless tests that prove your decoys and alerts really work. Run it from Traps or with sudo guard drill.", "traps"),
     later("Hide SSH behind a private network", "WireGuard, Tailscale", Label::Advanced, "Closes SSH to the internet so only your private network can reach it. It needs a login to your private network and is done in two steps from a terminal, so you cannot lock yourself out; see docs/design.md, private access.", "terminal"),
-    later("Hardware or passkey SSH keys", "FIDO2", Label::Advanced, "Your login key lives on a physical device and cannot be copied. Guard checks whether any login key is hardware-backed (see ACCT-005 on Fixes); create one with ssh-keygen -t ed25519-sk, then add it with guard keys.", "terminal"),
+    later("Hardware or passkey SSH keys", "FIDO2", Label::Advanced, "Your login key lives on a physical device and cannot be copied. Guard checks whether any login key is hardware-backed (see ACCT-005 on Fixes); create one with ssh-keygen -t ed25519-sk. The Hardware keys page explains the steps and checks a public key you paste.", "hwkeys"),
     later("Lock outgoing traffic", "built into Guard", Label::Advanced, "Only allowed programs can talk out, which stops many hacks from phoning home.", "outbound"),
     later("Machine-speed alarm", "built into Guard", Label::Advanced, "Warns when a service account such as the web user starts many shell or download commands in a few minutes, far faster than a person. It only alerts. Set the limit in Settings; alarms show on Monitor.", "settings"),
     later("Trap services", "built into Guard", Label::Advanced, "A fake open AI model server that only scanners and attackers touch. Set up on the Traps page; it opens a port.", "traps"),
@@ -902,7 +902,7 @@ An add-on that is off installs nothing and uses no memory.</p>",
         (Label::Advanced, "For people who know what they are changing."),
     ] {
         let items: Vec<&Item> = CATALOG.iter().filter(|i| i.label == label).collect();
-        let ready = items.iter().filter(|i| i.module.is_some() || i.addon.is_some() || i.when == "settings" || i.when == "traps" || i.when == "secrets" || i.when == "perms" || i.when == "code" || i.when == "access" || i.when == "history" || i.when == "outbound" || i.when == "updates" || i.when == "rebuild" || i.when == "fleet").count();
+        let ready = items.iter().filter(|i| i.module.is_some() || i.addon.is_some() || i.when == "settings" || i.when == "traps" || i.when == "secrets" || i.when == "perms" || i.when == "code" || i.when == "access" || i.when == "history" || i.when == "outbound" || i.when == "updates" || i.when == "rebuild" || i.when == "fleet" || i.when == "hwkeys").count();
         b.push_str(&format!(
             "<div class=\"card\"><div class=\"chead\"><h2>{} <span class=\"count\">{}</span></h2><span class=\"sub\">{blurb} {ready} can be turned on today.</span></div>",
             label.as_str(),
@@ -933,6 +933,7 @@ An add-on that is off installs nothing and uses no memory.</p>",
                 (None, None) if i.when == "outbound" => ("<a class=\"btn ghost small\" href=\"/outbound\">Open Outgoing lock</a>".to_owned(), String::new()),
                 (None, None) if i.when == "rebuild" => ("<a class=\"btn ghost small\" href=\"/rebuild\">Open Rebuild file</a>".to_owned(), String::new()),
                 (None, None) if i.when == "fleet" => ("<a class=\"btn ghost small\" href=\"/fleet\">Open Many servers</a>".to_owned(), String::new()),
+                (None, None) if i.when == "hwkeys" => ("<a class=\"btn ghost small\" href=\"/hwkeys\">Open Hardware keys</a>".to_owned(), String::new()),
                 (None, None) if i.when == "terminal" => ("<span class=\"you\">Set up from a terminal</span>".to_owned(), String::new()),
                 (None, None) if i.when == "code" => ("<a class=\"btn ghost small\" href=\"/code\">Set up Code watch</a>".to_owned(), String::new()),
                 (None, None) if i.when == "traps" => ("<a class=\"btn ghost small\" href=\"/traps\">Set up in Traps</a>".to_owned(), String::new()),
@@ -1434,6 +1435,22 @@ pub fn fleet_page(csrf: &str, shell: &Shell) -> String {
     b.push_str(&button_form("/fleet/run", csrf, &[], "Read the reports", "primary"));
     b.push_str("</div>");
     layout("Many servers", "/addons", &b, shell)
+}
+
+/// Hardware or passkey SSH keys: the steps (done on your own computer) and a check of a pasted public key.
+#[must_use]
+pub fn hwkeys_page(result: Option<&str>, csrf: &str, shell: &Shell) -> String {
+    let mut b = String::from("<div class=\"top\"><h1>Hardware keys <small>a login key that cannot be copied</small></h1></div>");
+    b.push_str("<p class=\"sub wide\">An ordinary SSH key is a file: a thief or a hacked laptop can copy it. A hardware (FIDO2 or passkey) key lives on a small device such as a YubiKey and needs a touch to log in, so a copied file is useless. The private part never leaves your device, so everything below happens on your own computer. Guard does not create the key and does not change who may log in from this page.</p>");
+    b.push_str("<div class=\"card\"><h2>1. Create the key on your own computer</h2><pre class=\"plan\">ssh-keygen -t ed25519-sk -O resident -C \"my-yubikey\"</pre><p class=\"sub\">Plug the device in and touch it when asked. This writes a public key file ending in <code>.pub</code>. Needs OpenSSH 8.2 or newer on your computer and on this server.</p></div>");
+    b.push_str("<div class=\"card\"><h2>2. Check the public key</h2><p class=\"sub\">Paste the contents of the <code>.pub</code> file (public part only, never the private file). Guard only reads the text and tells you whether it is a hardware key.</p><form method=\"post\" action=\"/hwkeys/check\">");
+    b.push_str(&csrf_field(csrf));
+    b.push_str("<div class=\"stack\"><label>Public key<textarea name=\"key\" rows=\"3\" maxlength=\"2000\" required spellcheck=\"false\"></textarea></label></div><button class=\"btn primary\" type=\"submit\">Check it</button></form>");
+    if let Some(r) = result {
+        b.push_str(&format!("<p><b>{}</b></p>", esc(r)));
+    }
+    b.push_str("</div><div class=\"card\"><h2>3. Put it on the server</h2><p class=\"sub\">Keep your current login open. From your own computer: <code>ssh-copy-id -i ~/.ssh/id_ed25519_sk.pub you@server</code>, then open a <b>new</b> terminal and log in with the device to make sure it works. Only then think about turning off password login on the Fixes page. For access that ends by itself, use the Access page.</p><a class=\"btn ghost\" href=\"/access\">Open Access</a></div>");
+    layout("Hardware keys", "/addons", &b, shell)
 }
 
 /// The web firewall page.
