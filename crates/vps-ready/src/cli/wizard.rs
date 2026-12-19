@@ -565,7 +565,7 @@ fn run_step_two(
     }
     writeln!(
         out,
-        "\nNext time, without questions:\n  sudo vps-ready apply --profile {}",
+        "\nNext time, without questions:\n  sudo guard apply --profile {}",
         step.path.display()
     )?;
     Ok(0)
@@ -614,7 +614,7 @@ fn step_one_done(
     }
     writeln!(
         out,
-        "  ssh -t {user}@{to} sudo vps-ready apply --profile {name}"
+        "  ssh -t {user}@{to} sudo guard apply --profile {name}"
     )?;
     Ok(())
 }
@@ -1599,7 +1599,7 @@ fn next_time(
     let repeat = |out: &mut dyn Write, profile: &str| {
         writeln!(
             out,
-            "\nNext time, without questions:\n  sudo vps-ready apply --profile {profile}"
+            "\nNext time, without questions:\n  sudo guard apply --profile {profile}"
         )
     };
     if builder.is_unchanged() {
@@ -1619,7 +1619,7 @@ fn next_time(
         write!(
             out,
             "Not saved. To repeat this, save these lines to a file and run:\n  \
-             sudo vps-ready apply --profile <file>\n\n{text}"
+             sudo guard apply --profile <file>\n\n{text}"
         )?;
         new_server(host, builder, Saved::No, out)?;
         return Ok("<file>".to_owned());

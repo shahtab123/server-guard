@@ -199,7 +199,7 @@ pub fn configured_elsewhere(sys: Sys, name: &str, repo: &str) -> Result<bool, Re
 pub fn apt_source(source: &AptSource, arch: &str) -> Vec<Resource> {
     let key = Path::new(KEYRINGS).join(format!("{}.asc", source.name));
     let list = format!(
-        "# Written by vps-ready. `vps-ready rollback --last` removes it.\n\
+        "# Written by vps-ready. `guard undo --last` removes it.\n\
          Types: deb\n\
          URIs: {}\n\
          Suites: {}\n\
@@ -337,7 +337,7 @@ mod tests {
                 assert_eq!(
                     files[1].1,
                     format!(
-                        "# Written by vps-ready. `vps-ready rollback --last` removes it.\n\
+                        "# Written by vps-ready. `guard undo --last` removes it.\n\
                          Types: deb\n\
                          URIs: https://download.docker.com/linux/{path}\n\
                          Suites: {codename}\n\
@@ -368,7 +368,7 @@ mod tests {
             assert_eq!(
                 files[1].1,
                 format!(
-                    "# Written by vps-ready. `vps-ready rollback --last` removes it.\n\
+                    "# Written by vps-ready. `guard undo --last` removes it.\n\
                      Types: deb\n\
                      URIs: https://pkgs.tailscale.com/stable/{id}\n\
                      Suites: {codename}\n\
@@ -389,7 +389,7 @@ mod tests {
             assert_eq!(
                 source_file(&AptSource::caddy(), arch),
                 format!(
-                    "# Written by vps-ready. `vps-ready rollback --last` removes it.\n\
+                    "# Written by vps-ready. `guard undo --last` removes it.\n\
                      Types: deb\n\
                      URIs: https://dl.cloudsmith.io/public/caddy/stable/deb/debian\n\
                      Suites: any-version\n\
@@ -409,7 +409,7 @@ mod tests {
             assert_eq!(
                 source_file(&AptSource::cloudflared(), arch),
                 format!(
-                    "# Written by vps-ready. `vps-ready rollback --last` removes it.\n\
+                    "# Written by vps-ready. `guard undo --last` removes it.\n\
                      Types: deb\n\
                      URIs: https://pkg.cloudflare.com/cloudflared\n\
                      Suites: any\n\

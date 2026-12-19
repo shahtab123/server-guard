@@ -79,7 +79,7 @@ pub(in crate::cli) fn confirm(
             writeln!(
                 out,
                 "Confirmed transaction {txn} from a new SSH login ({} from {}). The changes \
-                 stay; undo them with `sudo vps-ready rollback --last`.",
+                 stay; undo them with `sudo guard undo --last`.",
                 session.user.as_deref().unwrap_or("a user without a name"),
                 session.client.ip()
             )?;
@@ -154,7 +154,7 @@ pub(super) fn print_pending(
     writeln!(
         out,
         "\nIf no new session confirms by {} ({} left), every change is rolled back.\n\
-         More time: sudo vps-ready confirm --extend\n\
+         More time: sudo guard confirm --extend\n\
          Do not edit files vps-ready manages until you confirm: an unconfirmed change \
          reverts them.\n\
          Ctrl-C stops waiting here, not the timer.",
@@ -210,7 +210,7 @@ pub(super) fn wait(
             writeln!(
                 out,
                 "{why}; transaction {txn} is still pending. Unless a new SSH login confirms \
-                 it, it reverts at its deadline: see `sudo vps-ready history`."
+                 it, it reverts at its deadline: see `sudo guard history`."
             )?;
             return Ok(EXIT_PENDING);
         }
@@ -243,7 +243,7 @@ pub(super) fn wait(
                 writeln!(
                     out,
                     "Confirmed: the changes of transaction {txn} stay. Undo them with \
-                     `sudo vps-ready rollback --last`."
+                     `sudo guard undo --last`."
                 )?;
                 if let Err(e) = audit_fixed(host, plan, out) {
                     writeln!(
@@ -310,7 +310,7 @@ fn ssh_line_to(
         .or_else(|| session.map(|s| s.server.ip()))
         .map_or_else(|| "<server address>".to_owned(), |ip| ip.to_string());
     format!(
-        "ssh -t -o ControlPath=none -p {port} {}@{address} sudo vps-ready confirm",
+        "ssh -t -o ControlPath=none -p {port} {}@{address} sudo guard confirm",
         login_user(host, admins, session)
     )
 }

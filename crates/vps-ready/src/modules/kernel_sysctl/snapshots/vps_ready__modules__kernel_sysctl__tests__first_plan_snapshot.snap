@@ -5,7 +5,7 @@ expression: render(&plan)
 kernel.sysctl: Harden kernel settings
   create /etc/sysctl.d/90-vps-ready.conf (0644 0:0) (Reversible)
       @@ -0,0 +1,8 @@
-      +# Written by vps-ready (kernel.sysctl). `vps-ready rollback --last`
+      +# Written by vps-ready (kernel.sysctl). `guard undo --last`
       +# restores the previous state; edits here are replaced by the next apply.
       +kernel.kptr_restrict = 1
       +kernel.dmesg_restrict = 1

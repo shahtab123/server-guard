@@ -546,12 +546,12 @@ fn step_one_ends_with_the_login_through_the_vpn() {
         done(&host),
         "\nStep 2 of 2: SSH is still open to the internet. To close it, log in through\n\
          tailscale0 and apply the same profile again:\n  \
-         ssh -t admin@100.64.0.7 sudo vps-ready apply --profile /root/vps-ready.toml\n"
+         ssh -t admin@100.64.0.7 sudo guard apply --profile /root/vps-ready.toml\n"
     );
     // Not up yet, e.g. a login still to do by hand.
     let host = on(&fs, &runner);
     assert!(
-        done(&host).contains("ssh -t admin@<address of tailscale0> sudo vps-ready"),
+        done(&host).contains("ssh -t admin@<address of tailscale0> sudo guard"),
         "{}",
         done(&host)
     );

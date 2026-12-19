@@ -525,7 +525,7 @@ fn a_drop_in_for_another_user_is_refused() {
             &params(&format!("command = \"{COMMAND}\""))
         )),
         "/etc/sudoers.d/90-vps-ready-deploy gives sudo to ci, not deploy; roll back the \
-         transaction that wrote it (`vps-ready history`), or remove the file, first"
+         transaction that wrote it (`guard history`), or remove the file, first"
     );
     // Without `command` it is not rewritten, only noted.
     let steps = plan_steps(&fs, &runner, &[], &params("")).unwrap();

@@ -307,7 +307,7 @@ fn origin_file() {
         panic!("{:?}", ids(&steps));
     };
     insta::assert_snapshot!(String::from_utf8(file.content.clone()).unwrap(), @r#"
-    // Written by vps-ready (net.tailscale). `vps-ready rollback --last` removes it.
+    // Written by vps-ready (net.tailscale). `guard undo --last` removes it.
     Unattended-Upgrade::Origins-Pattern { "origin=Tailscale,codename=${distro_codename}"; };
     "#);
     assert_eq!(file.owner, root(0o644));

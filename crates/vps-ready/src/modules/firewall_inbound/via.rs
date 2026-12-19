@@ -144,7 +144,7 @@ fn apply_through(facts: &Facts, via: &str) -> String {
         .and_then(|s| s.user.as_deref())
         .unwrap_or("<user>");
     let to = address(facts, via).map_or_else(|| format!("<address of {via}>"), |ip| ip.to_string());
-    format!("ssh -t {user}@{to} sudo vps-ready apply ...")
+    format!("ssh -t {user}@{to} sudo guard apply ...")
 }
 
 /// Why `via` is never a private path, if it is not.
@@ -335,7 +335,7 @@ pub(crate) fn console(facts: &Facts, via: &str) -> String {
          password, so make sure a sudo user has one (`sudo passwd {user}`); without it, \
          recovery needs the provider's rescue mode. From the console, `sudo systemctl stop \
          vps-ready-firewall` opens everything until the next boot, and `sudo vps-ready \
-         rollback --txn <id>` (see `sudo vps-ready history`) undoes this change. While SSH \
+         rollback --txn <id>` (see `sudo guard history`) undoes this change. While SSH \
          depends on {via}, every later change that arms the safety timer needs a confirm \
          through {via}, so one applied from the console while {via} is down rolls back"
     )

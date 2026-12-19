@@ -17,11 +17,11 @@ modules:
         reversibility: reversible
       - id: "file:/etc/apt/sources.list.d/tailscale.sources"
         summary: "create /etc/apt/sources.list.d/tailscale.sources (0644 0:0)"
-        diff: "@@ -0,0 +1,7 @@\n+# Written by vps-ready. `vps-ready rollback --last` removes it.\n+Types: deb\n+URIs: https://pkgs.tailscale.com/stable/debian\n+Suites: trixie\n+Components: main\n+Architectures: amd64\n+Signed-By: /etc/apt/keyrings/tailscale.asc\n"
+        diff: "@@ -0,0 +1,7 @@\n+# Written by vps-ready. `guard undo --last` removes it.\n+Types: deb\n+URIs: https://pkgs.tailscale.com/stable/debian\n+Suites: trixie\n+Components: main\n+Architectures: amd64\n+Signed-By: /etc/apt/keyrings/tailscale.asc\n"
         reversibility: reversible
       - id: "file:/etc/apt/apt.conf.d/52vps-ready-tailscale"
         summary: "create /etc/apt/apt.conf.d/52vps-ready-tailscale (0644 0:0)"
-        diff: "@@ -0,0 +1,2 @@\n+// Written by vps-ready (net.tailscale). `vps-ready rollback --last` removes it.\n+Unattended-Upgrade::Origins-Pattern { \"origin=Tailscale,codename=${distro_codename}\"; };\n"
+        diff: "@@ -0,0 +1,2 @@\n+// Written by vps-ready (net.tailscale). `guard undo --last` removes it.\n+Unattended-Upgrade::Origins-Pattern { \"origin=Tailscale,codename=${distro_codename}\"; };\n"
         reversibility: reversible
       - id: "package:tailscale"
         summary: install tailscale

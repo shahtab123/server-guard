@@ -134,15 +134,15 @@ fn apply_prints_the_confirm_command_and_ctrl_c_only_stops_waiting() {
             "Changes are live. To keep them, open a NEW terminal on your computer and run
 this to show you can still log in:
 
-    ssh -t -o ControlPath=none -p 22 admin@10.0.2.15 sudo vps-ready confirm
+    ssh -t -o ControlPath=none -p 22 admin@10.0.2.15 sudo guard confirm
     (or the address you connected to instead of 10.0.2.15)
 
 If no new session confirms by <time> (5:00 left), every change is rolled back.
-More time: sudo vps-ready confirm --extend
+More time: sudo guard confirm --extend
 Do not edit files vps-ready manages until you confirm: an unconfirmed change reverts them.
 Ctrl-C stops waiting here, not the timer.
 Stopped waiting; transaction {txn} is still pending. Unless a new SSH login confirms it, \
-it reverts at its deadline: see `sudo vps-ready history`.
+it reverts at its deadline: see `sudo guard history`.
 "
         )
     );
@@ -195,7 +195,7 @@ fn confirm_needs_a_new_ssh_login() {
         err,
         "error: this is not an SSH login (the console, tmux, screen or mosh), so it proves \
          nothing about the changes. Open a new terminal and run: `ssh -t -o ControlPath=none \
-         -p 22 admin@<server address> sudo vps-ready confirm`\n"
+         -p 22 admin@<server address> sudo guard confirm`\n"
     );
     let same = Host {
         session: |_| Ok(applying()),
@@ -208,7 +208,7 @@ fn confirm_needs_a_new_ssh_login() {
         "error: this is the SSH session that applied the changes. This is not a new SSH \
          login: tmux, screen and mosh sessions, the console, and ssh connections shared \
          through ControlMaster all count as old. Open a new terminal and run: `ssh -t -o \
-         ControlPath=none -p 22 admin@10.0.2.15 sudo vps-ready confirm`\n"
+         ControlPath=none -p 22 admin@10.0.2.15 sudo guard confirm`\n"
     );
     let rescue = Host {
         session: |_| {
@@ -251,7 +251,7 @@ fn confirm_needs_a_new_ssh_login() {
         err,
         "error: this SSH login comes from 127.0.0.1, on this server itself, so it does not \
          show that the server can still be reached from outside. Confirm from your own computer. Open a new terminal and run: `ssh -t -o \
-         ControlPath=none -p 22 admin@<server address> sudo vps-ready confirm`\n"
+         ControlPath=none -p 22 admin@<server address> sudo guard confirm`\n"
     );
     assert!(history_text(&host).contains("pending-confirm"));
 
@@ -265,7 +265,7 @@ fn confirm_needs_a_new_ssh_login() {
         out,
         format!(
             "Confirmed transaction {txn} from a new SSH login (admin from 198.51.100.7). The \
-             changes stay; undo them with `sudo vps-ready rollback --last`.\n"
+             changes stay; undo them with `sudo guard undo --last`.\n"
         )
     );
     assert!(history_text(&host).contains("confirmed  "));
@@ -355,7 +355,7 @@ fn the_wait_ends_with_the_confirm_or_the_rollback() {
     assert!(
         out.starts_with(&format!(
             "Confirmed: the changes of transaction {txn} stay. Undo them with `sudo \
-             vps-ready rollback --last`.\n"
+             guard undo --last`.\n"
         )),
         "{out}"
     );
@@ -523,11 +523,11 @@ fn the_ssh_line_names_the_planned_admin() {
     };
     assert_eq!(
         line(&facts, &["admin".into(), "deploy".into()], None),
-        "    ssh -t -o ControlPath=none -p 22 admin@10.0.2.15 sudo vps-ready confirm"
+        "    ssh -t -o ControlPath=none -p 22 admin@10.0.2.15 sudo guard confirm"
     );
     assert_eq!(
         line(&facts, &[], None),
-        "    ssh -t -o ControlPath=none -p 22 root@10.0.2.15 sudo vps-ready confirm"
+        "    ssh -t -o ControlPath=none -p 22 root@10.0.2.15 sudo guard confirm"
     );
     // Under `ssh_via`, wg0's address, also without a session (the console).
     facts.session = None;
@@ -542,7 +542,7 @@ fn the_ssh_line_names_the_planned_admin() {
     });
     assert_eq!(
         line(&facts, &["admin".into()], Some("wg0")),
-        "    ssh -t -o ControlPath=none -p 22 admin@10.77.0.1 sudo vps-ready confirm"
+        "    ssh -t -o ControlPath=none -p 22 admin@10.77.0.1 sudo guard confirm"
     );
 }
 
@@ -573,7 +573,7 @@ fn confirm_refuses_a_login_other_than_the_admin() {
         err,
         "error: this SSH login is admin, but the changes give SSH keys to deploy: log in as \
          deploy to confirm. Open a new terminal and run: `ssh -t -o ControlPath=none -p 22 \
-         deploy@10.0.2.15 sudo vps-ready confirm`\n"
+         deploy@10.0.2.15 sudo guard confirm`\n"
     );
     assert!(history_text(&host).contains("pending-confirm"));
 }
@@ -616,7 +616,7 @@ fn confirm_under_ssh_via_needs_a_login_through_the_interface() {
     assert_eq!(
         err,
         "error: this SSH login connected to 10.0.2.15, which is not an address of wg0; log in through wg0: \
-         `ssh -t -o ControlPath=none -p 22 admin@10.77.0.1 sudo vps-ready confirm`\n"
+         `ssh -t -o ControlPath=none -p 22 admin@10.77.0.1 sudo guard confirm`\n"
     );
     // From the server itself to wg0's address: refused, with wg0's address.
     fn from_host(sys: Sys) -> Result<Session, NoSession> {
@@ -640,7 +640,7 @@ fn confirm_under_ssh_via_needs_a_login_through_the_interface() {
     assert!(
         err.ends_with(
             "Confirm from your own computer: `ssh -t -o ControlPath=none -p 22 \
-             admin@10.77.0.1 sudo vps-ready confirm`\n"
+             admin@10.77.0.1 sudo guard confirm`\n"
         ),
         "{err}"
     );

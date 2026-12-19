@@ -157,7 +157,7 @@ fn refuses_a_path_that_may_not_carry_ssh() {
     assert_eq!(
         refused(via_steps(&public, "wg0", &fs, &on)),
         "this SSH session came in on 192.0.2.10, not through wg0: connect through wg0 first \
-         and apply from there (`ssh -t admin@10.77.0.1 sudo vps-ready apply ...`)"
+         and apply from there (`ssh -t admin@10.77.0.1 sudo guard apply ...`)"
     );
     // 3. A login from the host itself to wg0's address, over lo.
     let mut own = wg.clone();
@@ -166,7 +166,7 @@ fn refuses_a_path_that_may_not_carry_ssh() {
         refused(via_steps(&own, "wg0", &fs, &on)),
         "this SSH session comes from 10.77.0.1, on this server itself, so wg0 did not carry \
          it: connect through wg0 first and apply from there (`ssh -t admin@10.77.0.1 sudo \
-         vps-ready apply ...`)"
+         guard apply ...`)"
     );
     // 4. Not back after a reboot; enabled for this boot only does not count.
     for state in ["disabled", "enabled-runtime"] {
@@ -867,7 +867,7 @@ fn a_staged_ssh_via_keeps_ssh_public_until_a_session_comes_through() {
     assert_eq!(
         via_steps(&public, STAGED, &fs, &off).unwrap().notes[0],
         "step 1 of 2: SSH stays public until you apply this profile again from a login \
-         through tailscale0 (`ssh -t admin@100.64.0.7 sudo vps-ready apply ...`)"
+         through tailscale0 (`ssh -t admin@100.64.0.7 sudo guard apply ...`)"
     );
     // A login from the host itself to its own Tailscale address.
     let mut own = via_facts("100.64.0.7:22");

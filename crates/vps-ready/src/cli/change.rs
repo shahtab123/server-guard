@@ -189,7 +189,7 @@ pub(super) fn plan_profile(
     } else {
         let args = sel.args();
         let them = if n == 1 { "it" } else { "them" };
-        writeln!(out, "Run `sudo vps-ready apply{args}` to make {them}.")?;
+        writeln!(out, "Run `sudo guard apply{args}` to make {them}.")?;
     }
     Ok(0)
 }
@@ -338,7 +338,7 @@ pub(super) fn apply_profile(
     // --last` resumes and finishes it.
     writeln!(
         err,
-        "If this is interrupted, run `sudo vps-ready rollback --last` to undo it."
+        "If this is interrupted, run `sudo guard undo --last` to undo it."
     )?;
     let deadman = Deadman {
         window: window.unwrap_or(engine::deadman::DEFAULT_WINDOW),
@@ -380,7 +380,7 @@ pub(super) fn apply_profile(
             writeln!(
                 out,
                 "Applied {n} {} (transaction {txn}, journal {}). \
-                 Undo with `sudo vps-ready rollback --last`.",
+                 Undo with `sudo guard undo --last`.",
                 plural(n, "change"),
                 journal.display()
             )?;

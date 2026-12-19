@@ -10,8 +10,8 @@ Audit: 14 passed, 13 failed (1 high, 5 medium, 7 low), 5 unknown. vps-ready can 
   in with a password, so make sure a sudo user has one (`sudo passwd admin`);
   without it, recovery needs the provider's rescue mode. From the console, `sudo
   systemctl stop vps-ready-firewall` opens everything until the next boot, and
-  `sudo vps-ready rollback --txn <id>` (see `sudo vps-ready history`) undoes
-  this change. While SSH depends on tailscale0, every later change that arms the
+  `sudo vps-ready rollback --txn <id>` (see `sudo guard history`) undoes this
+  change. While SSH depends on tailscale0, every later change that arms the
   safety timer needs a confirm through tailscale0, so one applied from the
   console while tailscale0 is down rolls back.
 ? Apply step 2: accept SSH only through tailscale0? (y/N) yes
@@ -41,7 +41,7 @@ net.tailscale: Join a tailnet with Tailscale, for a private path to SSH
   + /etc/apt/keyrings/tailscale.asc (mode 0644, root:root): PGP public key, fingerprint 2596 A99E AAB3 3821 893C 0A79 458C A832 957F 5868 (52 lines)  reversible
   + /etc/apt/sources.list.d/tailscale.sources (mode 0644, root:root)      reversible
       @@ -0,0 +1,7 @@
-      +# Written by vps-ready. `vps-ready rollback --last` removes it.
+      +# Written by vps-ready. `guard undo --last` removes it.
       +Types: deb
       +URIs: https://pkgs.tailscale.com/stable/debian
       +Suites: trixie
@@ -50,14 +50,14 @@ net.tailscale: Join a tailnet with Tailscale, for a private path to SSH
       +Signed-By: /etc/apt/keyrings/tailscale.asc
   + /etc/apt/apt.conf.d/52vps-ready-tailscale (mode 0644, root:root)      reversible
       @@ -0,0 +1,2 @@
-      +// Written by vps-ready (net.tailscale). `vps-ready rollback --last` removes it.
+      +// Written by vps-ready (net.tailscale). `guard undo --last` removes it.
       +Unattended-Upgrade::Origins-Pattern { "origin=Tailscale,codename=${distro_codename}"; };
   ~ enable and start tailscaled.service                                   reversible
 firewall.inbound: Drop incoming traffic that no rule allows (fixes FW-001)
   note: always accepts TCP 22, the current SSH ports (this session's, root's sshd listeners and `Port`), whatever `allow` says
   note: drops incoming IPv4 TCP that carries IP options, also to containers, to blunt CVE-2026-98432 until the kernel is updated and rebooted; TCP labeled with CIPSO (NetLabel) stops working
   note: tailscaled.service brings tailscale0 up at boot; SSH is unreachable from boot until it is up
-  note: if tailscale0 stops working, SSH is closed. Your provider's web console logs in with a password, so make sure a sudo user has one (`sudo passwd admin`); without it, recovery needs the provider's rescue mode. From the console, `sudo systemctl stop vps-ready-firewall` opens everything until the next boot, and `sudo vps-ready rollback --txn <id>` (see `sudo vps-ready history`) undoes this change. While SSH depends on tailscale0, every later change that arms the safety timer needs a confirm through tailscale0, so one applied from the console while tailscale0 is down rolls back
+  note: if tailscale0 stops working, SSH is closed. Your provider's web console logs in with a password, so make sure a sudo user has one (`sudo passwd admin`); without it, recovery needs the provider's rescue mode. From the console, `sudo systemctl stop vps-ready-firewall` opens everything until the next boot, and `sudo vps-ready rollback --txn <id>` (see `sudo guard history`) undoes this change. While SSH depends on tailscale0, every later change that arms the safety timer needs a confirm through tailscale0, so one applied from the console while tailscale0 is down rolls back
   + directory /etc/vps-ready (mode 0755, root:root)                       reversible
   + /etc/vps-ready/firewall.nft (mode 0644, root:root)                    reversible
       @@ -0,0 +1,33 @@
@@ -96,7 +96,7 @@ firewall.inbound: Drop incoming traffic that no rule allows (fixes FW-001)
       +}
   + /etc/systemd/system/vps-ready-firewall.service (mode 0644, root:root)  reversible
       @@ -0,0 +1,19 @@
-      +# Written by vps-ready (firewall.inbound). `vps-ready rollback --last`
+      +# Written by vps-ready (firewall.inbound). `guard undo --last`
       +# restores the previous state; edits here are replaced by the next apply.
       +[Unit]
       +Description=vps-ready: inbound firewall (nftables table inet vps_ready)
@@ -122,7 +122,7 @@ ssh.bruteforce: Ban addresses that keep failing to log in over SSH
   note: if this installs fail2ban, rollback leaves it installed and enabled, as the package sets it up, so it runs the distro's own jails after a reboot; `systemctl disable --now fail2ban` turns it off
   + /etc/fail2ban/jail.d/90-vps-ready.local (mode 0644, root:root)        reversible
       @@ -0,0 +1,8 @@
-      +# Written by vps-ready (ssh.bruteforce). `vps-ready rollback --last`
+      +# Written by vps-ready (ssh.bruteforce). `guard undo --last`
       +# restores the previous state; edits here are replaced by the next apply.
       +[sshd]
       +enabled = true
@@ -134,7 +134,7 @@ ssh.bruteforce: Ban addresses that keep failing to log in over SSH
 kernel.sysctl: Harden kernel settings (fixes KRN-001, KRN-002, KRN-003, KRN-007, KRN-008, NET-002)
   + /etc/sysctl.d/90-vps-ready.conf (mode 0644, root:root)                reversible
       @@ -0,0 +1,8 @@
-      +# Written by vps-ready (kernel.sysctl). `vps-ready rollback --last`
+      +# Written by vps-ready (kernel.sysctl). `guard undo --last`
       +# restores the previous state; edits here are replaced by the next apply.
       +kernel.kptr_restrict = 1
       +kernel.dmesg_restrict = 1

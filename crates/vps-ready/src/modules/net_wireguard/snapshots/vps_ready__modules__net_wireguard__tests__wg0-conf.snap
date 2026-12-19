@@ -2,7 +2,7 @@
 source: crates/vps-ready/src/modules/net_wireguard/tests.rs
 expression: conf
 ---
-# Written by vps-ready (net.wireguard). `vps-ready rollback --last` restores
+# Written by vps-ready (net.wireguard). `guard undo --last` restores
 # the previous state; edits here are replaced by the next apply.
 # The private key is in /etc/wireguard/wg0.key and is loaded by PostUp.
 # endpoint = 203.0.113.10

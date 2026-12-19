@@ -32,7 +32,7 @@ pub(crate) const WIZARD_KEY_FILE: &str = "/run/vps-ready/tailscale-auth-key";
 const ORIGINS: &str = "/etc/apt/apt.conf.d/52vps-ready-tailscale";
 
 const ORIGINS_CONTENT: &str = "\
-// Written by vps-ready (net.tailscale). `vps-ready rollback --last` removes it.
+// Written by vps-ready (net.tailscale). `guard undo --last` removes it.
 Unattended-Upgrade::Origins-Pattern { \"origin=Tailscale,codename=${distro_codename}\"; };
 ";
 

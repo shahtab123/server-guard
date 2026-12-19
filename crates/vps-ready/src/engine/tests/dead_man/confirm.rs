@@ -327,7 +327,7 @@ fn with_no_port_known_a_confirm_is_refused() {
     assert_eq!(
         err.to_string(),
         "cannot tell which ports sshd listens on: fix `sshd -T`, or roll back with \
-         `sudo vps-ready rollback --last`"
+         `sudo guard undo --last`"
     );
     assert_eq!(confirm_ports(&fs, &login(951, 1050), &[22]).unwrap(), txn);
 }

@@ -27,7 +27,7 @@ const UNIT: &str = "fail2ban.service";
 /// for every jail. `banaction` and `backend` are set because Debian 12's
 /// packaged defaults set neither.
 const HEADER: &str = "\
-# Written by vps-ready (ssh.bruteforce). `vps-ready rollback --last`
+# Written by vps-ready (ssh.bruteforce). `guard undo --last`
 # restores the previous state; edits here are replaced by the next apply.
 [sshd]
 enabled = true

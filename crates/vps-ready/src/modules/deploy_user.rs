@@ -31,7 +31,7 @@ const SUDOERS_DIR: &str = "/etc/sudoers.d";
 pub(crate) const COMMENT: &str = "vps-ready deploy.user";
 
 const HEADER: &str = "\
-# Written by vps-ready (deploy.user). `vps-ready rollback --last`
+# Written by vps-ready (deploy.user). `guard undo --last`
 # restores the previous state; edits here are replaced by the next apply.
 ";
 
@@ -205,7 +205,7 @@ impl Module for DeployUser {
                 if sys.fs.exists(Path::new(SUDOERS)) {
                     notes.push(format!(
                         "no `command`: {SUDOERS} from an earlier apply stays; roll back \
-                         the transaction that wrote it (`vps-ready history`) to remove it"
+                         the transaction that wrote it (`guard history`) to remove it"
                     ));
                 }
                 "restrict".to_owned()
@@ -311,7 +311,7 @@ fn check_drop_in(sys: Sys, name: &str) -> Result<(), ModuleError> {
     match sudoers_user(&current) {
         Some(other) if other != name => refuse(&format!(
             "{SUDOERS} gives sudo to {other}, not {name}; roll back the transaction that \
-             wrote it (`vps-ready history`), or remove the file, first"
+             wrote it (`guard history`), or remove the file, first"
         )),
         _ => Ok(()),
     }

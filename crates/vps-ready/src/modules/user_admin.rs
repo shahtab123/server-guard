@@ -28,7 +28,7 @@ const SHELLS: &str = "/etc/shells";
 const FIRST_LOGIN_UID: u32 = 1000;
 
 const HEADER: &str = "\
-# Written by vps-ready (user.admin). `vps-ready rollback --last`
+# Written by vps-ready (user.admin). `guard undo --last`
 # restores the previous state; edits here are replaced by the next apply.
 ";
 
@@ -181,14 +181,14 @@ impl Module for UserAdmin {
                     return refuse(&format!(
                         "{SUDOERS} gives sudo to {other}, not {name}, and rewriting it would \
                          take that away; roll back the transaction that wrote it \
-                         (`vps-ready history`), or remove the file, first"
+                         (`guard history`), or remove the file, first"
                     ));
                 }
                 _ if params.sudo == Sudo::Password => {
                     return refuse(&format!(
                         "{SUDOERS} gives {name} sudo without a password, which \
                          `sudo = \"password\"` would leave in place; roll back the transaction \
-                         that wrote it (`vps-ready history`), or remove the file, first"
+                         that wrote it (`guard history`), or remove the file, first"
                     ));
                 }
                 _ => drop_in = Some(sudoers),

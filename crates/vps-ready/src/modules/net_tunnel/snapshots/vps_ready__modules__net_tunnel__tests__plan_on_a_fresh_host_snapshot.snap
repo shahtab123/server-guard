@@ -17,7 +17,7 @@ modules:
         reversibility: reversible
       - id: "file:/etc/apt/sources.list.d/cloudflared.sources"
         summary: "create /etc/apt/sources.list.d/cloudflared.sources (0644 0:0)"
-        diff: "@@ -0,0 +1,7 @@\n+# Written by vps-ready. `vps-ready rollback --last` removes it.\n+Types: deb\n+URIs: https://pkg.cloudflare.com/cloudflared\n+Suites: any\n+Components: main\n+Architectures: amd64\n+Signed-By: /etc/apt/keyrings/cloudflared.asc\n"
+        diff: "@@ -0,0 +1,7 @@\n+# Written by vps-ready. `guard undo --last` removes it.\n+Types: deb\n+URIs: https://pkg.cloudflare.com/cloudflared\n+Suites: any\n+Components: main\n+Architectures: amd64\n+Signed-By: /etc/apt/keyrings/cloudflared.asc\n"
         reversibility: reversible
       - id: "file:/etc/apt/apt.conf.d/52vps-ready-cloudflared"
         summary: "create /etc/apt/apt.conf.d/52vps-ready-cloudflared (0644 0:0)"
