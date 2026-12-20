@@ -211,6 +211,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Look at the websites this server hosts, and only those: `list`, `run <site>`. Needs sudo.
+    Sitecheck {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Opt-in notice when a newer Guard exists (never updates itself): `status`, `on <https-address>`, `off`, `now`. Needs sudo.
     Updatecheck {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -532,6 +537,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Changes { peek } => guard::changes::cli(peek),
         Commands::Areas => guard::areas::cli(),
         Commands::Selfupdate { args } => guard::selfupdate::cli(&args),
+        Commands::Sitecheck { args } => guard::sitecheck::cli(&args),
         Commands::Updatecheck { args } => guard::updatecheck::cli(&args),
         Commands::Codewatch { args } => guard::codewatch::cli(&args),
         Commands::Rebuild { args } => guard::rebuild::cli(&args),

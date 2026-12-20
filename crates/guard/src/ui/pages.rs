@@ -101,6 +101,9 @@ fn icon(name: &str) -> String {
             "<path d=\"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z\"/>"
         }
         "activity" => "<path d=\"M22 12h-4l-3 9L9 3l-3 9H2\"/>",
+        "globe" => {
+            "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M3 12h18\"/><path d=\"M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z\"/>"
+        }
         "puzzle" => "<path d=\"M10 4h4v3a2 2 0 1 0 4 0V4h2v6h-3a2 2 0 1 0 0 4h3v6H4V4z\"/>",
         "target" => {
             "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/>"
@@ -128,6 +131,7 @@ const NAV: &[(&str, &str, &str)] = &[
     ("/fixes", "Fixes", "tool"),
     ("/monitor", "Monitor", "activity"),
     ("/addons", "Add-ons", "puzzle"),
+    ("/sitecheck", "Website check", "globe"),
     ("/traps", "Traps", "target"),
     ("/access", "Access", "shield"),
     ("/updates", "Updates", "refresh"),
@@ -1308,6 +1312,13 @@ const CATALOG: &[Item] = &[
         "Backs up your files to a folder on this machine, encrypted, and proves every week that a file can really be restored. A backup you never tested is only a hope. Needs a second disk or mounted share to be worth much.",
         "restic",
     ),
+    later(
+        "Website check",
+        "built into Guard",
+        Label::Optional,
+        "Looks at the websites this server hosts: certificate, security headers, cookies, redirects, what the site gives away and open ports. Only your own sites, nothing leaves the server.",
+        "sitecheck",
+    ),
     addon(
         "File change check",
         "AIDE",
@@ -1505,6 +1516,7 @@ An add-on that is off installs nothing and uses no memory.</p>",
                     || i.when == "rebuild"
                     || i.when == "fleet"
                     || i.when == "hwkeys"
+                    || i.when == "sitecheck"
             })
             .count();
         b.push_str(&format!(
@@ -1548,6 +1560,11 @@ An add-on that is off installs nothing and uses no memory.</p>",
                 ),
                 (None, None) if i.when == "perms" => (
                     button_form("/perms/plan", csrf, &[], "Review fix", "primary small"),
+                    String::new(),
+                ),
+                (None, None) if i.when == "sitecheck" => (
+                    "<a class=\"btn ghost small\" href=\"/sitecheck\">Open Website check</a>"
+                        .to_owned(),
                     String::new(),
                 ),
                 (None, None) if i.when == "updates" => (
@@ -2147,6 +2164,72 @@ fn nice_stamp(s: &str) -> String {
     } else {
         s.to_owned()
     }
+}
+
+/// Website check: pick one of this server's own sites, then read the result in plain words.
+#[must_use]
+pub fn sitecheck_page(list: &str, csrf: &str, shell: &Shell) -> String {
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Website check <small>the sites this server hosts</small></h1></div>",
+    );
+    b.push_str("<p class=\"sub wide\">Guard reads the site names from this server's own web setup (Caddy, nginx, Apache) and looks at each one from the inside: certificate, security headers, cookies, redirects, what the site gives away, speed and open ports. It only checks names on this list, it talks to this server only, and nothing is sent to anyone else. Only the line about where the name points asks a DNS server, and it is skipped in offline mode. Idea from the open-source web-check project.</p>");
+    let sites: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    if sites.is_empty() {
+        b.push_str("<div class=\"card\"><h2>No sites found</h2><p class=\"sub\">Guard found no website names in the Caddy, nginx or Apache setup on this server. Add one on the Easy HTTPS page, or in your web server's setup, and come back.</p></div>");
+    } else {
+        b.push_str("<div class=\"card\"><h2>Your sites</h2>");
+        for s in sites {
+            b.push_str(&format!(
+                "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\"><code>{}</code></div></div><div class=\"fact\">{}</div></div>",
+                esc(s),
+                button_form("/sitecheck/run", csrf, &[("site", s)], "Check this site", "primary small")
+            ));
+        }
+        b.push_str("</div>");
+    }
+    layout("Website check", "/sitecheck", &b, shell)
+}
+
+/// Website check result for one site.
+#[must_use]
+pub fn sitecheck_result(r: &crate::sitecheck::Report, shell: &Shell) -> String {
+    let problems = r.items.iter().filter(|i| i.state == "problem").count();
+    let mut b = format!(
+        "<div class=\"top\"><h1>{} <small>{}</small></h1></div>",
+        esc(&r.site),
+        if problems == 0 {
+            "nothing to fix".to_owned()
+        } else {
+            format!("{problems} thing(s) to look at")
+        }
+    );
+    for label in ["Must", "Optional", "Advanced"] {
+        let rows: Vec<_> = r.items.iter().filter(|i| i.label == label).collect();
+        if rows.is_empty() {
+            continue;
+        }
+        b.push_str(&format!("<div class=\"card\"><h2>{label}</h2>"));
+        for i in rows {
+            let (cls, word) = match i.state.as_str() {
+                "ok" => ("ok", "Good"),
+                "problem" => ("bad", "Fix"),
+                "unknown" => ("warn", "Not checked"),
+                _ => ("", "Note"),
+            };
+            b.push_str(&format!(
+                "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{} <span class=\"st {cls}\">{word}</span></div>{}</div></div>",
+                esc(&i.title),
+                if i.detail.is_empty() {
+                    String::new()
+                } else {
+                    format!("<p class=\"sub\">{}</p>", esc(&i.detail))
+                }
+            ));
+        }
+        b.push_str("</div>");
+    }
+    b.push_str("<p><a class=\"btn ghost\" href=\"/sitecheck\">Back to the list</a></p>");
+    layout("Website check", "/sitecheck", &b, shell)
 }
 
 /// Easy HTTPS: the sites Guard set up, and a form to add one.

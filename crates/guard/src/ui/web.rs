@@ -586,6 +586,33 @@ impl App {
                     }
                 }
             }
+            ("GET", "/sitecheck") => {
+                let list = self
+                    .backend
+                    .call("sitecheck_list", &[])
+                    .map(|a| a.body)
+                    .unwrap_or_default();
+                Response::html(200, pages::sitecheck_page(&list, &csrf, &shell))
+            }
+            ("POST", "/sitecheck/run") => {
+                let site = req.form_value("site").unwrap_or_default();
+                match self.backend.call("sitecheck_run", &[site.trim()]) {
+                    Ok(a) if a.exit == 0 => {
+                        match serde_json::from_str::<crate::sitecheck::Report>(a.body.trim()) {
+                            Ok(r) => Response::html(200, pages::sitecheck_result(&r, &shell)),
+                            Err(_) => Response::html(
+                                200,
+                                pages::message("Not checked", "/sitecheck", "Guard could not read the answer.", &shell),
+                            ),
+                        }
+                    }
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("Not checked", "/sitecheck", a.body.trim(), &shell),
+                    ),
+                    Err(e) => Response::html(200, pages::message("Not checked", "/sitecheck", &e, &shell)),
+                }
+            }
             ("GET", "/https") => {
                 let installed = self
                     .backend
@@ -1443,6 +1470,9 @@ mod tests {
                 "plan" => Ok(Answer { exit: 0, body: format!("plan for {}", args[0]) }),
                 "history" => Ok(Answer { exit: 0, body: "none".into() }),
                 "fleet_dir" => Ok(Answer { exit: 0, body: "server  score  to fix  Must items failing\nbad<script>  40  3  1: Password login is on\n".into() }),
+                "sitecheck_list" => Ok(Answer { exit: 0, body: "shop.example.com\nblog.example.com\n".into() }),
+                "sitecheck_run" if args[0] == "shop.example.com" => Ok(Answer { exit: 0, body: r#"{"site":"shop.example.com","items":[{"label":"Must","state":"problem","title":"Certificate <b>x</b>","detail":"bad \u001b[31m"},{"label":"Optional","state":"ok","title":"HSTS is set","detail":""}]}"#.into() }),
+                "sitecheck_run" => Ok(Answer { exit: 1, body: "Guard only checks websites hosted on this server.".into() }),
                 "selfupdate_check" => Ok(Answer { exit: 0, body: "Guard 9.9.9 is available <b>x</b>".into() }),
                 "selfupdate_install" => Ok(Answer { exit: 1, body: "the download does not match its checksum; nothing was changed".into() }),
                 "selfupdate_rollback" => Ok(Answer { exit: 0, body: "Guard is back to guard 0.9.1.".into() }),
@@ -1627,6 +1657,22 @@ mod tests {
         assert!(back.contains("Guard rolled back"), "{back}");
         let no_csrf = post(&a, "/updates/guard/install", &sid, "wrong", "");
         assert_ne!(no_csrf.status, 200);
+    }
+
+    #[test]
+    fn the_website_check_lists_this_servers_sites_and_shows_results_as_plain_text() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let (status, html) = get_page(&a, &sid, "/sitecheck");
+        assert_eq!(status, 200);
+        assert!(html.contains("shop.example.com") && html.contains("/sitecheck/run"));
+        assert!(html.contains("href=\"/sitecheck\""), "no sidebar button");
+        let ok = String::from_utf8(post(&a, "/sitecheck/run", &sid, &csrf, "site=shop.example.com").body).unwrap();
+        assert!(ok.contains("1 thing(s) to look at") && ok.contains("HSTS is set"), "{ok}");
+        assert!(!ok.contains("<b>x</b>") && !ok.contains('\u{1b}'), "{ok}");
+        let other = String::from_utf8(post(&a, "/sitecheck/run", &sid, &csrf, "site=google.com").body).unwrap();
+        assert!(other.contains("only checks websites hosted on this server"), "{other}");
+        assert_ne!(post(&a, "/sitecheck/run", &sid, "wrong", "site=shop.example.com").status, 200);
     }
 
     #[test]

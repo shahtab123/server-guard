@@ -286,6 +286,15 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         }
         ("codewatch_off", []) => run_timed(exe, &["codewatch", "off"], 20, false),
         ("codewatch_scan", []) => run_timed(exe, &["codewatch", "scan"], 400, false),
+        ("sitecheck_list", []) => run_timed(exe, &["sitecheck", "list"], 20, false),
+        ("sitecheck_run", [name])
+            if name.len() <= 253
+                && name.bytes().all(|b| {
+                    b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-'
+                }) =>
+        {
+            run_timed(exe, &["sitecheck", "run", name], 100, false)
+        }
         ("selfupdate_check", []) => run_timed(exe, &["selfupdate", "check"], 60, false),
         ("selfupdate_install", []) => run_timed(exe, &["selfupdate", "install"], 400, false),
         ("selfupdate_rollback", []) => run_timed(exe, &["selfupdate", "rollback"], 60, false),

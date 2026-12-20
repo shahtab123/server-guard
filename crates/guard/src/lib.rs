@@ -53,6 +53,7 @@ pub mod score;
 pub mod secretfix;
 pub mod secrets;
 pub mod selfupdate;
+pub mod sitecheck;
 pub mod speed;
 pub mod tarpit;
 pub mod trapblock;
