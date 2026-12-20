@@ -162,7 +162,8 @@ the owner's own SSH address. Undo must work. Tell the owner that a hacked server
 
 ## 8. Not in scope
 
-Securing the applications' own code, Windows servers, replacing a firewall from the hosting provider, or promising
+Windows, macOS and BSD servers or apps (this is a Linux-only project, now and later), securing the applications' own
+code, replacing a firewall from the hosting provider, or promising
 that a server is "unhackable". The score measures settings, not safety.
 
 ## 9. First prompt for Cursor
@@ -182,7 +183,7 @@ Sections 1–9 above still apply. Where an addition is stricter than an older li
 - **For everyone**, beginner to expert. One app that starts simple and opens up; no beginner or expert mode to pick.
 - **Small core, features are add-ons.** An add-on that is off installs nothing, uses no memory and adds nothing to
   attack. Turning one off puts the server back as it was.
-- **Web UI served by the server, opened in a browser, never public.** No Windows app for now.
+- **Web UI served by the server, opened in a browser, never public.** Linux only: no Windows or macOS version, server or app.
 - **Not tied to OwnInternet.** Guard does not use the OwnInternet app or network to open its UI.
 - **One server at a time first.** Many servers stay with the `fleet` module.
 
