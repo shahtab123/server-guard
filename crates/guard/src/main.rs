@@ -216,6 +216,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Scan folders for leaked keys with the Leaked-key scan add-on (TruffleHog): `list`, `run <folder> [--git] [--as-root] [--verify]`. Needs sudo.
+    Leakscan {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Opt-in notice when a newer Guard exists (never updates itself): `status`, `on <https-address>`, `off`, `now`. Needs sudo.
     Updatecheck {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -537,6 +542,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Changes { peek } => guard::changes::cli(peek),
         Commands::Areas => guard::areas::cli(),
         Commands::Selfupdate { args } => guard::selfupdate::cli(&args),
+        Commands::Leakscan { args } => guard::leakscan::cli(&args),
         Commands::Sitecheck { args } => guard::sitecheck::cli(&args),
         Commands::Updatecheck { args } => guard::updatecheck::cli(&args),
         Commands::Codewatch { args } => guard::codewatch::cli(&args),

@@ -52,6 +52,7 @@ Prefer the terminal? `guard plan` shows the fixes, `sudo guard apply` makes them
 | Fixes | Problems grouped Must / Optional / Advanced, each with a plan you read before applying |
 | Monitor | Users, SSH keys, scheduled jobs, open ports, and alarms for web shells and machine-speed logins |
 | Add-ons | CrowdSec, AIDE, Caddy, restic and ModSecurity: install, update, go back or remove |
+| Leaked-key scan | The `trufflehog` add-on: looks through folders you pick for passwords and keys left in files and shows the kind, file and line, never the key. No key leaves the server |
 | Website check | Looks at the sites this server hosts (certificate, security headers, cookies, redirects, open ports). Only your own sites, nothing leaves the server |
 | Traps | Decoy secret files and a fake AI service that raise an alarm when touched |
 | Access | Temporary SSH keys that expire by themselves, and who can log in |
@@ -72,7 +73,7 @@ Every page has more under it (backups, easy HTTPS, rebuild file, hardware keys, 
 - **Add-ons on request.** CrowdSec, AIDE, Caddy (easy HTTPS), restic (backups that prove they restore) and ModSecurity install only when you press the button. Nothing is bundled.
 - **One-click update.** `sudo guard selfupdate install`, or the button on the Updates page. It checks the checksum (and the signature if `cosign` is installed) and keeps the old program so you can go back.
 
-All 35 items, with details: **[docs/features.md](docs/features.md)**. Screens of the web page: [docs/ui.md](docs/ui.md).
+All 36 items, with details: **[docs/features.md](docs/features.md)**. Screens of the web page: [docs/ui.md](docs/ui.md).
 
 ## Use an AI assistant
 

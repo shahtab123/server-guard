@@ -16,7 +16,18 @@ use serde::{Deserialize, Serialize};
 use crate::sanitize;
 
 /// Add-ons Guard knows how to install.
-pub const IDS: &[&str] = &["crowdsec", "aide", "caddy", "restic", "modsecurity"];
+pub const IDS: &[&str] = &["crowdsec", "aide", "caddy", "restic", "modsecurity", "trufflehog"];
+/// The TruffleHog release Guard installs (a separate program, AGPL-3.0, never linked into Guard).
+pub const TRUFFLEHOG_VERSION: &str = "3.100.2";
+/// Where the add-on puts it.
+pub const TRUFFLEHOG_DIR: &str = "/usr/local/lib/guard-trufflehog";
+/// The program, which is also the "installed" marker.
+pub const TRUFFLEHOG_BIN: &str = "/usr/local/lib/guard-trufflehog/trufflehog";
+/// SHA-256 of `trufflehog_3.100.2_linux_amd64.tar.gz`, from the release's own checksums file (checked 2026-12-20).
+const TRUFFLEHOG_SHA_AMD64: &str = "95768c11ecada399e88df145e9ea00fee3a83f473a63498892b492b168b06ee6";
+/// SHA-256 of `trufflehog_3.100.2_linux_arm64.tar.gz`, same source.
+const TRUFFLEHOG_SHA_ARM64: &str = "50c31206b9a4e8db118b673af3085d5b4d326d73e472219232724bf0a2685a63";
+const TRUFFLEHOG_TARBALL: &str = "/var/lib/guard/addons/trufflehog.tar.gz";
 /// Where job files, logs and results live.
 pub const DIR: &str = "/var/lib/guard/addons";
 
@@ -230,6 +241,14 @@ It starts in detect-only mode: attacks are written to a log and nothing is block
 Blocking can stop a real visitor or a real feature, such as an admin page that sends HTML, so look at what it would have blocked first. \
 It works with Apache only and needs Apache to be installed already; Guard never installs a web server for you. It adds some delay to each request and uses more memory. \
 If a site breaks, go back to detect-only on the Web firewall page, or run: sudo guard webfw detect",
+        }),
+        "trufflehog" => Some(Info {
+            name: "Leaked-key scan (TruffleHog)",
+            source: "the official TruffleHog release on GitHub (trufflesecurity/trufflehog), one pinned version, checked against a SHA-256 that Guard carries",
+            risks: "TruffleHog looks through folders you pick for passwords and keys that were left in files, such as .env files and old backups. It is a separate program under the AGPL-3.0 licence, made by Truffle Security; Guard only runs it and reads its answer. \
+The download is about 37 MB and it takes about 100 MB on disk. A scan reads many files and can use a lot of disk and CPU for a few minutes. \
+By default a scan runs as an unprivileged user with no network at all, so no key can leave this server; files only their owner can read are skipped unless you allow root. \
+Guard never shows or saves a key it finds: only the kind of key, the file and the line. Live-key checking is a separate option that sends each key to its provider, and it is refused in offline mode.",
         }),
         _ => None,
     }
@@ -456,6 +475,23 @@ pub fn steps_with(
             }
             modsecurity_steps(action, Path::new("/usr/sbin/apache2").exists())
         }
+        "trufflehog" => {
+            let ok = matches!(
+                (os.id.as_str(), os.codename.as_str()),
+                ("debian", "bookworm" | "trixie") | ("ubuntu", "jammy" | "noble")
+            );
+            if !ok {
+                return Err(format!(
+                    "Guard installs the leaked-key scan on Debian 12 or 13 and Ubuntu 22.04 or 24.04. This server is {}.",
+                    if os.pretty.is_empty() {
+                        "not recognised"
+                    } else {
+                        &os.pretty
+                    }
+                ));
+            }
+            trufflehog_steps(action, std::env::consts::ARCH)
+        }
         _ => Err("Guard does not know that add-on.".into()),
     }
 }
@@ -681,6 +717,33 @@ fn modsecurity_steps(action: Action, apache: bool) -> Result<Vec<Step>, String> 
     }
 }
 
+/// The leaked-key scan steps for a CPU type (`x86_64` or `aarch64`).
+fn trufflehog_steps(action: Action, arch: &str) -> Result<Vec<Step>, String> {
+    match action {
+        Action::Install => {
+            let (name, sha) = match arch {
+                "x86_64" => ("amd64", TRUFFLEHOG_SHA_AMD64),
+                "aarch64" => ("arm64", TRUFFLEHOG_SHA_ARM64),
+                _ => return Err(format!("Guard has no TruffleHog download for the {arch} processor.")),
+            };
+            Ok(vec![
+                Step::Download {
+                    url: format!("https://github.com/trufflesecurity/trufflehog/releases/download/v{TRUFFLEHOG_VERSION}/trufflehog_{TRUFFLEHOG_VERSION}_linux_{name}.tar.gz"),
+                    dest: TRUFFLEHOG_TARBALL.into(),
+                    sha256: sha.into(),
+                },
+                prog_step("mkdir", &["-p", TRUFFLEHOG_DIR]),
+                prog_step("tar", &["--no-same-owner", "-xzf", TRUFFLEHOG_TARBALL, "-C", TRUFFLEHOG_DIR, "trufflehog", "LICENSE"]),
+                prog_step("chmod", &["0755", TRUFFLEHOG_DIR, TRUFFLEHOG_BIN]),
+                Step::Remove { path: TRUFFLEHOG_TARBALL.into() },
+                prog_step(TRUFFLEHOG_BIN, &["--version"]),
+            ])
+        }
+        Action::Remove => Ok(vec![prog_step("rm", &["-rf", TRUFFLEHOG_DIR])]),
+        Action::Update | Action::Rollback => Err("The leaked-key scan uses one exact TruffleHog version that Guard has checked. A newer Guard release moves it forward.".into()),
+    }
+}
+
 fn pid_alive(pid: u32) -> bool {
     Path::new(&format!("/proc/{pid}")).exists()
 }
@@ -693,6 +756,7 @@ fn installed_marker(id: &str) -> &'static str {
         "caddy" => "/usr/bin/caddy",
         "restic" => "/usr/bin/restic",
         "modsecurity" => "/usr/lib/apache2/modules/mod_security2.so",
+        "trufflehog" => TRUFFLEHOG_BIN,
         _ => "/nonexistent",
     }
 }
@@ -753,7 +817,7 @@ pub fn status_in(dir: &Path, id: &str, installed: bool, systemd: bool, os: &Os) 
         };
     } else if installed {
         v.state = "installed".into();
-    } else if !systemd {
+    } else if !systemd && id != "trufflehog" {
         v.state = "unsupported".into();
         v.msg = "This server does not run systemd (a container, for example). The add-on's services need it.".into();
     } else if let Err(e) = steps(id, Action::Install, os) {
@@ -837,7 +901,10 @@ pub fn run(id: &str, action: Action) -> anyhow::Result<u8> {
     }
     let os = parse_os_release(&std::fs::read_to_string("/etc/os-release").unwrap_or_default());
     let plan = steps(id, action, &os).map_err(anyhow::Error::msg)?;
-    if action != Action::Remove && !Path::new("/run/systemd/system").exists() {
+    if action != Action::Remove
+        && id != "trufflehog"
+        && !Path::new("/run/systemd/system").exists()
+    {
         anyhow::bail!(
             "this server does not run systemd (a container, for example), so the add-on's services cannot start"
         );
@@ -1170,6 +1237,22 @@ mod tests {
                 .any(|s| matches!(s, Step::Run { prog, .. } if prog == "a2dismod"))
         );
     }
+    #[test]
+    fn trufflehog_is_pinned_checked_unpacked_to_its_own_folder_and_removable() {
+        let i = steps_with("trufflehog", Action::Install, &os("debian", "bookworm"), false, &[]).unwrap();
+        assert!(matches!(&i[0], Step::Download { url, sha256, .. } if url.starts_with("https://github.com/trufflesecurity/trufflehog/releases/download/v") && sha256.len() == 64));
+        let text = i.iter().map(Step::describe).collect::<Vec<_>>().join("\n");
+        assert!(text.contains("-C /usr/local/lib/guard-trufflehog trufflehog LICENSE"), "{text}");
+        assert!(!text.contains("| sh") && !text.contains("bash -c"), "{text}");
+        assert!(trufflehog_steps(Action::Install, "x86_64").is_ok() && trufflehog_steps(Action::Install, "aarch64").is_ok());
+        assert!(trufflehog_steps(Action::Install, "riscv64").is_err());
+        assert!(trufflehog_steps(Action::Update, "x86_64").is_err());
+        assert!(trufflehog_steps(Action::Remove, "x86_64").unwrap().iter().any(|s| matches!(s, Step::Run { args, .. } if args.contains(&TRUFFLEHOG_DIR.to_owned()))));
+        assert!(steps_with("trufflehog", Action::Install, &os("ubuntu", "focal"), false, &[]).is_err());
+        let a = info("trufflehog").unwrap();
+        assert!(a.risks.contains("AGPL") && a.risks.contains("never shows or saves a key"));
+    }
+
     #[test]
     fn caddy_steps_replace_the_default_page_and_refuse_other_systems() {
         let i = steps("caddy", Action::Install, &os("ubuntu", "noble")).unwrap();

@@ -1320,6 +1320,13 @@ const CATALOG: &[Item] = &[
         "sitecheck",
     ),
     addon(
+        "Leaked-key scan",
+        "TruffleHog",
+        Label::Optional,
+        "Looks through folders you pick for passwords and keys left in files (.env files, old backups, code). Shows the kind of key, the file and the line, never the key. No key leaves this server unless you switch on live checking.",
+        "trufflehog",
+    ),
+    addon(
         "File change check",
         "AIDE",
         Label::Optional,
@@ -1880,6 +1887,18 @@ fn addon_cell(id: &str, v: &View, csrf: &str, extra: &mut String) -> (String, St
             ));
             (btns, " <span class=\"st ok\">On</span>".to_owned())
         }
+        "installed" if id == "trufflehog" => {
+            let mut btns =
+                String::from("<a class=\"btn small\" href=\"/leakscan\">Open Leaked-key scan</a>");
+            btns.push_str(&button_form(
+                "/addon/plan",
+                csrf,
+                &[("id", id), ("action", "remove")],
+                "Remove",
+                "ghost small",
+            ));
+            (btns, " <span class=\"st ok\">Added</span>".to_owned())
+        }
         "installed" if id == "caddy" => {
             let mut btns = String::from("<a class=\"btn small\" href=\"/https\">Manage sites</a>");
             btns.push_str(&button_form(
@@ -2230,6 +2249,74 @@ pub fn sitecheck_result(r: &crate::sitecheck::Report, shell: &Shell) -> String {
     }
     b.push_str("<p><a class=\"btn ghost\" href=\"/sitecheck\">Back to the list</a></p>");
     layout("Website check", "/sitecheck", &b, shell)
+}
+
+/// Leaked-key scan: pick folders, run, read what was found (never the key itself).
+#[must_use]
+pub fn leakscan_page(list: &str, installed: bool, csrf: &str, shell: &Shell) -> String {
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Leaked-key scan <small>find passwords and keys left in files</small></h1></div>",
+    );
+    b.push_str("<p class=\"sub wide\">This page runs <a href=\"https://github.com/trufflesecurity/trufflehog\" rel=\"noopener\">TruffleHog</a> by Truffle Security, a separate program under the AGPL-3.0 licence that Guard runs and does not include. It looks inside the folder you pick for things that look like keys and passwords. Guard shows the kind of key, the file and the line, and never the key itself.</p>");
+    if !installed {
+        b.push_str("<div class=\"card\"><h2>Not added yet</h2><p class=\"sub\">Adding it downloads one checked release (about 37 MB) from the TruffleHog project on GitHub. You see the exact steps first.</p>");
+        b.push_str(&button_form(
+            "/addon/plan",
+            csrf,
+            &[("id", "trufflehog"), ("action", "install")],
+            "Add Leaked-key scan",
+            "primary",
+        ));
+        b.push_str("</div>");
+        return layout("Leaked-key scan", "/addons", &b, shell);
+    }
+    let dirs: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    b.push_str("<div class=\"card\"><h2>Scan a folder</h2><form method=\"post\" action=\"/leakscan/run\">");
+    b.push_str(&csrf_field(csrf));
+    b.push_str("<div class=\"stack\"><label>Folder<select name=\"dir\">");
+    for d in dirs {
+        b.push_str(&format!("<option value=\"{0}\">{0}</option>", esc(d)));
+    }
+    b.push_str("</select></label>\
+<label><input type=\"checkbox\" name=\"git\" value=\"1\"> Scan the folder as a git repository (looks through its saved history too)</label>\
+<label><input type=\"checkbox\" name=\"root\" value=\"1\"> Also read files that only their owner can read (runs the scan as root, still with no network)</label>\
+<label><input type=\"checkbox\" name=\"verify\" value=\"1\"> Check whether found keys still work. <b>Warning:</b> this sends each key it finds to the company it belongs to, so that company learns the key leaked. Off unless you tick it. Not available in offline mode.</label></div>\
+<button class=\"btn primary\" type=\"submit\">Scan</button></form><p class=\"sub\">A scan can take a few minutes on a big folder. By default it runs as an unprivileged user with no network, so no key can leave this server.</p></div>");
+    layout("Leaked-key scan", "/addons", &b, shell)
+}
+
+/// Leaked-key scan result.
+#[must_use]
+pub fn leakscan_result(r: &crate::leakscan::Scan, csrf: &str, shell: &Shell) -> String {
+    let mut b = format!(
+        "<div class=\"top\"><h1>Leaked-key scan <small>{}</small></h1></div>",
+        esc(&r.folder)
+    );
+    if r.found.is_empty() {
+        b.push_str("<div class=\"card\"><h2>Nothing found</h2><p class=\"sub\">TruffleHog saw nothing that looks like a key or a password in this folder. That is not a guarantee: it only knows the kinds of key it has patterns for.</p></div>");
+    } else {
+        b.push_str(&format!(
+            "<div class=\"card\"><h2>{} possible key(s) found</h2><p class=\"sub\">Treat each as leaked: change the key at its provider, then remove it from the file. Moving the file does not help once it has been seen.</p>",
+            r.found.len()
+        ));
+        for f in &r.found {
+            b.push_str(&format!(
+                "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{} key</div><p class=\"sub\"><code>{}</code>{}</p></div></div>",
+                esc(&f.detector),
+                esc(&f.file),
+                if f.line > 0 { format!(", line {}", f.line) } else { String::new() }
+            ));
+        }
+        b.push_str("<p class=\"sub\">Meanwhile, make the files unreadable to other users:</p>");
+        b.push_str(&button_form("/secrets/plan", csrf, &[], "Review the permission fix", "primary small"));
+        b.push_str("</div>");
+    }
+    b.push_str("<div class=\"card\"><h2>What was done</h2>");
+    for n in &r.notes {
+        b.push_str(&format!("<p class=\"sub\">{}</p>", esc(n)));
+    }
+    b.push_str("</div><p><a class=\"btn ghost\" href=\"/leakscan\">Scan another folder</a></p>");
+    layout("Leaked-key scan", "/addons", &b, shell)
 }
 
 /// Easy HTTPS: the sites Guard set up, and a form to add one.

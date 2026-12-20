@@ -295,6 +295,27 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         {
             run_timed(exe, &["sitecheck", "run", name], 100, false)
         }
+        ("leakscan_list", []) => run_timed(exe, &["leakscan", "list"], 20, false),
+        ("leakscan_run", [dir, git, root, verify])
+            if dir.len() <= 200
+                && dir.starts_with('/')
+                && dir
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b))
+                && [git, root, verify].iter().all(|f| **f == "0" || **f == "1") =>
+        {
+            let mut a = vec!["leakscan", "run", dir];
+            if *git == "1" {
+                a.push("--git");
+            }
+            if *root == "1" {
+                a.push("--as-root");
+            }
+            if *verify == "1" {
+                a.push("--verify");
+            }
+            run_timed(exe, &a, 330, false)
+        }
         ("selfupdate_check", []) => run_timed(exe, &["selfupdate", "check"], 60, false),
         ("selfupdate_install", []) => run_timed(exe, &["selfupdate", "install"], 400, false),
         ("selfupdate_rollback", []) => run_timed(exe, &["selfupdate", "rollback"], 60, false),

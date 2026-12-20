@@ -613,6 +613,41 @@ impl App {
                     Err(e) => Response::html(200, pages::message("Not checked", "/sitecheck", &e, &shell)),
                 }
             }
+            ("GET", "/leakscan") => {
+                let installed = self
+                    .backend
+                    .call("addon_status", &["trufflehog"])
+                    .is_ok_and(|a| a.body.contains("installed"));
+                let list = self
+                    .backend
+                    .call("leakscan_list", &[])
+                    .map(|a| a.body)
+                    .unwrap_or_default();
+                Response::html(200, pages::leakscan_page(&list, installed, &csrf, &shell))
+            }
+            ("POST", "/leakscan/run") => {
+                let dir = req.form_value("dir").unwrap_or_default();
+                let flag = |n: &str| if req.form_value(n).as_deref() == Some("1") { "1" } else { "0" };
+                match self.backend.call(
+                    "leakscan_run",
+                    &[dir.trim(), flag("git"), flag("root"), flag("verify")],
+                ) {
+                    Ok(a) if a.exit == 0 => {
+                        match serde_json::from_str::<crate::leakscan::Scan>(a.body.trim()) {
+                            Ok(r) => Response::html(200, pages::leakscan_result(&r, &csrf, &shell)),
+                            Err(_) => Response::html(
+                                200,
+                                pages::message("Not scanned", "/leakscan", "Guard could not read the answer.", &shell),
+                            ),
+                        }
+                    }
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("Not scanned", "/leakscan", a.body.trim(), &shell),
+                    ),
+                    Err(e) => Response::html(200, pages::message("Not scanned", "/leakscan", &e, &shell)),
+                }
+            }
             ("GET", "/https") => {
                 let installed = self
                     .backend
@@ -1473,6 +1508,10 @@ mod tests {
                 "sitecheck_list" => Ok(Answer { exit: 0, body: "shop.example.com\nblog.example.com\n".into() }),
                 "sitecheck_run" if args[0] == "shop.example.com" => Ok(Answer { exit: 0, body: r#"{"site":"shop.example.com","items":[{"label":"Must","state":"problem","title":"Certificate <b>x</b>","detail":"bad \u001b[31m"},{"label":"Optional","state":"ok","title":"HSTS is set","detail":""}]}"#.into() }),
                 "sitecheck_run" => Ok(Answer { exit: 1, body: "Guard only checks websites hosted on this server.".into() }),
+                "leakscan_list" => Ok(Answer { exit: 0, body: "/var/www\n/root\n".into() }),
+                "addon_status" if args == ["trufflehog"] => Ok(Answer { exit: 0, body: r#"{"state":"installed"}"#.into() }),
+                "leakscan_run" if args[0] == "/var/www" => Ok(Answer { exit: 0, body: r#"{"folder":"/var/www","found":[{"detector":"AWS<b>x</b>","file":"/var/www/.env","line":3}],"notes":["No key was sent anywhere"]}"#.into() }),
+                "leakscan_run" => Ok(Answer { exit: 1, body: "Guard only scans the folders it offers.".into() }),
                 "selfupdate_check" => Ok(Answer { exit: 0, body: "Guard 9.9.9 is available <b>x</b>".into() }),
                 "selfupdate_install" => Ok(Answer { exit: 1, body: "the download does not match its checksum; nothing was changed".into() }),
                 "selfupdate_rollback" => Ok(Answer { exit: 0, body: "Guard is back to guard 0.9.1.".into() }),
@@ -1673,6 +1712,21 @@ mod tests {
         let other = String::from_utf8(post(&a, "/sitecheck/run", &sid, &csrf, "site=google.com").body).unwrap();
         assert!(other.contains("only checks websites hosted on this server"), "{other}");
         assert_ne!(post(&a, "/sitecheck/run", &sid, "wrong", "site=shop.example.com").status, 200);
+    }
+
+    #[test]
+    fn the_leaked_key_scan_page_offers_fixed_folders_and_shows_no_key() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let (status, html) = get_page(&a, &sid, "/leakscan");
+        assert_eq!(status, 200);
+        assert!(html.contains("/var/www") && html.contains("AGPL-3.0") && html.contains("name=\"verify\""), "{html}");
+        let ok = String::from_utf8(post(&a, "/leakscan/run", &sid, &csrf, "dir=%2Fvar%2Fwww&git=1").body).unwrap();
+        assert!(ok.contains("1 possible key(s) found") && ok.contains("/var/www/.env") && ok.contains("line 3"), "{ok}");
+        assert!(!ok.contains("<b>x</b>") && ok.contains("/secrets/plan"), "{ok}");
+        let bad = String::from_utf8(post(&a, "/leakscan/run", &sid, &csrf, "dir=%2Fetc").body).unwrap();
+        assert!(bad.contains("only scans the folders it offers"), "{bad}");
+        assert_ne!(post(&a, "/leakscan/run", &sid, "wrong", "dir=%2Fvar%2Fwww").status, 200);
     }
 
     #[test]

@@ -52,6 +52,7 @@ pub mod sanitize;
 pub mod score;
 pub mod secretfix;
 pub mod secrets;
+pub mod leakscan;
 pub mod selfupdate;
 pub mod sitecheck;
 pub mod speed;
