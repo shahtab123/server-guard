@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. `vps-ready` changes SSH and firewall settings on real
+Thanks for helping. Guard changes SSH and firewall settings on real
 servers, so correctness and reviewability matter more than speed.
 
 ## Development setup

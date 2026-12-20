@@ -124,10 +124,8 @@ cargo test -p guard --test agent_docs   # keeps AGENTS.md, the skill and this RE
 
 Real-server behaviour is tested in virtual machines (`test/guard-m2-fast.sh`, run with `scripts/run-addon-vm.sh`); never run Guard's fixes on a machine you care about while developing. See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems as described in [SECURITY.md](SECURITY.md).
 
-## Built on vps-ready
-
-Guard's engine (audit, plan, apply, rollback and the lockout timer) is a fork of [vps-ready](https://github.com/bhimrazy/vps-ready) by Bhim Raj Yadav. Its own README is kept as [docs/engine.md](docs/engine.md). Design notes are in [docs/design.md](docs/design.md).
-
 ## License
 
 Either [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option.
+
+Guard's engine began as a fork of [vps-ready](https://github.com/bhimrazy/vps-ready) (MIT or Apache-2.0); see [NOTICE](NOTICE). Engine notes: [docs/engine.md](docs/engine.md), [docs/design.md](docs/design.md).
