@@ -2,9 +2,9 @@
   <img src="assets/banner.webp" alt="Guard: server access, under control." width="100%">
 </p>
 
-## Your Linux server, finally locked down.
+## See what’s wrong with your server. Fix only what you choose.
 
-Guard checks your server, explains each problem in plain words, and only changes what you approve. Every change comes with an undo. One small program, your own web page on the server, no account and no telemetry.
+Guard makes your Linux server secure: it closes open doors, blocks password guessing, keeps updates and backups on, and warns you when something looks wrong. You approve every change, and every change can be undone. One small program, your own web page on the server, no account and no telemetry.
 
 <p align="center">
   <a href="docs/screenshots/overview-desktop.png"><img src="docs/screenshots/overview-desktop.png" alt="Overview: score and what to fix next" width="100%"></a><br>
