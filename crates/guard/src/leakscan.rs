@@ -80,7 +80,10 @@ pub fn parse_findings(out: &str) -> Vec<Found> {
             .or_else(|| data.get("Git"))
             .unwrap_or(&serde_json::Value::Null);
         let file = src.get("file").and_then(|f| f.as_str()).unwrap_or("");
-        let line_no = src.get("line").and_then(serde_json::Value::as_u64).unwrap_or(0);
+        let line_no = src
+            .get("line")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0);
         v.push(Found {
             detector: sanitize::clean(det).chars().take(60).collect(),
             file: sanitize::clean(file).chars().take(300).collect(),
@@ -135,7 +138,9 @@ pub fn scan(dir: &str, git: bool, as_root: bool, verify: bool) -> anyhow::Result
         anyhow::bail!("the Leaked-key scan add-on is not installed. Add it on the Add-ons page.");
     }
     if !candidates().iter().any(|c| c == dir) {
-        anyhow::bail!("Guard only scans the folders it offers: web roots, /srv, /opt, /root and home folders.");
+        anyhow::bail!(
+            "Guard only scans the folders it offers: web roots, /srv, /opt, /root and home folders."
+        );
     }
     let mut notes = vec![format!(
         "Scanned with TruffleHog {TRUFFLEHOG_VERSION}, a separate program (AGPL-3.0). Guard shows the kind of key, the file and the line, never the key."
@@ -151,7 +156,10 @@ pub fn scan(dir: &str, git: bool, as_root: bool, verify: bool) -> anyhow::Result
         notes.push("No key was sent anywhere: the scan ran without a network.".into());
     }
     if !as_root {
-        notes.push("It ran as an unprivileged user, so files only their owner can read were skipped.".into());
+        notes.push(
+            "It ran as an unprivileged user, so files only their owner can read were skipped."
+                .into(),
+        );
     }
     let argv = command_line(dir, git, as_root, verify);
     let mut child = Command::new(&argv[0])
@@ -164,7 +172,10 @@ pub fn scan(dir: &str, git: bool, as_root: bool, verify: bool) -> anyhow::Result
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| anyhow::anyhow!("could not start the scan: {e}"))?;
-    let mut stdout = child.stdout.take().ok_or_else(|| anyhow::anyhow!("no output"))?;
+    let mut stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| anyhow::anyhow!("no output"))?;
     let reader = std::thread::spawn(move || {
         use std::io::Read;
         let mut s = String::new();
@@ -226,7 +237,9 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
                 }
             }
         }
-        _ => anyhow::bail!("usage: guard leakscan list | run <folder> [--git] [--as-root] [--verify]"),
+        _ => anyhow::bail!(
+            "usage: guard leakscan list | run <folder> [--git] [--as-root] [--verify]"
+        ),
     }
 }
 
@@ -251,7 +264,10 @@ not json at all
             }
         );
         let all = format!("{f:?}");
-        assert!(!all.contains("AKIA") && !all.contains("ghp_") && !all.contains("secret"), "{all}");
+        assert!(
+            !all.contains("AKIA") && !all.contains("ghp_") && !all.contains("secret"),
+            "{all}"
+        );
         assert!(!f[1].detector.contains('\u{1b}'));
     }
 
@@ -259,13 +275,25 @@ not json at all
     fn a_scan_has_no_network_and_no_verification_unless_asked() {
         let c = command_line("/var/www", false, false, false);
         let line = c.join(" ");
-        assert!(line.starts_with("unshare --net setpriv --reuid=65534"), "{line}");
-        assert!(line.contains("--no-verification") && line.contains("--no-update"), "{line}");
+        assert!(
+            line.starts_with("unshare --net setpriv --reuid=65534"),
+            "{line}"
+        );
+        assert!(
+            line.contains("--no-verification") && line.contains("--no-update"),
+            "{line}"
+        );
         assert!(line.contains("filesystem /var/www"), "{line}");
         let root = command_line("/root", true, true, false).join(" ");
-        assert!(root.starts_with("unshare --net ") && !root.contains("setpriv"), "{root}");
+        assert!(
+            root.starts_with("unshare --net ") && !root.contains("setpriv"),
+            "{root}"
+        );
         assert!(root.contains("git file:///root"), "{root}");
         let v = command_line("/srv", false, false, true).join(" ");
-        assert!(!v.contains("unshare") && !v.contains("--no-verification"), "{v}");
+        assert!(
+            !v.contains("unshare") && !v.contains("--no-verification"),
+            "{v}"
+        );
     }
 }

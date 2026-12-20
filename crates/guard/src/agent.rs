@@ -127,6 +127,7 @@ mod tests {
             "codewatch",
             "updatecheck",
             "selfupdate",
+            "private",
             "leakscan",
             "sitecheck",
             "trapblock",

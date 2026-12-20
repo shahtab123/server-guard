@@ -417,7 +417,10 @@ pub fn cookie_items(r: &Resp, https: bool) -> Vec<Item> {
             "Optional",
             "problem",
             "Some cookies lack safety flags",
-            &format!("{}. Secure keeps a cookie off plain http, HttpOnly hides it from page scripts and SameSite limits cross-site use. Ask whoever runs the app to set them on login cookies.", bad.join("; ")),
+            &format!(
+                "{}. Secure keeps a cookie off plain http, HttpOnly hides it from page scripts and SameSite limits cross-site use. Ask whoever runs the app to set them on login cookies.",
+                bad.join("; ")
+            ),
         )]
     }
 }
@@ -647,7 +650,8 @@ fn redirect_items(name: &str) -> Vec<Item> {
         )];
     }
     let to_https = (300..400).contains(&r.status)
-        && r.header("location").is_some_and(|l| l.starts_with("https://"));
+        && r.header("location")
+            .is_some_and(|l| l.starts_with("https://"));
     vec![if to_https {
         item("Optional", "ok", "Plain http is sent to https", "")
     } else {
@@ -738,14 +742,23 @@ fn check_among(name: &str, known: &[String]) -> Result<Report, String> {
             )
         });
         for path in ["/robots.txt", "/sitemap.xml"] {
-            let r = fetch(&name, https, path, https && matches!(tls_exit, 60 | 51 | 35));
+            let r = fetch(
+                &name,
+                https,
+                path,
+                https && matches!(tls_exit, 60 | 51 | 35),
+            );
             items.push(item(
                 "Advanced",
                 "info",
                 &format!(
                     "{}: {}",
                     &path[1..],
-                    if r.status == 200 { "present" } else { "not found" }
+                    if r.status == 200 {
+                        "present"
+                    } else {
+                        "not found"
+                    }
                 ),
                 if path == "/robots.txt" && r.status == 200 {
                     "Anything listed there is public. Do not list secret folders."
@@ -885,7 +898,11 @@ mod tests {
         ] {
             std::fs::create_dir_all(d.join(p)).unwrap();
         }
-        std::fs::write(d.join("etc/caddy/conf.d/a.example.com"), "a.example.com {\n}\n").unwrap();
+        std::fs::write(
+            d.join("etc/caddy/conf.d/a.example.com"),
+            "a.example.com {\n}\n",
+        )
+        .unwrap();
         std::fs::write(
             d.join("etc/nginx/sites-enabled/x"),
             "server_name b.example.com;",
@@ -946,7 +963,10 @@ mod tests {
             all.contains("sid (missing Secure, HttpOnly, SameSite)"),
             "{all}"
         );
-        assert!(!all.contains("SECRET"), "a cookie value must never be shown");
+        assert!(
+            !all.contains("SECRET"),
+            "a cookie value must never be shown"
+        );
         assert!(
             tech_items(&r)
                 .iter()

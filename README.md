@@ -22,14 +22,16 @@ Guard makes your Linux server secure: it closes open doors, blocks password gues
 </p>
 
 > [!NOTE]
-> **v0.9.2**: Debian 12/13 and Ubuntu 22.04/24.04/26.04 with systemd. Early release: expect changes before 1.0, and read [What is not proven yet](#what-is-not-proven-yet).
+> **v0.9.3**: Debian 12/13 and Ubuntu 22.04/24.04/26.04 with systemd. Early release: expect changes before 1.0, and read [What is not proven yet](#what-is-not-proven-yet).
+>
+> New in 0.9.3: the Private SSH page (hide SSH behind WireGuard or Tailscale, in two steps with an undo), Website check, and the Leaked-key scan add-on.
 
 ## Install
 
 Run this on your Linux server (Debian or Ubuntu, as a user with `sudo`). It downloads Guard, checks the download against the release's checksum list, and installs it:
 
 ```sh
-V=0.9.2; A=$(uname -m)   # x86_64 or aarch64
+V=0.9.3; A=$(uname -m)   # x86_64 or aarch64
 B=https://github.com/shahtab123/server-guard/releases/download/v$V
 curl -fsSLO $B/guard-$V-$A-unknown-linux-musl.tar.gz -O $B/checksums.txt
 sha256sum -c --ignore-missing checksums.txt          # must say: OK
@@ -62,6 +64,7 @@ Prefer the terminal? `guard plan` shows the fixes, `sudo guard apply` makes them
 | Monitor | Users, SSH keys, scheduled jobs, open ports, and alarms for web shells and machine-speed logins |
 | Add-ons | CrowdSec, AIDE, Caddy, restic and ModSecurity: install, update, go back or remove |
 | Leaked-key scan | The `trufflehog` add-on: looks through folders you pick for passwords and keys left in files and shows the kind, file and line, never the key. No key leaves the server |
+| Private SSH | Hides SSH from the internet behind WireGuard or Tailscale, in two steps, with a 5 minute undo if you cannot log in through the private network |
 | Website check | Looks at the sites this server hosts (certificate, security headers, cookies, redirects, open ports). Only your own sites, nothing leaves the server |
 | Traps | Decoy secret files and a fake AI service that raise an alarm when touched |
 | Access | Temporary SSH keys that expire by themselves, and who can log in |
@@ -113,7 +116,7 @@ Give the assistant the `guard-agent` account, not root: an assistant with root o
 - **Tested on:** Debian and Ubuntu virtual machines, GitHub runners and one real server. Other hosting providers may behave differently.
 - **Telegram** delivery was only tested against a local stand-in; ntfy was tested for real.
 - **The web page** was tried end to end on Ubuntu 24.04 only. It is English only.
-- **Private-network SSH** (WireGuard or Tailscale) is terminal only on purpose; see [docs/design.md](docs/design.md).
+- **Private SSH** (WireGuard or Tailscale) was proven end to end with two virtual machines and a real WireGuard tunnel (Debian 12 and Ubuntu 24.04). The Tailscale path was not: it needs a real Tailscale account, so only its profile and checks are tested. The page itself was tested with a stand-in backend, not by clicking through it on a real server.
 - Releases are signed, attested and immutable, but there is no installer or `.deb`: unpack the tarball.
 
 The full list, with what was tried and when, is in [docs/features.md](docs/features.md#what-is-built-and-what-is-not). The plan is in [PLAN.md](PLAN.md).

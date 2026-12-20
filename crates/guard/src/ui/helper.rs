@@ -316,6 +316,26 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
             }
             run_timed(exe, &a, 330, false)
         }
+        ("private_status", []) => run_timed(exe, &["private", "status"], 20, false),
+        ("private_plan", a) if crate::private::check_args(a) => {
+            let mut v = vec!["private", "plan"];
+            v.extend_from_slice(a);
+            run_timed(exe, &v, 90, false)
+        }
+        ("private_apply", [hash, a @ ..]) if crate::private::check_args(a) => {
+            let mut p = vec!["private", "plan"];
+            p.extend_from_slice(a);
+            let plan = run_timed(exe, &p, 90, false)?;
+            if plan_hash(&plan.body) != *hash {
+                return Err("The plan changed since you looked at it. Open the step again.".into());
+            }
+            let mut v = vec!["private", "apply"];
+            v.extend_from_slice(a);
+            run_timed(exe, &v, 240, true)
+        }
+        ("private_config", [name]) if crate::private::valid_name(name) => {
+            run_timed(exe, &["private", "config", name], 30, false)
+        }
         ("selfupdate_check", []) => run_timed(exe, &["selfupdate", "check"], 60, false),
         ("selfupdate_install", []) => run_timed(exe, &["selfupdate", "install"], 400, false),
         ("selfupdate_rollback", []) => run_timed(exe, &["selfupdate", "rollback"], 60, false),

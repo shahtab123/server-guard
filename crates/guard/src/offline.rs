@@ -37,6 +37,9 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
         ["status"] | [] => println!("Offline mode is {}.", if is_on() { "on" } else { "off" }),
         ["on"] => {
             anyhow::ensure!(crate::root::running_as_root(), "this needs sudo");
+            if let Some(dir) = std::path::Path::new(MARKER).parent() {
+                std::fs::create_dir_all(dir)?;
+            }
             std::fs::write(MARKER, "on\n")?;
             println!(
                 "Offline mode is on. Guard makes no network connection of its own: no alert delivery, version notice, Code watch lookup or add-on download."

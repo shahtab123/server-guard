@@ -602,7 +602,12 @@ impl App {
                             Ok(r) => Response::html(200, pages::sitecheck_result(&r, &shell)),
                             Err(_) => Response::html(
                                 200,
-                                pages::message("Not checked", "/sitecheck", "Guard could not read the answer.", &shell),
+                                pages::message(
+                                    "Not checked",
+                                    "/sitecheck",
+                                    "Guard could not read the answer.",
+                                    &shell,
+                                ),
                             ),
                         }
                     }
@@ -610,7 +615,9 @@ impl App {
                         200,
                         pages::message("Not checked", "/sitecheck", a.body.trim(), &shell),
                     ),
-                    Err(e) => Response::html(200, pages::message("Not checked", "/sitecheck", &e, &shell)),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not checked", "/sitecheck", &e, &shell))
+                    }
                 }
             }
             ("GET", "/leakscan") => {
@@ -627,7 +634,13 @@ impl App {
             }
             ("POST", "/leakscan/run") => {
                 let dir = req.form_value("dir").unwrap_or_default();
-                let flag = |n: &str| if req.form_value(n).as_deref() == Some("1") { "1" } else { "0" };
+                let flag = |n: &str| {
+                    if req.form_value(n).as_deref() == Some("1") {
+                        "1"
+                    } else {
+                        "0"
+                    }
+                };
                 match self.backend.call(
                     "leakscan_run",
                     &[dir.trim(), flag("git"), flag("root"), flag("verify")],
@@ -637,7 +650,12 @@ impl App {
                             Ok(r) => Response::html(200, pages::leakscan_result(&r, &csrf, &shell)),
                             Err(_) => Response::html(
                                 200,
-                                pages::message("Not scanned", "/leakscan", "Guard could not read the answer.", &shell),
+                                pages::message(
+                                    "Not scanned",
+                                    "/leakscan",
+                                    "Guard could not read the answer.",
+                                    &shell,
+                                ),
                             ),
                         }
                     }
@@ -645,7 +663,72 @@ impl App {
                         200,
                         pages::message("Not scanned", "/leakscan", a.body.trim(), &shell),
                     ),
-                    Err(e) => Response::html(200, pages::message("Not scanned", "/leakscan", &e, &shell)),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not scanned", "/leakscan", &e, &shell))
+                    }
+                }
+            }
+            ("GET", "/private") => {
+                let st = self
+                    .backend
+                    .call("private_status", &[])
+                    .map(|a| a.body)
+                    .unwrap_or_default();
+                Response::html(200, pages::private_page(&st, &csrf, &shell))
+            }
+            ("POST", "/private/plan") => {
+                let args = private_args(req);
+                let v: Vec<&str> = args.split(' ').collect();
+                match self.backend.call("private_plan", &v) {
+                    Ok(a) if a.exit == 0 => Response::html(
+                        200,
+                        pages::private_review(&args, &a.body, &plan_hash(&a.body), &csrf, &shell),
+                    ),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("Cannot show the plan", "/private", a.body.trim(), &shell),
+                    ),
+                    Err(e) => Response::html(
+                        200,
+                        pages::message("Cannot show the plan", "/private", &e, &shell),
+                    ),
+                }
+            }
+            ("POST", "/private/apply") => {
+                let args = req.form_value("args").unwrap_or_default();
+                let hash = req.form_value("hash").unwrap_or_default();
+                let mut v: Vec<&str> = vec![hash.as_str()];
+                v.extend(args.split(' '));
+                match self.backend.call("private_apply", &v) {
+                    Ok(a) => {
+                        let mut after = shell;
+                        if a.exit == 4 {
+                            let d = now() + 300;
+                            if let Ok(mut p) = self.pending.lock() {
+                                *p = Some(d);
+                            }
+                            after.pending = Some(d);
+                        }
+                        Response::html(
+                            200,
+                            pages::apply_result("private SSH", a.exit, &a.body, &after),
+                        )
+                    }
+                    Err(e) => {
+                        Response::html(200, pages::message("Not applied", "/private", &e, &shell))
+                    }
+                }
+            }
+            ("POST", "/private/config") => {
+                let name = req.form_value("name").unwrap_or_default();
+                match self.backend.call("private_config", &[name.trim()]) {
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("Your device's settings", "/private", a.body.trim(), &shell),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("No settings", "/private", &e, &shell))
+                    }
                 }
             }
             ("GET", "/https") => {
@@ -1450,6 +1533,23 @@ impl App {
     }
 }
 
+/// The step the form asked for, as the words `guard private` takes.
+fn private_args(req: &Request) -> String {
+    let f = |k: &str| req.form_value(k).unwrap_or_default().trim().to_owned();
+    match f("kind").as_str() {
+        "wg" => format!("wg {} {} {}", f("name"), f("key"), f("host")),
+        "ts" => "ts".to_owned(),
+        _ => {
+            let mut s = format!("via {}", f("iface"));
+            for a in req.form_values("allow") {
+                s.push_str(" --allow ");
+                s.push_str(a.trim());
+            }
+            s
+        }
+    }
+}
+
 /// Serves until too many wrong codes. Blocks.
 pub fn serve(app: Arc<App>, listener: TcpListener) {
     let active = Arc::new(AtomicUsize::new(0));
@@ -1512,6 +1612,10 @@ mod tests {
                 "addon_status" if args == ["trufflehog"] => Ok(Answer { exit: 0, body: r#"{"state":"installed"}"#.into() }),
                 "leakscan_run" if args[0] == "/var/www" => Ok(Answer { exit: 0, body: r#"{"folder":"/var/www","found":[{"detector":"AWS<b>x</b>","file":"/var/www/.env","line":3}],"notes":["No key was sent anywhere"]}"#.into() }),
                 "leakscan_run" => Ok(Answer { exit: 1, body: "Guard only scans the folders it offers.".into() }),
+                "private_status" => Ok(Answer { exit: 0, body: r#"{"wireguard_up":true,"wireguard_address":"10.77.0.1/24","wireguard_peers":1,"tailscale_up":false,"ssh_only_via":"","tailscale_key_ready":false,"open_ports":["80/tcp","443/tcp","51820/udp"]}"#.into() }),
+                "private_plan" => Ok(Answer { exit: 0, body: format!("PLAN {}", args.join(" ")) }),
+                "private_apply" => Ok(Answer { exit: 4, body: format!("APPLIED {}", args.join(" ")) }),
+                "private_config" => Ok(Answer { exit: 0, body: "[Interface]\nPrivateKey = <stays on the device>".into() }),
                 "selfupdate_check" => Ok(Answer { exit: 0, body: "Guard 9.9.9 is available <b>x</b>".into() }),
                 "selfupdate_install" => Ok(Answer { exit: 1, body: "the download does not match its checksum; nothing was changed".into() }),
                 "selfupdate_rollback" => Ok(Answer { exit: 0, body: "Guard is back to guard 0.9.1.".into() }),
@@ -1706,12 +1810,26 @@ mod tests {
         assert_eq!(status, 200);
         assert!(html.contains("shop.example.com") && html.contains("/sitecheck/run"));
         assert!(html.contains("href=\"/sitecheck\""), "no sidebar button");
-        let ok = String::from_utf8(post(&a, "/sitecheck/run", &sid, &csrf, "site=shop.example.com").body).unwrap();
-        assert!(ok.contains("1 thing(s) to look at") && ok.contains("HSTS is set"), "{ok}");
+        let ok = String::from_utf8(
+            post(&a, "/sitecheck/run", &sid, &csrf, "site=shop.example.com").body,
+        )
+        .unwrap();
+        assert!(
+            ok.contains("1 thing(s) to look at") && ok.contains("HSTS is set"),
+            "{ok}"
+        );
         assert!(!ok.contains("<b>x</b>") && !ok.contains('\u{1b}'), "{ok}");
-        let other = String::from_utf8(post(&a, "/sitecheck/run", &sid, &csrf, "site=google.com").body).unwrap();
-        assert!(other.contains("only checks websites hosted on this server"), "{other}");
-        assert_ne!(post(&a, "/sitecheck/run", &sid, "wrong", "site=shop.example.com").status, 200);
+        let other =
+            String::from_utf8(post(&a, "/sitecheck/run", &sid, &csrf, "site=google.com").body)
+                .unwrap();
+        assert!(
+            other.contains("only checks websites hosted on this server"),
+            "{other}"
+        );
+        assert_ne!(
+            post(&a, "/sitecheck/run", &sid, "wrong", "site=shop.example.com").status,
+            200
+        );
     }
 
     #[test]
@@ -1720,13 +1838,98 @@ mod tests {
         let (sid, csrf) = login(&a);
         let (status, html) = get_page(&a, &sid, "/leakscan");
         assert_eq!(status, 200);
-        assert!(html.contains("/var/www") && html.contains("AGPL-3.0") && html.contains("name=\"verify\""), "{html}");
-        let ok = String::from_utf8(post(&a, "/leakscan/run", &sid, &csrf, "dir=%2Fvar%2Fwww&git=1").body).unwrap();
-        assert!(ok.contains("1 possible key(s) found") && ok.contains("/var/www/.env") && ok.contains("line 3"), "{ok}");
-        assert!(!ok.contains("<b>x</b>") && ok.contains("/secrets/plan"), "{ok}");
-        let bad = String::from_utf8(post(&a, "/leakscan/run", &sid, &csrf, "dir=%2Fetc").body).unwrap();
+        assert!(
+            html.contains("/var/www")
+                && html.contains("AGPL-3.0")
+                && html.contains("name=\"verify\""),
+            "{html}"
+        );
+        let ok = String::from_utf8(
+            post(&a, "/leakscan/run", &sid, &csrf, "dir=%2Fvar%2Fwww&git=1").body,
+        )
+        .unwrap();
+        assert!(
+            ok.contains("1 possible key(s) found")
+                && ok.contains("/var/www/.env")
+                && ok.contains("line 3"),
+            "{ok}"
+        );
+        assert!(
+            !ok.contains("<b>x</b>") && ok.contains("/secrets/plan"),
+            "{ok}"
+        );
+        let bad =
+            String::from_utf8(post(&a, "/leakscan/run", &sid, &csrf, "dir=%2Fetc").body).unwrap();
         assert!(bad.contains("only scans the folders it offers"), "{bad}");
-        assert_ne!(post(&a, "/leakscan/run", &sid, "wrong", "dir=%2Fvar%2Fwww").status, 200);
+        assert_ne!(
+            post(&a, "/leakscan/run", &sid, "wrong", "dir=%2Fvar%2Fwww").status,
+            200
+        );
+    }
+
+    #[test]
+    fn the_private_ssh_page_has_two_steps_and_passes_exactly_what_was_asked() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let (status, html) = get_page(&a, &sid, "/private");
+        assert_eq!(status, 200);
+        assert!(
+            html.contains("Step 1")
+                && html.contains("Step 2")
+                && html.contains("only works if you are logged in"),
+            "{html}"
+        );
+        assert!(
+            html.contains("value=\"443/tcp\" checked") && html.contains("value=\"51820/udp\">"),
+            "{html}"
+        );
+        let key = "xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg%3D";
+        let p1 = String::from_utf8(
+            post(
+                &a,
+                "/private/plan",
+                &sid,
+                &csrf,
+                &format!("kind=wg&name=laptop&key={key}&host=2"),
+            )
+            .body,
+        )
+        .unwrap();
+        assert!(
+            p1.contains("PLAN wg laptop xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg= 2")
+                && p1.contains("Apply this step"),
+            "{p1}"
+        );
+        assert!(!p1.contains("Rescue sheet"), "step 1 closes nothing");
+        let p2 = String::from_utf8(
+            post(
+                &a,
+                "/private/plan",
+                &sid,
+                &csrf,
+                "kind=via&iface=wg0&allow=80%2Ftcp&allow=443%2Ftcp",
+            )
+            .body,
+        )
+        .unwrap();
+        assert!(
+            p2.contains("PLAN via wg0 --allow 80/tcp --allow 443/tcp")
+                && p2.contains("Rescue sheet")
+                && p2.contains("through the private network"),
+            "{p2}"
+        );
+        let done = String::from_utf8(
+            post(&a, "/private/apply", &sid, &csrf, "args=via+wg0&hash=abc").body,
+        )
+        .unwrap();
+        assert!(done.contains("waiting for you"), "{done}");
+        let cfg = String::from_utf8(post(&a, "/private/config", &sid, &csrf, "name=laptop").body)
+            .unwrap();
+        assert!(cfg.contains("stays on the device"), "{cfg}");
+        assert_ne!(
+            post(&a, "/private/plan", &sid, "wrong", "kind=ts").status,
+            200
+        );
     }
 
     #[test]

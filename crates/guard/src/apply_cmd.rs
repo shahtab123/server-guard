@@ -44,7 +44,7 @@ pub fn parse_window(text: &str) -> anyhow::Result<Duration> {
     Ok(Duration::from_secs(secs))
 }
 
-fn run_vps(args: &[&str]) -> anyhow::Result<ExitCode> {
+pub(crate) fn run_vps(args: &[&str]) -> anyhow::Result<ExitCode> {
     let mut full = vec!["vps-ready".to_owned()];
     full.extend(args.iter().map(|s| (*s).to_owned()));
     let cli = vps_ready::cli::Cli::parse_from(&full);
@@ -217,7 +217,8 @@ pub fn apply(
     let str_refs: Vec<&str> = args.iter().map(String::as_str).collect();
     let code = run_vps(&str_refs)?;
     let exit = exit_u8(code);
-    if !json && (exit == 0 || exit == 4) {
+    // A custom profile with no --module is not the Personal set: do not read that set back.
+    if !json && (exit == 0 || exit == 4) && !(modules.is_empty() && profile.is_some()) {
         print_readback(modules, dry_run);
     }
     if json {
@@ -388,7 +389,7 @@ fn tempfile_dir() -> anyhow::Result<std::path::PathBuf> {
     Ok(dir)
 }
 
-fn exit_u8(code: ExitCode) -> u8 {
+pub(crate) fn exit_u8(code: ExitCode) -> u8 {
     // ExitCode has no public as_u8 on stable in all versions; use to_string trick via Debug?
     // Actually we can use: code is SUCCESS -> 0, else try known constants.
     if code == ExitCode::SUCCESS {

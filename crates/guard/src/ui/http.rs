@@ -39,6 +39,18 @@ impl Request {
         form_value(&String::from_utf8_lossy(&self.body), key)
     }
 
+    /// Every decoded form body field with this name, in order.
+    #[must_use]
+    pub fn form_values(&self, key: &str) -> Vec<String> {
+        String::from_utf8_lossy(&self.body)
+            .split('&')
+            .filter_map(|pair| {
+                let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+                (percent_decode(k) == key).then(|| percent_decode(v))
+            })
+            .collect()
+    }
+
     /// Value of one cookie.
     #[must_use]
     pub fn cookie(&self, name: &str) -> Option<String> {

@@ -1372,8 +1372,8 @@ const CATALOG: &[Item] = &[
         "Hide SSH behind a private network",
         "WireGuard, Tailscale",
         Label::Advanced,
-        "Closes SSH to the internet so only your private network can reach it. It needs a login to your private network and is done in two steps from a terminal, so you cannot lock yourself out; see docs/design.md, private access.",
-        "terminal",
+        "Closes SSH to the internet so only your private network can reach it. Two steps: first the private network is set up beside normal SSH, then public SSH is closed, only if you are logged in through the private network, with a 5 minute timer that undoes it unless you confirm from a new private login.",
+        "private",
     ),
     later(
         "Hardware or passkey SSH keys",
@@ -1524,6 +1524,7 @@ An add-on that is off installs nothing and uses no memory.</p>",
                     || i.when == "fleet"
                     || i.when == "hwkeys"
                     || i.when == "sitecheck"
+                    || i.when == "private"
             })
             .count();
         b.push_str(&format!(
@@ -1605,8 +1606,9 @@ An add-on that is off installs nothing and uses no memory.</p>",
                         .to_owned(),
                     String::new(),
                 ),
-                (None, None) if i.when == "terminal" => (
-                    "<span class=\"you\">Set up from a terminal</span>".to_owned(),
+                (None, None) if i.when == "private" => (
+                    "<a class=\"btn ghost small\" href=\"/private\">Open Private SSH</a>"
+                        .to_owned(),
                     String::new(),
                 ),
                 (None, None) if i.when == "code" => (
@@ -2131,6 +2133,7 @@ Port forwarding is not allowed for these keys. Paste the <b>public</b> key only 
 <label>Hours it lasts (1 to 720)<input type=\"number\" name=\"hours\" value=\"4\" min=\"1\" max=\"720\" required></label>\
 <label>Their public key<input type=\"text\" name=\"key\" placeholder=\"ssh-ed25519 AAAA...\" maxlength=\"4000\" required></label></div>\
 <button class=\"btn primary\" type=\"submit\">Give access</button></form><p class=\"sub\">Root is refused: use a normal admin user.</p></div>");
+    b.push_str("<div class=\"card\"><h2>Hide SSH behind a private network</h2><p class=\"sub\">Close SSH to the internet so only your own devices, through WireGuard or Tailscale, can reach it. Two steps with a 5 minute undo.</p><a class=\"btn ghost small\" href=\"/private\">Open Private SSH</a></div>");
     b.push_str("<div class=\"card\"><h2>Temporary keys now</h2>");
     let rows: Vec<Vec<&str>> = list
         .lines()
@@ -2192,7 +2195,11 @@ pub fn sitecheck_page(list: &str, csrf: &str, shell: &Shell) -> String {
         "<div class=\"top\"><h1>Website check <small>the sites this server hosts</small></h1></div>",
     );
     b.push_str("<p class=\"sub wide\">Guard reads the site names from this server's own web setup (Caddy, nginx, Apache) and looks at each one from the inside: certificate, security headers, cookies, redirects, what the site gives away, speed and open ports. It only checks names on this list, it talks to this server only, and nothing is sent to anyone else. Only the line about where the name points asks a DNS server, and it is skipped in offline mode. Idea from the open-source web-check project.</p>");
-    let sites: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let sites: Vec<&str> = list
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
     if sites.is_empty() {
         b.push_str("<div class=\"card\"><h2>No sites found</h2><p class=\"sub\">Guard found no website names in the Caddy, nginx or Apache setup on this server. Add one on the Easy HTTPS page, or in your web server's setup, and come back.</p></div>");
     } else {
@@ -2270,8 +2277,14 @@ pub fn leakscan_page(list: &str, installed: bool, csrf: &str, shell: &Shell) -> 
         b.push_str("</div>");
         return layout("Leaked-key scan", "/addons", &b, shell);
     }
-    let dirs: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-    b.push_str("<div class=\"card\"><h2>Scan a folder</h2><form method=\"post\" action=\"/leakscan/run\">");
+    let dirs: Vec<&str> = list
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    b.push_str(
+        "<div class=\"card\"><h2>Scan a folder</h2><form method=\"post\" action=\"/leakscan/run\">",
+    );
     b.push_str(&csrf_field(csrf));
     b.push_str("<div class=\"stack\"><label>Folder<select name=\"dir\">");
     for d in dirs {
@@ -2308,7 +2321,13 @@ pub fn leakscan_result(r: &crate::leakscan::Scan, csrf: &str, shell: &Shell) -> 
             ));
         }
         b.push_str("<p class=\"sub\">Meanwhile, make the files unreadable to other users:</p>");
-        b.push_str(&button_form("/secrets/plan", csrf, &[], "Review the permission fix", "primary small"));
+        b.push_str(&button_form(
+            "/secrets/plan",
+            csrf,
+            &[],
+            "Review the permission fix",
+            "primary small",
+        ));
         b.push_str("</div>");
     }
     b.push_str("<div class=\"card\"><h2>What was done</h2>");
@@ -2317,6 +2336,111 @@ pub fn leakscan_result(r: &crate::leakscan::Scan, csrf: &str, shell: &Shell) -> 
     }
     b.push_str("</div><p><a class=\"btn ghost\" href=\"/leakscan\">Scan another folder</a></p>");
     layout("Leaked-key scan", "/addons", &b, shell)
+}
+
+/// Hide SSH behind a private network: where things stand, then the two steps.
+#[must_use]
+pub fn private_page(status: &str, csrf: &str, shell: &Shell) -> String {
+    let st: crate::private::Status = serde_json::from_str(status.trim()).unwrap_or_default();
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Private SSH <small>hide SSH from the internet</small></h1></div>\
+<p class=\"sub wide\">Today anyone on the internet can knock on your SSH door. This page moves that door onto a private network that only your own devices can join (WireGuard, or Tailscale). It is done in <b>two steps</b> so you cannot lock yourself out: step 1 builds the private network and closes nothing; step 2 closes public SSH, and only if you are logged in through the private network at that moment. Step 2 then waits 5 minutes for you to prove it works by logging in <b>again</b> through the private network. If you do not, Guard puts everything back by itself.</p>",
+    );
+    // Where things stand.
+    let mut now = String::new();
+    if !st.ssh_only_via.is_empty() {
+        now.push_str(&format!("<p><span class=\"badge rec\">Done</span> SSH can only be reached through <code>{}</code>. Public SSH is closed.</p><p class=\"sub\">To go back, run <code>sudo guard undo --last</code> from a login through the private network, or from your hosting provider's web console. Guard keeps a backup of every file it changed.</p>", esc(&st.ssh_only_via)));
+    } else if st.wireguard_up || st.tailscale_up {
+        now.push_str("<p><span class=\"badge unk\">Step 1 done</span> The private network is up, but public SSH is still open. Do step 2 to close it.</p>");
+    } else {
+        now.push_str("<p><span class=\"badge unk\">Not started</span> SSH is reachable from the internet.</p>");
+    }
+    if st.wireguard_up {
+        now.push_str(&format!("<p class=\"sub\">WireGuard <code>wg0</code> is up at <code>{}</code> with {} device(s).</p>", esc(&st.wireguard_address), st.wireguard_peers));
+    }
+    if st.tailscale_up {
+        now.push_str("<p class=\"sub\">Tailscale <code>tailscale0</code> is up.</p>");
+    }
+    b.push_str(&format!(
+        "<div class=\"card\"><h2>Where you are</h2>{now}</div>"
+    ));
+    if !st.ssh_only_via.is_empty() {
+        return layout("Private SSH", "/access", &b, shell);
+    }
+    // Step 1.
+    b.push_str("<div class=\"card\"><h2>Step 1: set up the private network</h2>");
+    b.push_str("<p class=\"sub\">Installs WireGuard on this server if it is missing (it downloads from your system's normal software sources, so it is not possible in offline mode). Nothing is closed.</p>");
+    b.push_str("<h4>WireGuard</h4><p class=\"sub\">On your laptop or phone, make a key pair in the WireGuard app (or run <code>wg genkey | tee private.key | wg pubkey</code>). Paste the <b>public</b> key here. The private key never leaves your device and Guard never asks for it.</p><form method=\"post\" action=\"/private/plan\">");
+    b.push_str(&csrf_field(csrf));
+    b.push_str("<input type=\"hidden\" name=\"kind\" value=\"wg\"><div class=\"stack\"><label>Name of the device<input type=\"text\" name=\"name\" value=\"laptop\" maxlength=\"20\" required></label><label>Its public key<input type=\"text\" name=\"key\" placeholder=\"44 characters ending in =\" maxlength=\"44\" required></label><label>Device number (2 to 254, the last part of its private address)<input type=\"number\" name=\"host\" value=\"2\" min=\"2\" max=\"254\" required></label></div><button class=\"btn primary\" type=\"submit\">Review step 1</button></form>");
+    b.push_str("<h4>Tailscale</h4>");
+    if st.tailscale_key_ready {
+        b.push_str("<p class=\"sub\">An auth key is in place. Guard installs Tailscale from its official package source and joins this server to your network with that key.</p><form method=\"post\" action=\"/private/plan\">");
+        b.push_str(&csrf_field(csrf));
+        b.push_str("<input type=\"hidden\" name=\"kind\" value=\"ts\"><button class=\"btn primary\" type=\"submit\">Review step 1 with Tailscale</button></form>");
+    } else {
+        b.push_str(&format!("<p class=\"sub\">Make a one-time auth key in your Tailscale admin page, then save it on this server from a terminal, so it never passes through this web page: <code>sudo install -m 600 /dev/null {}</code> and then paste the key into that file. Reload this page after.</p>", esc(crate::private::TAILSCALE_KEY_FILE)));
+    }
+    b.push_str("</div>");
+    if st.wireguard_up {
+        b.push_str("<div class=\"card\"><h2>Your device's settings</h2><p class=\"sub\">Shows what to put in the WireGuard app on your device (its private key stays there).</p><form method=\"post\" action=\"/private/config\">");
+        b.push_str(&csrf_field(csrf));
+        b.push_str("<div class=\"stack\"><label>Name of the device<input type=\"text\" name=\"name\" value=\"laptop\" maxlength=\"20\" required></label></div><button class=\"btn ghost\" type=\"submit\">Show the settings</button></form></div>");
+    }
+    // Step 2.
+    b.push_str("<div class=\"card\"><h2>Step 2: close public SSH</h2>");
+    if !(st.wireguard_up || st.tailscale_up) {
+        b.push_str("<p class=\"sub\">Do step 1 first.</p></div>");
+        return layout("Private SSH", "/access", &b, shell);
+    }
+    b.push_str("<p class=\"warn-line\"><b>Read this first.</b> Step 2 only works if you are logged in to this server <b>through the private network right now</b>. Join the private network on your device, open a new SSH window to the server's private address, and open this page again from that window. If you are on the normal public address, Guard refuses and changes nothing.</p>\
+<p class=\"sub\">Afterwards you have 5 minutes to open one more new SSH window through the private network and run <code>sudo guard confirm</code>. If you do not, public SSH is opened again by itself. Every file changed is backed up, and <code>sudo guard undo --last</code> restores it.</p>\
+<p class=\"sub\">Closing SSH also turns on a firewall that blocks every port you do not list. Keep the ones your websites and services need:</p><form method=\"post\" action=\"/private/plan\">");
+    b.push_str(&csrf_field(csrf));
+    b.push_str("<input type=\"hidden\" name=\"kind\" value=\"via\"><div class=\"stack\">");
+    if st.wireguard_up {
+        b.push_str("<label><input type=\"radio\" name=\"iface\" value=\"wg0\" checked> Only through WireGuard (<code>wg0</code>)</label>");
+    }
+    if st.tailscale_up {
+        b.push_str(&format!("<label><input type=\"radio\" name=\"iface\" value=\"tailscale0\"{}> Only through Tailscale (<code>tailscale0</code>)</label>", if st.wireguard_up { "" } else { " checked" }));
+    }
+    if st.open_ports.is_empty() {
+        b.push_str("<p class=\"sub\">No other ports are open to the internet right now.</p>");
+    }
+    for p in &st.open_ports {
+        let tcp = p.ends_with("/tcp");
+        b.push_str(&format!("<label><input type=\"checkbox\" name=\"allow\" value=\"{0}\"{1}> Keep <code>{0}</code> open{2}</label>", esc(p), if tcp { " checked" } else { "" }, if tcp { "" } else { " (off unless you need it)" }));
+    }
+    b.push_str(
+        "</div><button class=\"btn primary\" type=\"submit\">Review step 2</button></form></div>",
+    );
+    layout("Private SSH", "/access", &b, shell)
+}
+
+/// The exact plan for one step, and the button that applies it.
+#[must_use]
+pub fn private_review(args: &str, plan: &str, hash: &str, csrf: &str, shell: &Shell) -> String {
+    let step2 = args.starts_with("via");
+    let mut b = format!(
+        "<div class=\"top\"><h1>Review {} <small>nothing has happened yet</small></h1></div>\
+<div class=\"card\"><h2>Exactly what will change</h2><pre class=\"plan\">{}</pre></div>",
+        if step2 { "step 2" } else { "step 1" },
+        esc(plan)
+    );
+    if step2 {
+        b.push_str(&rescue_box());
+        b.push_str("<div class=\"card\"><p class=\"sub\">Remember: the new SSH window for <code>sudo guard confirm</code> must come through the private network, not the public address. A confirm from the public address is refused and the timer then undoes the change.</p></div>");
+    }
+    b.push_str("<div class=\"row\">");
+    b.push_str(&button_form(
+        "/private/apply",
+        csrf,
+        &[("args", args), ("hash", hash)],
+        "Apply this step",
+        "primary",
+    ));
+    b.push_str("<a class=\"btn ghost\" href=\"/private\">Cancel</a></div>");
+    layout("Private SSH", "/access", &b, shell)
 }
 
 /// Easy HTTPS: the sites Guard set up, and a form to add one.

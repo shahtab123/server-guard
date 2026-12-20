@@ -16,7 +16,14 @@ use serde::{Deserialize, Serialize};
 use crate::sanitize;
 
 /// Add-ons Guard knows how to install.
-pub const IDS: &[&str] = &["crowdsec", "aide", "caddy", "restic", "modsecurity", "trufflehog"];
+pub const IDS: &[&str] = &[
+    "crowdsec",
+    "aide",
+    "caddy",
+    "restic",
+    "modsecurity",
+    "trufflehog",
+];
 /// The TruffleHog release Guard installs (a separate program, AGPL-3.0, never linked into Guard).
 pub const TRUFFLEHOG_VERSION: &str = "3.100.2";
 /// Where the add-on puts it.
@@ -24,9 +31,11 @@ pub const TRUFFLEHOG_DIR: &str = "/usr/local/lib/guard-trufflehog";
 /// The program, which is also the "installed" marker.
 pub const TRUFFLEHOG_BIN: &str = "/usr/local/lib/guard-trufflehog/trufflehog";
 /// SHA-256 of `trufflehog_3.100.2_linux_amd64.tar.gz`, from the release's own checksums file (checked 2026-12-20).
-const TRUFFLEHOG_SHA_AMD64: &str = "95768c11ecada399e88df145e9ea00fee3a83f473a63498892b492b168b06ee6";
+const TRUFFLEHOG_SHA_AMD64: &str =
+    "95768c11ecada399e88df145e9ea00fee3a83f473a63498892b492b168b06ee6";
 /// SHA-256 of `trufflehog_3.100.2_linux_arm64.tar.gz`, same source.
-const TRUFFLEHOG_SHA_ARM64: &str = "50c31206b9a4e8db118b673af3085d5b4d326d73e472219232724bf0a2685a63";
+const TRUFFLEHOG_SHA_ARM64: &str =
+    "50c31206b9a4e8db118b673af3085d5b4d326d73e472219232724bf0a2685a63";
 const TRUFFLEHOG_TARBALL: &str = "/var/lib/guard/addons/trufflehog.tar.gz";
 /// Where job files, logs and results live.
 pub const DIR: &str = "/var/lib/guard/addons";
@@ -901,9 +910,7 @@ pub fn run(id: &str, action: Action) -> anyhow::Result<u8> {
     }
     let os = parse_os_release(&std::fs::read_to_string("/etc/os-release").unwrap_or_default());
     let plan = steps(id, action, &os).map_err(anyhow::Error::msg)?;
-    if action != Action::Remove
-        && id != "trufflehog"
-        && !Path::new("/run/systemd/system").exists()
+    if action != Action::Remove && id != "trufflehog" && !Path::new("/run/systemd/system").exists()
     {
         anyhow::bail!(
             "this server does not run systemd (a container, for example), so the add-on's services cannot start"
@@ -1239,16 +1246,43 @@ mod tests {
     }
     #[test]
     fn trufflehog_is_pinned_checked_unpacked_to_its_own_folder_and_removable() {
-        let i = steps_with("trufflehog", Action::Install, &os("debian", "bookworm"), false, &[]).unwrap();
-        assert!(matches!(&i[0], Step::Download { url, sha256, .. } if url.starts_with("https://github.com/trufflesecurity/trufflehog/releases/download/v") && sha256.len() == 64));
+        let i = steps_with(
+            "trufflehog",
+            Action::Install,
+            &os("debian", "bookworm"),
+            false,
+            &[],
+        )
+        .unwrap();
+        assert!(
+            matches!(&i[0], Step::Download { url, sha256, .. } if url.starts_with("https://github.com/trufflesecurity/trufflehog/releases/download/v") && sha256.len() == 64)
+        );
         let text = i.iter().map(Step::describe).collect::<Vec<_>>().join("\n");
-        assert!(text.contains("-C /usr/local/lib/guard-trufflehog trufflehog LICENSE"), "{text}");
-        assert!(!text.contains("| sh") && !text.contains("bash -c"), "{text}");
-        assert!(trufflehog_steps(Action::Install, "x86_64").is_ok() && trufflehog_steps(Action::Install, "aarch64").is_ok());
+        assert!(
+            text.contains("-C /usr/local/lib/guard-trufflehog trufflehog LICENSE"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("| sh") && !text.contains("bash -c"),
+            "{text}"
+        );
+        assert!(
+            trufflehog_steps(Action::Install, "x86_64").is_ok()
+                && trufflehog_steps(Action::Install, "aarch64").is_ok()
+        );
         assert!(trufflehog_steps(Action::Install, "riscv64").is_err());
         assert!(trufflehog_steps(Action::Update, "x86_64").is_err());
         assert!(trufflehog_steps(Action::Remove, "x86_64").unwrap().iter().any(|s| matches!(s, Step::Run { args, .. } if args.contains(&TRUFFLEHOG_DIR.to_owned()))));
-        assert!(steps_with("trufflehog", Action::Install, &os("ubuntu", "focal"), false, &[]).is_err());
+        assert!(
+            steps_with(
+                "trufflehog",
+                Action::Install,
+                &os("ubuntu", "focal"),
+                false,
+                &[]
+            )
+            .is_err()
+        );
         let a = info("trufflehog").unwrap();
         assert!(a.risks.contains("AGPL") && a.risks.contains("never shows or saves a key"));
     }
