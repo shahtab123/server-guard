@@ -7,9 +7,18 @@
 Guard checks your server, explains each problem in plain words, and only changes what you approve. Every change comes with an undo. One small program, your own web page on the server, no account and no telemetry.
 
 <p align="center">
-  <a href="docs/screenshots/overview-desktop.png"><img src="docs/screenshots/overview-desktop.png" alt="Overview: score and what to fix next" width="30%"></a>
-  <a href="docs/screenshots/fixes-desktop.png"><img src="docs/screenshots/fixes-desktop.png" alt="Fixes: each with a plan you read first" width="30%"></a>
-  <a href="docs/screenshots/traps-desktop.png"><img src="docs/screenshots/traps-desktop.png" alt="Traps: decoy files and a fake AI service" width="30%"></a>
+  <a href="docs/screenshots/overview-desktop.png"><img src="docs/screenshots/overview-desktop.png" alt="Overview: score and what to fix next" width="100%"></a><br>
+  <sub>Overview: your score and what to fix next</sub>
+</p>
+
+<p align="center">
+  <a href="docs/screenshots/fixes-desktop.png"><img src="docs/screenshots/fixes-desktop.png" alt="Fixes: each with a plan you read first" width="100%"></a><br>
+  <sub>Fixes: each one comes with a plan you read first</sub>
+</p>
+
+<p align="center">
+  <a href="docs/screenshots/traps-desktop.png"><img src="docs/screenshots/traps-desktop.png" alt="Traps: decoy files and a fake AI service" width="100%"></a><br>
+  <sub>Traps: decoy files and a fake AI service that raise an alarm</sub>
 </p>
 
 > [!NOTE]
