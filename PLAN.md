@@ -571,3 +571,21 @@ AiSOC (github.com/beenuar/AiSOC, AGPL) is a large company security centre: Docke
 Order: 1, 2, 4 and 5 first (small, no new add-on), then 3, then 6.
 
 Status (2026-12-19): all six are in. Item 5 is now a test that fails when a helper operation or add-on is missing from the docs. Item 6 is done by deriving every decoy secret from a root-only seed (`decoys::decoy_secrets`), so a key presented to the trap that matches one is a stolen decoy and a guessed one never matches.
+
+# Status and test results (2026-12-21)
+
+Version 0.9.3 (local commits, not yet tagged). Everything below was built and tested only in Linux containers and QEMU VMs, never on the Windows PC.
+
+**Built since the first plan:** the web page (every screen listed in `docs/ui.md`), the root helper with a fixed operation list, add-ons (36 items in the list, each with code behind it), alerts, decoys and the drill, Website check (only sites in this server's own web server config, no third parties), Leaked-key scan (TruffleHog, a separate AGPL program, run without a network), one-click self-update with checksum check, the Private SSH page, and an offline mode that every network feature respects.
+
+**Tested:**
+- Unit and docs tests: 216 unit tests, the `agent_docs` tests that keep README, `docs/ui.md` and the skill file in step with the code, clippy with warnings denied, rustfmt.
+- Safe fixes (milestone 2) on Debian 12, Debian 13 and Ubuntu 22.04 in VMs: apply, read back, undo.
+- Website check and Leaked-key scan in a Debian 12 container (planted key found, no secret text in the output, outside folders refused, offline mode respected).
+- The web page, opened in a real browser against a local test server, page by page.
+- Private SSH, two VMs and a real WireGuard tunnel, Debian 12 and Ubuntu 24.04: refused from the public address, auto-revert when not confirmed, confirm from a new login through the tunnel, second apply changes nothing, undo reopens public SSH. Details: `docs/design.md`.
+- A one-time full run on the owner's own VPS, then Guard was removed.
+
+**Not proven:** a real Tailscale join; Private SSH on Debian 13 and Ubuntu 22.04/26.04; the Private SSH page clicked through on a real server; step 1 handles one device (more are added in a terminal); no outside security review yet (milestone 4).
+
+**Lessons from the tests:** a check that greps for a word can match a note, so assert on the plan's shape; `guard offline on` needed to create its folder; a custom-profile apply must not read back the Personal set; format with rustfmt before every commit.
