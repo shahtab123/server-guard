@@ -121,7 +121,7 @@ fn recent_files(now: u64) -> String {
     s
 }
 
-fn auth_text() -> String {
+pub(crate) fn auth_text() -> String {
     for p in AUTH_LOGS {
         if let Ok(t) = std::fs::read_to_string(p) {
             return t;
