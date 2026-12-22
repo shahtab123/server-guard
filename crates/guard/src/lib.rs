@@ -10,6 +10,7 @@
 pub mod addons;
 pub mod agent;
 pub mod alerts;
+pub mod anomaly;
 pub mod apply_cmd;
 pub mod areas;
 pub mod auditlog;

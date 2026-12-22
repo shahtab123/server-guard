@@ -64,6 +64,19 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 impl App {
+    fn activity_page(&self, csrf: &str, shell: &Shell, scan: bool) -> String {
+        let op = if scan { "anomaly_scan" } else { "anomaly_last" };
+        let rep = self
+            .backend
+            .call(op, &[])
+            .ok()
+            .and_then(|a| {
+                serde_json::from_str::<Option<crate::anomaly::Report>>(a.body.trim()).ok()
+            })
+            .flatten();
+        pages::activity_page(rep.as_ref(), now(), csrf, shell)
+    }
+
     fn reports_page(&self, csrf: &str, shell: &Shell, shown: Option<(String, String)>) -> String {
         let s = self.load_settings();
         let on = |e: &str| s.channel != "none" && s.events.iter().any(|x| x == e);
@@ -647,6 +660,10 @@ impl App {
                         Response::html(200, pages::message("Not changed", "/webfw", &e, &shell))
                     }
                 }
+            }
+            ("GET", "/activity") => Response::html(200, self.activity_page(&csrf, &shell, false)),
+            ("POST", "/activity/scan") => {
+                Response::html(200, self.activity_page(&csrf, &shell, true))
             }
             ("GET", "/reports") => Response::html(200, self.reports_page(&csrf, &shell, None)),
             ("POST", "/reports/preview" | "/reports/send") => {
@@ -1868,6 +1885,7 @@ mod tests {
                 "history" => Ok(Answer { exit: 0, body: "none".into() }),
                 "fleet_dir" => Ok(Answer { exit: 0, body: "server  score  to fix  Must items failing\nbad<script>  40  3  1: Password login is on\n".into() }),
                 "cves_last" => Ok(Answer { exit: 0, body: "null".into() }),
+                "anomaly_last" | "anomaly_scan" => Ok(Answer { exit: 0, body: r#"{"time":10,"processes":50,"connections":4,"detections":[{"kind":"reverse-shell","severity":"high","title":"A shell is wired to a network connection (pid 20)","why":"why <b>x</b>","evidence":["input: socket:[1]","pid 20 <script>"]}]}"#.into() }),
                 "digest_preview" | "digest_send" => Ok(Answer { exit: 0, body: "Score 80/100, up since yesterday (70). <i>x</i>".into() }),
                 "incident_list" => Ok(Answer { exit: 0, body: "2026-12-22-10-00-00\n2026-12-21-09-00-00\n".into() }),
                 "incident_save" => Ok(Answer { exit: 0, body: "Evidence saved in /var/lib/guard/evidence/2026-12-22-10-00-00.".into() }),
@@ -2077,6 +2095,26 @@ mod tests {
         assert!(back.contains("Guard rolled back"), "{back}");
         let no_csrf = post(&a, "/updates/guard/install", &sid, "wrong", "");
         assert_ne!(no_csrf.status, 200);
+    }
+
+    #[test]
+    fn the_activity_page_shows_each_detection_with_its_evidence_as_text() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let (status, html) = get_page(&a, &sid, "/activity");
+        assert_eq!(status, 200);
+        assert!(
+            html.contains("1 unusual thing(s)")
+                && html.contains("socket:[1]")
+                && html.contains("href=\"/activity\""),
+            "{html}"
+        );
+        assert!(
+            html.contains("pid 20 &lt;script&gt;") && !html.contains("pid 20 <script>"),
+            "{html}"
+        );
+        assert_eq!(post(&a, "/activity/scan", &sid, &csrf, "").status, 200);
+        assert_eq!(post(&a, "/activity/scan", &sid, "wrong", "").status, 403);
     }
 
     #[test]

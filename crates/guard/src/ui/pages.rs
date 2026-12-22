@@ -138,6 +138,7 @@ const NAV: &[(&str, &str, &str)] = &[
     ("/cves", "Known flaws", "alert"),
     ("/fim", "File watch", "eye"),
     ("/incident", "Incident", "alert"),
+    ("/activity", "Activity", "eye"),
     ("/reports", "Reports", "refresh"),
     ("/traps", "Traps", "target"),
     ("/access", "Access", "shield"),
@@ -2193,6 +2194,63 @@ fn nice_stamp(s: &str) -> String {
     } else {
         s.to_owned()
     }
+}
+
+/// Activity: odd programs and connections, each with its evidence.
+#[must_use]
+pub fn activity_page(
+    last: Option<&crate::anomaly::Report>,
+    now: u64,
+    csrf: &str,
+    shell: &Shell,
+) -> String {
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Activity <small>what is running and connected right now</small></h1></div>",
+    );
+    b.push_str("<p class=\"sub wide\">Guard reads the list of running programs and network connections and points out what looks wrong: programs started from /tmp or memory only, a web server that started a shell, a shell wired to a network connection, mining software, and scripts connecting out to unusual ports. Every finding shows its evidence. A finding is a reason to look, not proof, and Guard stops nothing. To get a message when something new shows up, tick it under Settings.</p>");
+    b.push_str("<div class=\"card\"><div class=\"row\">");
+    b.push_str(&button_form(
+        "/activity/scan",
+        csrf,
+        &[],
+        "Look now",
+        "primary",
+    ));
+    b.push_str("</div></div>");
+    match last {
+        None => b.push_str("<div class=\"card\"><p class=\"sub\">Not looked yet.</p></div>"),
+        Some(r) if r.detections.is_empty() => b.push_str(&format!(
+            "<div class=\"card\"><h2>Nothing unusual</h2><p class=\"sub\">{} programs and {} connections looked at {}.</p></div>",
+            r.processes,
+            r.connections,
+            crate::changes::age_words(now.saturating_sub(r.time))
+        )),
+        Some(r) => {
+            b.push_str(&format!(
+                "<div class=\"card\"><h2>{} unusual thing(s)</h2><p class=\"sub\">{} programs and {} connections looked at {}.</p>",
+                r.detections.len(),
+                r.processes,
+                r.connections,
+                crate::changes::age_words(now.saturating_sub(r.time))
+            ));
+            for d in &r.detections {
+                let cls = match d.severity.as_str() {
+                    "high" => "bad",
+                    "medium" => "warn",
+                    _ => "ok",
+                };
+                b.push_str(&format!(
+                    "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{} <span class=\"st {cls}\">{}</span></div><p class=\"sub\">{}</p><details open><summary>Evidence</summary><pre class=\"plan\">{}</pre></details></div></div>",
+                    esc(&d.title),
+                    esc(&d.severity),
+                    esc(&d.why),
+                    esc(&d.evidence.join("\n"))
+                ));
+            }
+            b.push_str("</div>");
+        }
+    }
+    layout("Activity", "/activity", &b, shell)
 }
 
 /// Reports: daily and weekly summaries, shown here and sent through the chosen alert channel.

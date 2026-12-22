@@ -28,6 +28,10 @@ pub const EVENTS: &[(&str, &str)] = &[
     ("guardupdate", "A newer version of Guard is available"),
     ("container", "A new container appeared on this server"),
     (
+        "anomaly",
+        "An unusual program or connection (a reverse shell, a miner, a shell started by the web server)",
+    ),
+    (
         "fim",
         "A watched file changed (File watch must be started first)",
     ),

@@ -134,6 +134,7 @@ mod tests {
             "fim",
             "incident",
             "digest",
+            "anomaly",
             "trapblock",
             "fleet",
             "webfw",
