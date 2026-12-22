@@ -22,16 +22,16 @@ Guard makes your Linux server secure: it closes open doors, blocks password gues
 </p>
 
 > [!NOTE]
-> **v0.9.3**: Debian 12/13 and Ubuntu 22.04/24.04/26.04 with systemd. Early release: expect changes before 1.0, and read [What is not proven yet](#what-is-not-proven-yet).
+> **v0.10.0**: Debian 12/13 and Ubuntu 22.04/24.04/26.04 with systemd. Early release: expect changes before 1.0, and read [What is not proven yet](#what-is-not-proven-yet).
 >
-> New in 0.9.3: the Private SSH page (hide SSH behind WireGuard or Tailscale, in two steps with an undo), Website check, and the Leaked-key scan add-on.
+> New in 0.10.0: Known flaws (CVE list per package, with controlled updates and undo), File watch, Incident evidence and report, Reports, Activity (unusual programs and connections), Profiles, Containers, and an opt-in Domain check. Long scans no longer freeze the page. 0.9.3 added Private SSH, Website check and the Leaked-key scan.
 
 ## Install
 
 Run this on your Linux server (Debian or Ubuntu, as a user with `sudo`). It downloads Guard, checks the download against the release's checksum list, and installs it:
 
 ```sh
-V=0.9.3; A=$(uname -m)   # x86_64 or aarch64
+V=0.10.0; A=$(uname -m)   # x86_64 or aarch64
 B=https://github.com/shahtab123/server-guard/releases/download/v$V
 curl -fsSLO $B/guard-$V-$A-unknown-linux-musl.tar.gz -O $B/checksums.txt
 sha256sum -c --ignore-missing checksums.txt          # must say: OK
