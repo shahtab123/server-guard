@@ -221,6 +221,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Save evidence for an investigation: `save`, `list`, `report <name>`. Needs sudo.
+    Incident {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Look at the websites this server hosts, and only those: `list`, `run <site>`. Needs sudo.
     Sitecheck {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -562,6 +567,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Sitecheck { args } => guard::sitecheck::cli(&args),
         Commands::Cves { args } => guard::cves::cli(&args),
         Commands::Fim { args } => guard::fim::cli(&args),
+        Commands::Incident { args } => guard::incident::cli(&args),
         Commands::Updatecheck { args } => guard::updatecheck::cli(&args),
         Commands::Codewatch { args } => guard::codewatch::cli(&args),
         Commands::Rebuild { args } => guard::rebuild::cli(&args),

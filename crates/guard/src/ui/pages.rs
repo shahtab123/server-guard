@@ -137,6 +137,7 @@ const NAV: &[(&str, &str, &str)] = &[
     ("/sitecheck", "Website check", "globe"),
     ("/cves", "Known flaws", "alert"),
     ("/fim", "File watch", "eye"),
+    ("/incident", "Incident", "alert"),
     ("/traps", "Traps", "target"),
     ("/access", "Access", "shield"),
     ("/updates", "Updates", "refresh"),
@@ -2191,6 +2192,39 @@ fn nice_stamp(s: &str) -> String {
     } else {
         s.to_owned()
     }
+}
+
+/// Incident: save the evidence first, then download one report.
+#[must_use]
+pub fn incident_page(list: &[String], note: Option<&str>, csrf: &str, shell: &Shell) -> String {
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Incident <small>save the evidence, then decide</small></h1></div>",
+    );
+    b.push_str("<p class=\"sub wide\">If you think someone got in, save the evidence before you fix, lock or reboot anything. Guard writes a private copy of the login logs, who is connected over SSH, failed logins per address, running programs, network connections, keys and the files changed in the last seven days. Saving changes nothing on the server. When you press Lock the server on the Emergency page, Guard saves this first by itself. Then download one report and copy it to another computer.</p>");
+    if let Some(n) = note {
+        b.push_str(&format!("<div class=\"card\"><p>{}</p></div>", esc(n)));
+    }
+    b.push_str("<div class=\"card\"><h2>Save the evidence now</h2><div class=\"row\">");
+    b.push_str(&button_form(
+        "/incident/save",
+        csrf,
+        &[],
+        "Save evidence now",
+        "primary",
+    ));
+    b.push_str("<a class=\"btn ghost\" href=\"/emergency\">Emergency page</a></div></div>");
+    b.push_str("<div class=\"card\"><h2>Saved evidence</h2>");
+    if list.is_empty() {
+        b.push_str("<p class=\"sub\">Nothing saved yet.</p>");
+    }
+    for id in list.iter().take(30) {
+        b.push_str(&format!(
+            "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{} <a class=\"btn ghost small\" href=\"/incident/report?id={id}\">Download the report</a> <a class=\"btn ghost small\" href=\"/incident/view?id={id}\">Read it here</a></div></div></div>",
+            esc(id)
+        ));
+    }
+    b.push_str("<p class=\"sub\">The files stay on this server in /var/lib/guard/evidence, readable only by root. The report is plain text; things written by an attacker are shown as text, never run.</p></div>");
+    layout("Incident", "/incident", &b, shell)
 }
 
 /// File watch: choose what to watch, look now, read the changes with before and after.

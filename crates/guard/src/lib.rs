@@ -36,6 +36,7 @@ pub mod fleet;
 pub mod forward;
 pub mod https;
 pub mod hygiene;
+pub mod incident;
 pub mod kev;
 pub mod keys;
 pub mod label;

@@ -287,6 +287,11 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         ("codewatch_off", []) => run_timed(exe, &["codewatch", "off"], 20, false),
         ("codewatch_scan", []) => run_timed(exe, &["codewatch", "scan"], 400, false),
         ("cves_last", []) => run_timed(exe, &["cves", "last", "--json"], 20, false),
+        ("incident_list", []) => run_timed(exe, &["incident", "list"], 20, false),
+        ("incident_save", []) => run_timed(exe, &["incident", "save"], 200, false),
+        ("incident_report", [id]) if crate::incident::valid_id(id) => {
+            run_timed(exe, &["incident", "report", id], 60, false)
+        }
         ("fim_status", []) => run_timed(exe, &["fim", "status"], 20, false),
         ("fim_last", []) => run_timed(exe, &["fim", "last", "--json"], 20, false),
         ("fim_check", []) => run_timed(exe, &["fim", "check", "--json"], 280, false),
@@ -399,6 +404,8 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         ("panic_evidence", []) => run_timed(exe, &["panic", "evidence"], 120, false),
         ("panic_undo", []) => run_timed(exe, &["panic", "undo"], 20, false),
         ("panic_lock", [ip]) if ip.parse::<std::net::IpAddr>().is_ok() => {
+            // Evidence first: locking changes what the server shows, so save what it shows now.
+            let _ = run_timed(exe, &["incident", "save"], 200, false);
             let a = run_timed(exe, &["panic", "lock", ip], 20, false)?;
             if a.exit == 0 {
                 spawn_detached(exe, &["panic", "undo-in", "900"])?;

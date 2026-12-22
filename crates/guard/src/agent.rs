@@ -132,6 +132,7 @@ mod tests {
             "sitecheck",
             "cves",
             "fim",
+            "incident",
             "trapblock",
             "fleet",
             "webfw",

@@ -64,6 +64,22 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 impl App {
+    fn incident_page(&self, csrf: &str, shell: &Shell, note: Option<String>) -> String {
+        let list: Vec<String> = self
+            .backend
+            .call("incident_list", &[])
+            .map(|a| {
+                a.body
+                    .lines()
+                    .map(str::trim)
+                    .filter(|l| crate::incident::valid_id(l))
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default();
+        pages::incident_page(&list, note.as_deref(), csrf, shell)
+    }
+
     fn fim_page(&self, csrf: &str, shell: &Shell, note: Option<String>) -> String {
         let status = self
             .backend
@@ -616,6 +632,56 @@ impl App {
                     ),
                     Err(e) => {
                         Response::html(200, pages::message("Not changed", "/webfw", &e, &shell))
+                    }
+                }
+            }
+            ("GET", "/incident") => Response::html(200, self.incident_page(&csrf, &shell, None)),
+            ("POST", "/incident/save") => match self.backend.call("incident_save", &[]) {
+                Ok(a) if a.exit == 0 => Response::html(
+                    200,
+                    self.incident_page(&csrf, &shell, Some(a.body.trim().to_owned())),
+                ),
+                Ok(a) => Response::html(
+                    200,
+                    pages::message("Not saved", "/incident", a.body.trim(), &shell),
+                ),
+                Err(e) => Response::html(200, pages::message("Not saved", "/incident", &e, &shell)),
+            },
+            ("GET", "/incident/report" | "/incident/view") => {
+                let id = req.query_value("id").unwrap_or_default();
+                if !crate::incident::valid_id(&id) {
+                    return Response::html(
+                        400,
+                        pages::message(
+                            "Not found",
+                            "/incident",
+                            "That is not a saved evidence name.",
+                            &shell,
+                        ),
+                    );
+                }
+                match self.backend.call("incident_report", &[id.as_str()]) {
+                    Ok(a) if a.exit == 0 && req.path == "/incident/view" => Response::html(
+                        200,
+                        pages::text_report("Incident report", "/incident", &a.body, &shell),
+                    ),
+                    Ok(a) if a.exit == 0 => Response {
+                        status: 200,
+                        content_type: "text/plain; charset=utf-8",
+                        body: a.body.into_bytes(),
+                        extra: Vec::new(),
+                    }
+                    .with(
+                        "Content-Disposition",
+                        &format!("attachment; filename=\"guard-incident-{id}.txt\""),
+                    )
+                    .with("X-Content-Type-Options", "nosniff"),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("No report", "/incident", a.body.trim(), &shell),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("No report", "/incident", &e, &shell))
                     }
                 }
             }
@@ -1752,6 +1818,9 @@ mod tests {
                 "history" => Ok(Answer { exit: 0, body: "none".into() }),
                 "fleet_dir" => Ok(Answer { exit: 0, body: "server  score  to fix  Must items failing\nbad<script>  40  3  1: Password login is on\n".into() }),
                 "cves_last" => Ok(Answer { exit: 0, body: "null".into() }),
+                "incident_list" => Ok(Answer { exit: 0, body: "2026-12-22-10-00-00\n2026-12-21-09-00-00\n".into() }),
+                "incident_save" => Ok(Answer { exit: 0, body: "Evidence saved in /var/lib/guard/evidence/2026-12-22-10-00-00.".into() }),
+                "incident_report" => Ok(Answer { exit: 0, body: "INCIDENT REPORT <script>x</script>\n".into() }),
                 "fim_status" => Ok(Answer { exit: 0, body: r#"[["system","ssh"],5,120]"#.into() }),
                 "fim_last" => Ok(Answer { exit: 0, body: r#"{"time":10,"checked":120,"changes":[{"what":"content","path":"/etc/ssh/sshd_config","before":{"kind":"file","sha":"aaaaaaaaaaaaaaaa","mode":420,"uid":0,"gid":0,"size":10},"after":{"kind":"file","sha":"bbbbbbbbbbbbbbbb","mode":420,"uid":0,"gid":0,"size":12},"diff":"- PermitRootLogin no\n+ PermitRootLogin yes\n"},{"what":"added","path":"/var/www/<b>x</b>.php","before":null,"after":{"kind":"file","sha":"cc","mode":420,"uid":33,"gid":33,"size":5},"diff":null}],"notes":[]}"#.into() }),
                 "fim_check" | "fim_accept" | "fim_stop" | "fim_start" => Ok(Answer { exit: 0, body: "ok done".into() }),
@@ -1910,7 +1979,9 @@ mod tests {
     }
 
     fn get_page(a: &App, sid: &str, path: &str) -> (u16, String) {
+        let (path, query) = path.split_once('?').unwrap_or((path, ""));
         let mut r = req("GET", path);
+        r.query = query.into();
         r.headers.insert("cookie".into(), sid.into());
         let resp = a.handle(&r);
         (resp.status, String::from_utf8(resp.body).unwrap())
@@ -1955,6 +2026,27 @@ mod tests {
         assert!(back.contains("Guard rolled back"), "{back}");
         let no_csrf = post(&a, "/updates/guard/install", &sid, "wrong", "");
         assert_ne!(no_csrf.status, 200);
+    }
+
+    #[test]
+    fn the_incident_page_saves_evidence_and_downloads_a_report_as_text() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let (status, html) = get_page(&a, &sid, "/incident");
+        assert_eq!(status, 200);
+        assert!(
+            html.contains("2026-12-22-10-00-00") && html.contains("Save evidence now"),
+            "{html}"
+        );
+        assert_eq!(post(&a, "/incident/save", &sid, &csrf, "").status, 200);
+        assert_eq!(post(&a, "/incident/save", &sid, "wrong", "").status, 403);
+        let (_, view) = get_page(&a, &sid, "/incident/view?id=2026-12-22-10-00-00");
+        assert!(
+            view.contains("&lt;script&gt;") && !view.contains("<script>x"),
+            "{view}"
+        );
+        let (bad, _) = get_page(&a, &sid, "/incident/report?id=..%2Fetc");
+        assert_eq!(bad, 400);
     }
 
     #[test]

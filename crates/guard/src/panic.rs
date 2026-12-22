@@ -64,7 +64,7 @@ fn find_tool(name: &str) -> Option<PathBuf> {
 }
 
 /// Runs a program with a time limit and returns its output as text (stdout then stderr).
-fn capture(prog: &str, args: &[&str], secs: u64) -> String {
+pub(crate) fn capture(prog: &str, args: &[&str], secs: u64) -> String {
     let Some(path) = find_tool(prog) else {
         return format!("({prog} is not installed)\n");
     };
@@ -103,7 +103,7 @@ fn capture(prog: &str, args: &[&str], secs: u64) -> String {
     String::from_utf8_lossy(&reader.join().unwrap_or_default()).into_owned()
 }
 
-fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     std::fs::OpenOptions::new()
         .create(true)
         .write(true)
