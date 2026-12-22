@@ -139,6 +139,7 @@ const NAV: &[(&str, &str, &str)] = &[
     ("/fim", "File watch", "eye"),
     ("/incident", "Incident", "alert"),
     ("/activity", "Activity", "eye"),
+    ("/containers", "Containers", "puzzle"),
     ("/compliance", "Profiles", "puzzle"),
     ("/reports", "Reports", "refresh"),
     ("/traps", "Traps", "target"),
@@ -2195,6 +2196,105 @@ fn nice_stamp(s: &str) -> String {
     } else {
         s.to_owned()
     }
+}
+
+/// Containers: root users, host mounts and image flaws.
+#[must_use]
+pub fn containers_page(
+    last: Option<&crate::containerscan::Report>,
+    now: u64,
+    csrf: &str,
+    shell: &Shell,
+) -> String {
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Containers <small>root users, host folders and image flaws</small></h1></div>",
+    );
+    b.push_str("<p class=\"sub wide\">Guard asks Docker to describe your containers and points out the ones that run as root or mount a sensitive folder of the server (/, /etc, /root, the Docker socket and others). The image scan looks up known flaws in the packages inside each image. It never starts an image: it copies out the package list from a stopped copy and sends only package names and versions to osv.dev, so it is a separate button, needs the internet and is refused when offline mode is on. Guard changes no container.</p>");
+    b.push_str("<div class=\"card\"><div class=\"row\">");
+    b.push_str(&button_form(
+        "/containers/check",
+        csrf,
+        &[],
+        "Check containers",
+        "primary",
+    ));
+    b.push_str(&button_form(
+        "/containers/scan",
+        csrf,
+        &[],
+        "Scan images for known flaws (uses the internet)",
+        "ghost",
+    ));
+    b.push_str("</div></div>");
+    let Some(r) = last else {
+        b.push_str("<div class=\"card\"><p class=\"sub\">Not looked yet.</p></div>");
+        return layout("Containers", "/containers", &b, shell);
+    };
+    for n in &r.notes {
+        b.push_str(&format!("<p class=\"sub\">{}</p>", esc(n)));
+    }
+    let bad = r.containers.iter().filter(|c| !c.issues.is_empty()).count();
+    b.push_str(&format!(
+        "<div class=\"card\"><h2>{} container(s), {} with something to look at</h2><p class=\"sub\">Looked {}.</p>",
+        r.containers.len(),
+        bad,
+        crate::changes::age_words(now.saturating_sub(r.time))
+    ));
+    for c in &r.containers {
+        b.push_str(&format!(
+            "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{} <small>{} {}</small></div>",
+            esc(&c.name),
+            esc(&c.image),
+            if c.running { "running" } else { "stopped" }
+        ));
+        if c.issues.is_empty() {
+            b.push_str("<p class=\"sub\">Nothing found.</p>");
+        }
+        for i in &c.issues {
+            let cls = match i.severity.as_str() {
+                "high" => "bad",
+                "medium" => "warn",
+                _ => "ok",
+            };
+            b.push_str(&format!(
+                "<p><span class=\"st {cls}\">{}</span> <b>{}</b></p><p class=\"sub\">{}</p><pre class=\"plan\">{}</pre>",
+                esc(&i.severity),
+                esc(&i.title),
+                esc(&i.why),
+                esc(&i.evidence)
+            ));
+        }
+        b.push_str("</div></div>");
+    }
+    b.push_str("</div>");
+    if r.images_scanned {
+        b.push_str("<div class=\"card\"><h2>Images</h2>");
+        for i in &r.images {
+            if i.status != "scanned" {
+                b.push_str(&format!(
+                    "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{} <span class=\"st warn\">not scanned</span></div><p class=\"sub\">{}</p></div></div>",
+                    esc(&i.image),
+                    esc(&i.reason)
+                ));
+                continue;
+            }
+            b.push_str(&format!(
+                "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{} <small>{} packages, {}</small></div><p class=\"sub\">{} critical, {} high, {} medium, {} low, {} unrated. {} have a fixed version: pull a newer image or rebuild it.</p><pre class=\"plan\">{}</pre></div></div>",
+                esc(&i.image),
+                i.packages,
+                esc(&i.ecosystem),
+                i.critical,
+                i.high,
+                i.medium,
+                i.low,
+                i.unrated,
+                i.fixable,
+                esc(&i.worst.join("\n"))
+            ));
+        }
+        b.push_str("</div>");
+    }
+    layout("Containers", "/containers", &b, shell)
 }
 
 /// Profiles: pick the kind of server, see which controls pass and what to do about each failure.

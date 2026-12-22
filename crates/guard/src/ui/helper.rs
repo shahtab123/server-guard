@@ -287,6 +287,9 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         ("codewatch_off", []) => run_timed(exe, &["codewatch", "off"], 20, false),
         ("codewatch_scan", []) => run_timed(exe, &["codewatch", "scan"], 400, false),
         ("cves_last", []) => run_timed(exe, &["cves", "last", "--json"], 20, false),
+        ("containers_last", []) => run_timed(exe, &["containers", "last", "--json"], 20, false),
+        ("containers_check", []) => run_timed(exe, &["containers", "check", "--json"], 100, false),
+        ("containers_scan", []) => run_timed(exe, &["containers", "scan", "--json"], 290, false),
         ("compliance_run", [id]) if crate::compliance::profile(id).is_some() => {
             run_timed(exe, &["compliance", "run", id, "--json"], 120, false)
         }

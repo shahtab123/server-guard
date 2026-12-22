@@ -136,6 +136,7 @@ mod tests {
             "digest",
             "anomaly",
             "compliance",
+            "containers",
             "trapblock",
             "fleet",
             "webfw",

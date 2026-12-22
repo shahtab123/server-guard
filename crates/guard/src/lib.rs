@@ -23,6 +23,7 @@ pub mod check;
 pub mod codewatch;
 pub mod compliance;
 pub mod containers;
+pub mod containerscan;
 pub mod containerwatch;
 pub mod cves;
 pub mod cveupdate;

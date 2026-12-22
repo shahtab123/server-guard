@@ -221,6 +221,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Containers that run as root or mount host folders, and image flaws: `check`, `scan`, `last [--json]`. Needs sudo.
+    Containers {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Check against a profile (baseline, web, database, production, development): `list`, `run <profile> [--json]`. Needs sudo.
     Compliance {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -582,6 +587,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Sitecheck { args } => guard::sitecheck::cli(&args),
         Commands::Cves { args } => guard::cves::cli(&args),
         Commands::Fim { args } => guard::fim::cli(&args),
+        Commands::Containers { args } => guard::containerscan::cli(&args),
         Commands::Compliance { args } => guard::compliance::cli(&args),
         Commands::Anomaly { args } => guard::anomaly::cli(&args),
         Commands::Digest { args } => guard::digest::cli(&args),

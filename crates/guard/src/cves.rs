@@ -545,23 +545,14 @@ pub fn build(
     }
 }
 
-/// Scans this system. Needs the network (the advisory service) and is refused in offline mode.
-pub fn scan() -> Result<Report, String> {
-    if let Some(m) = crate::offline::refusal("ask the advisory service about packages") {
-        return Err(m);
-    }
-    let eco = ecosystem(&std::fs::read_to_string("/etc/os-release").unwrap_or_default())
-        .ok_or("The known-flaws list works on Debian and Ubuntu only.")?;
-    let pkgs = parse_installed(&run(
-        "dpkg-query",
-        &[
-            "-W",
-            "-f=${db:Status-Abbrev}\t${Package}\t${source:Package}\t${source:Version}\n",
-        ],
-    ));
-    if pkgs.is_empty() {
-        return Err("Guard could not read the installed packages.".into());
-    }
+/// Asks the advisory service about these packages and builds the report. `upgrades` are the updates the
+/// repositories already offer (empty for a container image). Needs the network.
+pub fn query_packages(
+    eco: &str,
+    pkgs: &[Pkg],
+    upgrades: &BTreeMap<String, String>,
+) -> Result<Report, String> {
+    let eco = eco.to_owned();
     let mut ids: Vec<Vec<String>> = Vec::new();
     for chunk in pkgs.chunks(500) {
         let ans = ask_batch(&query_body(&eco, chunk))?;
@@ -586,15 +577,37 @@ pub fn scan() -> Result<Report, String> {
             details.insert(cve, d);
         }
     }
-    let upgrades = parse_upgrades(&run("apt-get", &["-s", "dist-upgrade"]));
-    let mut r = build(&eco, &pkgs, &ids, &details, &upgrades, &|a, b| {
-        dpkg_lt(a, b)
-    });
-    r.reboot_pending = Path::new("/var/run/reboot-required").exists();
+    let mut r = build(&eco, pkgs, &ids, &details, upgrades, &|a, b| dpkg_lt(a, b));
     r.scanned = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     r.notes = notes;
+    Ok(r)
+}
+
+/// Scans this system. Needs the network (the advisory service) and is refused in offline mode.
+pub fn scan() -> Result<Report, String> {
+    if let Some(m) = crate::offline::refusal("ask the advisory service about packages") {
+        return Err(m);
+    }
+    let eco = ecosystem(&std::fs::read_to_string("/etc/os-release").unwrap_or_default())
+        .ok_or("The known-flaws list works on Debian and Ubuntu only.")?;
+    let pkgs = parse_installed(&run(
+        "dpkg-query",
+        &[
+            "-W",
+            "-f=${db:Status-Abbrev}\t${Package}\t${source:Package}\t${source:Version}\n",
+        ],
+    ));
+    if pkgs.is_empty() {
+        return Err("Guard could not read the installed packages.".into());
+    }
+    let mut r = query_packages(
+        &eco,
+        &pkgs,
+        &parse_upgrades(&run("apt-get", &["-s", "dist-upgrade"])),
+    )?;
+    r.reboot_pending = Path::new("/var/run/reboot-required").exists();
     r.notes.push(
         "Only package names and versions were sent to osv.dev. A flaw is listed when the advisory says your installed version is affected; Guard changes nothing."
             .into(),
