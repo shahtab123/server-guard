@@ -539,32 +539,99 @@ pub fn serve(exe: PathBuf, path: &Path, token: String, owner_uid: u32) -> std::i
     let listener = UnixListener::bind(path)?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
     std::os::unix::fs::chown(path, Some(owner_uid), None)?;
+    let exe = std::sync::Arc::new(exe);
+    let token = std::sync::Arc::new(token);
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
-        let mut line = String::new();
-        if BufReader::new(&stream)
-            .take(2048)
-            .read_line(&mut line)
-            .is_err()
-        {
-            continue;
-        }
-        let parts: Vec<&str> = line.trim_end_matches('\n').split('\t').collect();
-        let reply = match parts.as_slice() {
-            [t, op, rest @ ..] if constant_eq(t, &token) => execute(&exe, op, rest),
-            _ => Err("refused: bad token".into()),
-        };
-        match reply {
-            Ok(a) => {
-                let _ = writeln!(stream, "OK {}", a.exit);
-                let _ = stream.write_all(a.body.as_bytes());
+        let (exe, token) = (std::sync::Arc::clone(&exe), std::sync::Arc::clone(&token));
+        // One thread per request, so a scan that takes minutes does not stop the pages from loading.
+        std::thread::spawn(move || {
+            let mut line = String::new();
+            if BufReader::new(&stream)
+                .take(2048)
+                .read_line(&mut line)
+                .is_err()
+            {
+                return;
             }
-            Err(e) => {
-                let _ = writeln!(stream, "ERR {}", e.replace('\n', " "));
+            let parts: Vec<&str> = line.trim_end_matches('\n').split('\t').collect();
+            let reply = match parts.as_slice() {
+                [t, op, rest @ ..] if constant_eq(t, &token) => {
+                    // Looking never waits for changing; changes and the same slow scan run one at a time.
+                    let _guard = if read_only(op) {
+                        lock_for(op)
+                    } else {
+                        CHANGES
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    };
+                    execute(&exe, op, rest)
+                }
+                _ => Err("refused: bad token".into()),
+            };
+            match reply {
+                Ok(a) => {
+                    let _ = writeln!(stream, "OK {}", a.exit);
+                    let _ = stream.write_all(a.body.as_bytes());
+                }
+                Err(e) => {
+                    let _ = writeln!(stream, "ERR {}", e.replace('\n', " "));
+                }
             }
-        }
+        });
     }
     Ok(())
+}
+
+/// Held while a changing operation runs, so two of them never overlap.
+static CHANGES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// One lock per read-only operation name: the same scan does not run twice at once, different ones do.
+/// The set of names is the fixed list of operations, so the few leaked locks are bounded.
+static SLOW: std::sync::Mutex<Vec<(String, &'static std::sync::Mutex<()>)>> =
+    std::sync::Mutex::new(Vec::new());
+
+fn lock_for(op: &str) -> std::sync::MutexGuard<'static, ()> {
+    let m: &'static std::sync::Mutex<()> = {
+        let mut v = SLOW
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, m)) = v.iter().find(|(n, _)| n == op) {
+            m
+        } else {
+            let m: &'static std::sync::Mutex<()> = Box::leak(Box::new(std::sync::Mutex::new(())));
+            v.push((op.to_owned(), m));
+            m
+        }
+    };
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Operations that only look (or only record what they found) and so may run while something else runs.
+fn read_only(op: &str) -> bool {
+    matches!(
+        op,
+        "check"
+            | "history"
+            | "plan"
+            | "settings"
+            | "areas"
+            | "changes"
+            | "fleet_dir"
+            | "cves_scan"
+            | "containers_check"
+            | "containers_scan"
+            | "domain_check"
+            | "fim_check"
+            | "anomaly_scan"
+            | "compliance_run"
+            | "sitecheck_run"
+            | "leakscan_run"
+            | "digest_preview"
+            | "incident_report"
+    ) || ["_last", "_status", "_list", "_history", "_count", "_plan"]
+        .iter()
+        .any(|x| op.ends_with(x))
 }
 
 fn constant_eq(a: &str, b: &str) -> bool {
@@ -578,6 +645,52 @@ fn constant_eq(a: &str, b: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_looking_operations_run_beside_others() {
+        for op in [
+            "cves_scan",
+            "containers_scan",
+            "domain_check",
+            "fim_check",
+            "cves_last",
+            "fim_status",
+            "incident_list",
+            "plan",
+        ] {
+            assert!(read_only(op), "{op}");
+        }
+        for op in [
+            "apply",
+            "undo",
+            "cves_update_apply",
+            "cves_update_undo",
+            "fim_accept",
+            "fim_start",
+            "settings_set",
+            "panic_lock",
+            "selfupdate_install",
+            "backup_run",
+            "incident_save",
+            "digest_send",
+            "private_apply",
+        ] {
+            assert!(!read_only(op), "{op}");
+        }
+    }
+
+    #[test]
+    fn a_slow_scan_does_not_hold_up_another_operation() {
+        let a = lock_for("slow_a");
+        let t = std::thread::spawn(|| {
+            let _b = lock_for("slow_b");
+            let _c = CHANGES
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        });
+        t.join().unwrap();
+        drop(a);
+    }
 
     #[test]
     fn helper_refuses_unknown_ids() {
