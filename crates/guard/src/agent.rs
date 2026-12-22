@@ -131,6 +131,7 @@ mod tests {
             "leakscan",
             "sitecheck",
             "cves",
+            "fim",
             "trapblock",
             "fleet",
             "webfw",

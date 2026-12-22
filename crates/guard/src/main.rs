@@ -216,6 +216,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Watch important files for changes: `status`, `start <system|ssh|systemd|web>...`, `stop`, `check [--json]`, `accept`. Needs sudo.
+    Fim {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Look at the websites this server hosts, and only those: `list`, `run <site>`. Needs sudo.
     Sitecheck {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -556,6 +561,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Leakscan { args } => guard::leakscan::cli(&args),
         Commands::Sitecheck { args } => guard::sitecheck::cli(&args),
         Commands::Cves { args } => guard::cves::cli(&args),
+        Commands::Fim { args } => guard::fim::cli(&args),
         Commands::Updatecheck { args } => guard::updatecheck::cli(&args),
         Commands::Codewatch { args } => guard::codewatch::cli(&args),
         Commands::Rebuild { args } => guard::rebuild::cli(&args),

@@ -29,6 +29,7 @@ pub mod doctor;
 pub mod drill;
 pub mod exit;
 pub mod exposure;
+pub mod fim;
 pub mod finding;
 pub mod fixpack;
 pub mod fleet;

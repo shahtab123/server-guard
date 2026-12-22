@@ -115,6 +115,9 @@ fn icon(name: &str) -> String {
         "settings" => {
             "<path d=\"M4 6h16M4 12h16M4 18h16\"/><circle cx=\"9\" cy=\"6\" r=\"2\" fill=\"#fff\"/><circle cx=\"15\" cy=\"12\" r=\"2\" fill=\"#fff\"/><circle cx=\"8\" cy=\"18\" r=\"2\" fill=\"#fff\"/>"
         }
+        "eye" => {
+            "<path d=\"M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>"
+        }
         "alert" => "<path d=\"M8 2h8l6 6v8l-6 6H8l-6-6V8z\"/><path d=\"M12 8v5M12 16h.01\"/>",
         "shield" => {
             "<path d=\"M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z\"/><path d=\"M9 12l2 2 4-4\"/>"
@@ -133,6 +136,7 @@ const NAV: &[(&str, &str, &str)] = &[
     ("/addons", "Add-ons", "puzzle"),
     ("/sitecheck", "Website check", "globe"),
     ("/cves", "Known flaws", "alert"),
+    ("/fim", "File watch", "eye"),
     ("/traps", "Traps", "target"),
     ("/access", "Access", "shield"),
     ("/updates", "Updates", "refresh"),
@@ -2187,6 +2191,101 @@ fn nice_stamp(s: &str) -> String {
     } else {
         s.to_owned()
     }
+}
+
+/// File watch: choose what to watch, look now, read the changes with before and after.
+#[must_use]
+pub fn fim_page(
+    status: Option<&(Vec<String>, u64, usize)>,
+    last: Option<&crate::fim::Report>,
+    note: Option<&str>,
+    csrf: &str,
+    now: u64,
+    shell: &Shell,
+) -> String {
+    let mut b = String::from(
+        "<div class=\"top\"><h1>File watch <small>know when an important file changes</small></h1></div>",
+    );
+    b.push_str("<p class=\"sub wide\">Guard remembers a fingerprint of the files that matter and tells you what is different later: new or removed files, changed content, permissions and owners, with a before and after view for text files. If someone adds an SSH key, edits a service or drops a file in your web folder, this is where you see it. It only reads; it changes none of the watched files. Files that probably hold secrets (keys, passwords) are fingerprinted but never copied. Turn on the alert under Settings.</p>");
+    if let Some(n) = note {
+        b.push_str(&format!("<div class=\"card\"><p>{}</p></div>", esc(n)));
+    }
+    let Some((sets, time, files)) = status else {
+        b.push_str("<div class=\"card\"><h2>Start watching</h2><form method=\"post\" action=\"/fim/start\">");
+        b.push_str(&csrf_field(csrf));
+        for (id, label, _) in crate::fim::SETS {
+            b.push_str(&format!(
+                "<label class=\"check\"><input type=\"checkbox\" name=\"set\" value=\"{id}\"{}> {}</label><br>",
+                if *id == "web" { "" } else { " checked" },
+                esc(label)
+            ));
+        }
+        b.push_str("<p class=\"sub\">Starting takes the first record: what is on the server now becomes the normal state. Do this when you believe the server is in a good state.</p><button class=\"btn primary\" type=\"submit\">Start watching</button></form></div>");
+        return layout("File watch", "/fim", &b, shell);
+    };
+    let names: Vec<&str> = crate::fim::SETS
+        .iter()
+        .filter(|(i, _, _)| sets.iter().any(|s| s == i))
+        .map(|(_, l, _)| *l)
+        .collect();
+    b.push_str(&format!(
+        "<div class=\"card\"><h2>Watching {files} files</h2><p class=\"sub\">{}. The normal state was recorded {}.</p><div class=\"row\">{}{}{}</div></div>",
+        esc(&names.join(", ")),
+        crate::changes::age_words(now.saturating_sub(*time)),
+        button_form("/fim/check", csrf, &[], "Check now", "primary small"),
+        button_form("/fim/accept", csrf, &[], "Accept everything as normal", "ghost small"),
+        button_form("/fim/stop", csrf, &[], "Stop watching", "ghost small"),
+    ));
+    if let Some(r) = last {
+        let ago = crate::changes::age_words(now.saturating_sub(r.time));
+        if r.changes.is_empty() {
+            b.push_str(&format!("<div class=\"card\"><h2>Nothing changed</h2><p class=\"sub\">{} files looked at {ago}.</p></div>", r.checked));
+        } else {
+            b.push_str(&format!("<div class=\"card\"><h2>{} changes since the normal state</h2><p class=\"sub\">Looked {ago}. If you made these changes, press Accept. If you did not, treat the server as possibly broken into.</p>", r.changes.len()));
+            for c in r.changes.iter().take(200) {
+                let (cls, word) = match c.what.as_str() {
+                    "added" => ("warn", "new"),
+                    "removed" => ("warn", "removed"),
+                    "content" => ("bad", "content"),
+                    "mode" => ("warn", "permissions"),
+                    "owner" => ("warn", "owner"),
+                    _ => ("warn", "type"),
+                };
+                b.push_str(&format!(
+                    "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\"><code>{}</code> <span class=\"st {cls}\">{word}</span></div>",
+                    esc(&c.path)
+                ));
+                let m = |x: &Option<crate::fim::Meta>| {
+                    x.as_ref().map_or("none".to_owned(), |m| {
+                        format!(
+                            "{:o}, owner {}:{}, {} bytes, {}",
+                            m.mode,
+                            m.uid,
+                            m.gid,
+                            m.size,
+                            m.sha.chars().take(12).collect::<String>()
+                        )
+                    })
+                };
+                b.push_str(&format!(
+                    "<details><summary>Before and after</summary><p class=\"sub\">Before: {}<br>Now: {}</p>",
+                    esc(&m(&c.before)),
+                    esc(&m(&c.after))
+                ));
+                if let Some(d) = &c.diff {
+                    b.push_str(&format!("<pre class=\"plan\">{}</pre>", esc(d)));
+                } else if c.what == "content" {
+                    b.push_str("<p class=\"sub\">The text of this file is not shown (it may hold secrets, or it is not plain text, or it is large).</p>");
+                }
+                b.push_str("</details></div></div>");
+            }
+            b.push_str("</div>");
+        }
+        for n in &r.notes {
+            b.push_str(&format!("<p class=\"sub\">{}</p>", esc(n)));
+        }
+    }
+    layout("File watch", "/fim", &b, shell)
 }
 
 /// Known flaws in installed packages: the last result, and a button to look again.

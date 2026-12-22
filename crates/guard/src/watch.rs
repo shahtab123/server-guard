@@ -264,6 +264,12 @@ pub fn once() -> (usize, Vec<String>) {
             Err(e) => failed.push(e),
         }
     }
+    if let Some(a) = crate::fim::due(on("fim")) {
+        match alerts::send(&cfg, &host, &a) {
+            Ok(()) => sent += 1,
+            Err(e) => failed.push(e),
+        }
+    }
     if let Some(a) = crate::codewatch::due(on("code")) {
         match alerts::send(&cfg, &host, &a) {
             Ok(()) => sent += 1,

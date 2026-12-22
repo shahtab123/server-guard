@@ -64,6 +64,31 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 impl App {
+    fn fim_page(&self, csrf: &str, shell: &Shell, note: Option<String>) -> String {
+        let status = self
+            .backend
+            .call("fim_status", &[])
+            .ok()
+            .and_then(|a| {
+                serde_json::from_str::<Option<(Vec<String>, u64, usize)>>(a.body.trim()).ok()
+            })
+            .flatten();
+        let last = self
+            .backend
+            .call("fim_last", &[])
+            .ok()
+            .and_then(|a| serde_json::from_str::<Option<crate::fim::Report>>(a.body.trim()).ok())
+            .flatten();
+        pages::fim_page(
+            status.as_ref(),
+            last.as_ref(),
+            note.as_deref(),
+            csrf,
+            now(),
+            shell,
+        )
+    }
+
     fn cve_history(&self) -> Vec<crate::cveupdate::Run> {
         self.backend
             .call("cves_update_history", &[])
@@ -594,6 +619,46 @@ impl App {
                     }
                 }
             }
+            ("GET", "/fim") => Response::html(200, self.fim_page(&csrf, &shell, None)),
+            ("POST", "/fim/start") => {
+                let sets = req.form_values("set");
+                let v: Vec<&str> = sets.iter().map(String::as_str).collect();
+                match self.backend.call("fim_start", &v) {
+                    Ok(a) if a.exit == 0 => Response::html(
+                        200,
+                        self.fim_page(&csrf, &shell, Some(a.body.trim().to_owned())),
+                    ),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("Not started", "/fim", a.body.trim(), &shell),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not started", "/fim", &e, &shell))
+                    }
+                }
+            }
+            ("POST", "/fim/check") => match self.backend.call("fim_check", &[]) {
+                Ok(a) if a.exit == 0 => Response::html(200, self.fim_page(&csrf, &shell, None)),
+                Ok(a) => Response::html(
+                    200,
+                    pages::message("Not checked", "/fim", a.body.trim(), &shell),
+                ),
+                Err(e) => Response::html(200, pages::message("Not checked", "/fim", &e, &shell)),
+            },
+            ("POST", "/fim/accept") => match self.backend.call("fim_accept", &[]) {
+                Ok(a) => Response::html(
+                    200,
+                    self.fim_page(&csrf, &shell, Some(a.body.trim().to_owned())),
+                ),
+                Err(e) => Response::html(200, pages::message("Not accepted", "/fim", &e, &shell)),
+            },
+            ("POST", "/fim/stop") => match self.backend.call("fim_stop", &[]) {
+                Ok(a) => Response::html(
+                    200,
+                    self.fim_page(&csrf, &shell, Some(a.body.trim().to_owned())),
+                ),
+                Err(e) => Response::html(200, pages::message("Not stopped", "/fim", &e, &shell)),
+            },
             ("GET", "/cves") => {
                 let last =
                     self.backend.call("cves_last", &[]).ok().and_then(|a| {
@@ -1687,6 +1752,9 @@ mod tests {
                 "history" => Ok(Answer { exit: 0, body: "none".into() }),
                 "fleet_dir" => Ok(Answer { exit: 0, body: "server  score  to fix  Must items failing\nbad<script>  40  3  1: Password login is on\n".into() }),
                 "cves_last" => Ok(Answer { exit: 0, body: "null".into() }),
+                "fim_status" => Ok(Answer { exit: 0, body: r#"[["system","ssh"],5,120]"#.into() }),
+                "fim_last" => Ok(Answer { exit: 0, body: r#"{"time":10,"checked":120,"changes":[{"what":"content","path":"/etc/ssh/sshd_config","before":{"kind":"file","sha":"aaaaaaaaaaaaaaaa","mode":420,"uid":0,"gid":0,"size":10},"after":{"kind":"file","sha":"bbbbbbbbbbbbbbbb","mode":420,"uid":0,"gid":0,"size":12},"diff":"- PermitRootLogin no\n+ PermitRootLogin yes\n"},{"what":"added","path":"/var/www/<b>x</b>.php","before":null,"after":{"kind":"file","sha":"cc","mode":420,"uid":33,"gid":33,"size":5},"diff":null}],"notes":[]}"#.into() }),
+                "fim_check" | "fim_accept" | "fim_stop" | "fim_start" => Ok(Answer { exit: 0, body: "ok done".into() }),
                 "cves_update_plan" => Ok(Answer { exit: 0, body: "These updates install the fixes for 1 known flaws. 1 packages change:\n  ~ libssl3 1 -> 2\n".into() }),
                 "cves_update_apply" => Ok(Answer { exit: 0, body: "Updated 1 packages; the new versions were read back from the system.\n".into() }),
                 "cves_update_undo" => Ok(Answer { exit: 0, body: "Put back 1 packages to the saved versions.\n".into() }),
@@ -1887,6 +1955,35 @@ mod tests {
         assert!(back.contains("Guard rolled back"), "{back}");
         let no_csrf = post(&a, "/updates/guard/install", &sid, "wrong", "");
         assert_ne!(no_csrf.status, 200);
+    }
+
+    #[test]
+    fn the_file_watch_page_shows_changes_as_plain_text_with_before_and_after() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let (status, html) = get_page(&a, &sid, "/fim");
+        assert_eq!(status, 200);
+        assert!(
+            html.contains("Watching 120 files") && html.contains("href=\"/fim\""),
+            "{html}"
+        );
+        assert!(
+            html.contains("2 changes since the normal state")
+                && html.contains("PermitRootLogin yes"),
+            "{html}"
+        );
+        assert!(
+            html.contains("&lt;b&gt;x&lt;/b&gt;.php") && !html.contains("<b>x</b>"),
+            "{html}"
+        );
+        for path in ["/fim/check", "/fim/accept", "/fim/stop"] {
+            assert_eq!(post(&a, path, &sid, &csrf, "").status, 200, "{path}");
+            assert_eq!(post(&a, path, &sid, "wrong", "").status, 403, "{path}");
+        }
+        assert_eq!(
+            post(&a, "/fim/start", &sid, &csrf, "set=system&set=ssh").status,
+            200
+        );
     }
 
     #[test]

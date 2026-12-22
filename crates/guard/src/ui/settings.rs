@@ -28,6 +28,10 @@ pub const EVENTS: &[(&str, &str)] = &[
     ("guardupdate", "A newer version of Guard is available"),
     ("container", "A new container appeared on this server"),
     (
+        "fim",
+        "A watched file changed (File watch must be started first)",
+    ),
+    (
         "regress",
         "A protection that was working has stopped working",
     ),

@@ -287,6 +287,21 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         ("codewatch_off", []) => run_timed(exe, &["codewatch", "off"], 20, false),
         ("codewatch_scan", []) => run_timed(exe, &["codewatch", "scan"], 400, false),
         ("cves_last", []) => run_timed(exe, &["cves", "last", "--json"], 20, false),
+        ("fim_status", []) => run_timed(exe, &["fim", "status"], 20, false),
+        ("fim_last", []) => run_timed(exe, &["fim", "last", "--json"], 20, false),
+        ("fim_check", []) => run_timed(exe, &["fim", "check", "--json"], 280, false),
+        ("fim_accept", []) => run_timed(exe, &["fim", "accept"], 280, false),
+        ("fim_stop", []) => run_timed(exe, &["fim", "stop"], 20, false),
+        ("fim_start", sets)
+            if !sets.is_empty()
+                && sets
+                    .iter()
+                    .all(|s| crate::fim::SETS.iter().any(|(i, _, _)| i == s)) =>
+        {
+            let mut a = vec!["fim", "start"];
+            a.extend(sets.iter().copied());
+            run_timed(exe, &a, 280, false)
+        }
         ("cves_update_plan", []) => run_timed(exe, &["cves", "update", "plan"], 120, false),
         ("cves_update_apply", [hash]) => {
             let plan = run_timed(exe, &["cves", "update", "plan"], 120, false)?;
