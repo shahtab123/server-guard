@@ -211,6 +211,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Known flaws (CVEs) in installed packages, from the Debian or Ubuntu advisories via osv.dev: `scan [--json]`, `last [--json]`. Needs sudo and the network; blocked by offline mode.
+    Cves {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Look at the websites this server hosts, and only those: `list`, `run <site>`. Needs sudo.
     Sitecheck {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -550,6 +555,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Private { args } => guard::private::cli(&args),
         Commands::Leakscan { args } => guard::leakscan::cli(&args),
         Commands::Sitecheck { args } => guard::sitecheck::cli(&args),
+        Commands::Cves { args } => guard::cves::cli(&args),
         Commands::Updatecheck { args } => guard::updatecheck::cli(&args),
         Commands::Codewatch { args } => guard::codewatch::cli(&args),
         Commands::Rebuild { args } => guard::rebuild::cli(&args),

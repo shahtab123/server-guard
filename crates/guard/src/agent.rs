@@ -130,6 +130,7 @@ mod tests {
             "private",
             "leakscan",
             "sitecheck",
+            "cves",
             "trapblock",
             "fleet",
             "webfw",

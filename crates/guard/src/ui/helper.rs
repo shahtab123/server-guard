@@ -286,6 +286,8 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         }
         ("codewatch_off", []) => run_timed(exe, &["codewatch", "off"], 20, false),
         ("codewatch_scan", []) => run_timed(exe, &["codewatch", "scan"], 400, false),
+        ("cves_last", []) => run_timed(exe, &["cves", "last", "--json"], 20, false),
+        ("cves_scan", []) => run_timed(exe, &["cves", "scan", "--json"], 280, false),
         ("sitecheck_list", []) => run_timed(exe, &["sitecheck", "list"], 20, false),
         ("sitecheck_run", [name])
             if name.len() <= 253

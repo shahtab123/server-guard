@@ -65,6 +65,7 @@ Prefer the terminal? `guard plan` shows the fixes, `sudo guard apply` makes them
 | Add-ons | CrowdSec, AIDE, Caddy, restic and ModSecurity: install, update, go back or remove |
 | Leaked-key scan | The `trufflehog` add-on: looks through folders you pick for passwords and keys left in files and shows the kind, file and line, never the key. No key leaves the server |
 | Private SSH | Hides SSH from the internet behind WireGuard or Tailscale, in two steps, with a 5 minute undo if you cannot log in through the private network |
+| Known flaws | Lists CVEs in the packages installed here (Debian and Ubuntu advisories via osv.dev), worst first with a CVSS score, the fixing version, whether your repositories already offer it and whether it needs a reboot. Sends package names and versions only; blocked by offline mode. |
 | Website check | Looks at the sites this server hosts (certificate, security headers, cookies, redirects, open ports). Only your own sites, nothing leaves the server |
 | Traps | Decoy secret files and a fake AI service that raise an alarm when touched |
 | Access | Temporary SSH keys that expire by themselves, and who can log in |

@@ -132,6 +132,7 @@ const NAV: &[(&str, &str, &str)] = &[
     ("/monitor", "Monitor", "activity"),
     ("/addons", "Add-ons", "puzzle"),
     ("/sitecheck", "Website check", "globe"),
+    ("/cves", "Known flaws", "alert"),
     ("/traps", "Traps", "target"),
     ("/access", "Access", "shield"),
     ("/updates", "Updates", "refresh"),
@@ -2186,6 +2187,71 @@ fn nice_stamp(s: &str) -> String {
     } else {
         s.to_owned()
     }
+}
+
+/// Known flaws in installed packages: the last result, and a button to look again.
+#[must_use]
+pub fn cves_page(last: Option<&crate::cves::Report>, csrf: &str, shell: &Shell) -> String {
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Known flaws <small>in the packages installed here</small></h1></div>",
+    );
+    b.push_str("<p class=\"sub wide\">Guard asks the public advisory service osv.dev, which republishes the Debian security tracker and the Ubuntu security notices, whether any package installed on this server has a known flaw (a CVE). Only package names and versions are sent, never anything else. It changes nothing: it shows how bad each flaw is, the version that fixes it, whether your repositories already offer that fix, and whether you would need a reboot. It cannot run in offline mode.</p>");
+    b.push_str(&format!(
+        "<div class=\"card\"><div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">Look for known flaws now</div><p class=\"sub\">Takes up to a minute. Needs a connection to osv.dev.</p></div><div class=\"fact\">{}</div></div></div>",
+        button_form("/cves/scan", csrf, &[], "Look now", "primary small")
+    ));
+    let Some(r) = last else {
+        b.push_str(
+            "<div class=\"card\"><p class=\"sub\">No result yet. Press the button.</p></div>",
+        );
+        return layout("Known flaws", "/cves", &b, shell);
+    };
+    let count = |k: &str| r.flaws.iter().filter(|f| f.rating == k).count();
+    let fixable = r.flaws.iter().filter(|f| f.patch == "update").count();
+    b.push_str(&format!(
+        "<div class=\"card\"><h2>{} known flaws in {} packages</h2><p class=\"sub\">{} critical, {} high, {} medium, {} low, {} not rated. {} can be fixed by an update your server already offers.{}</p></div>",
+        r.flaws.len(), r.checked, count("critical"), count("high"), count("medium"), count("low"), count("unrated"), fixable,
+        if r.reboot_pending { " This server is already waiting for a reboot." } else { "" }
+    ));
+    if !r.flaws.is_empty() {
+        b.push_str("<div class=\"card\"><h2>Worst first</h2>");
+        for f in r.flaws.iter().take(100) {
+            let (cls, word) = match f.rating.as_str() {
+                "critical" | "high" => ("bad", f.rating.as_str()),
+                "medium" => ("warn", "medium"),
+                "low" => ("", "low"),
+                _ => ("", "not rated"),
+            };
+            let fix = match (f.patch.as_str(), &f.fixed) {
+                ("update", Some(v)) => format!(
+                    "Fixed in {}. Update available{}.",
+                    esc(v),
+                    if f.reboot {
+                        ", needs a reboot"
+                    } else {
+                        ", then restart the service"
+                    }
+                ),
+                ("repo", Some(v)) => format!(
+                    "Fixed in {}, but your repositories do not offer it yet. Run apt update.",
+                    esc(v)
+                ),
+                _ => "No fix has been published yet.".to_owned(),
+            };
+            b.push_str(&format!(
+                "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\"><code>{}</code> {} {} <span class=\"st {cls}\">{}</span></div><p class=\"sub\">Installed {}. {}</p></div></div>",
+                esc(&f.cve), esc(&f.package), f.score.map_or(String::new(), |s| format!("({s:.1})")), word, esc(&f.installed), fix
+            ));
+        }
+        if r.flaws.len() > 100 {
+            b.push_str(&format!("<p class=\"sub\">... and {} more. The command line shows more: sudo guard cves last</p>", r.flaws.len() - 100));
+        }
+        b.push_str("</div>");
+    }
+    for n in &r.notes {
+        b.push_str(&format!("<p class=\"sub\">{}</p>", esc(n)));
+    }
+    layout("Known flaws", "/cves", &b, shell)
 }
 
 /// Website check: pick one of this server's own sites, then read the result in plain words.

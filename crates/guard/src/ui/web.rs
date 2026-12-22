@@ -586,6 +586,29 @@ impl App {
                     }
                 }
             }
+            ("GET", "/cves") => {
+                let last =
+                    self.backend.call("cves_last", &[]).ok().and_then(|a| {
+                        serde_json::from_str::<crate::cves::Report>(a.body.trim()).ok()
+                    });
+                Response::html(200, pages::cves_page(last.as_ref(), &csrf, &shell))
+            }
+            ("POST", "/cves/scan") => match self.backend.call("cves_scan", &[]) {
+                Ok(a) if a.exit <= 1 => {
+                    match serde_json::from_str::<crate::cves::Report>(a.body.trim()) {
+                        Ok(r) => Response::html(200, pages::cves_page(Some(&r), &csrf, &shell)),
+                        Err(_) => Response::html(
+                            200,
+                            pages::message("Not checked", "/cves", a.body.trim(), &shell),
+                        ),
+                    }
+                }
+                Ok(a) => Response::html(
+                    200,
+                    pages::message("Not checked", "/cves", a.body.trim(), &shell),
+                ),
+                Err(e) => Response::html(200, pages::message("Not checked", "/cves", &e, &shell)),
+            },
             ("GET", "/sitecheck") => {
                 let list = self
                     .backend
@@ -1605,6 +1628,8 @@ mod tests {
                 "plan" => Ok(Answer { exit: 0, body: format!("plan for {}", args[0]) }),
                 "history" => Ok(Answer { exit: 0, body: "none".into() }),
                 "fleet_dir" => Ok(Answer { exit: 0, body: "server  score  to fix  Must items failing\nbad<script>  40  3  1: Password login is on\n".into() }),
+                "cves_last" => Ok(Answer { exit: 0, body: "null".into() }),
+                "cves_scan" => Ok(Answer { exit: 1, body: r#"{"ecosystem":"Debian:12","checked":300,"flaws":[{"cve":"CVE-2024-0001","package":"openssl","installed":"3.0.9-1","score":9.8,"rating":"critical","fixed":"3.0.10-1","patch":"update","reboot":false},{"cve":"CVE-2024-0002","package":"<b>x</b>","installed":"1","score":null,"rating":"unrated","fixed":null,"patch":"none","reboot":false}],"reboot_pending":false,"notes":[]}"#.into() }),
                 "sitecheck_list" => Ok(Answer { exit: 0, body: "shop.example.com\nblog.example.com\n".into() }),
                 "sitecheck_run" if args[0] == "shop.example.com" => Ok(Answer { exit: 0, body: r#"{"site":"shop.example.com","items":[{"label":"Must","state":"problem","title":"Certificate <b>x</b>","detail":"bad \u001b[31m"},{"label":"Optional","state":"ok","title":"HSTS is set","detail":""}]}"#.into() }),
                 "sitecheck_run" => Ok(Answer { exit: 1, body: "Guard only checks websites hosted on this server.".into() }),
@@ -1800,6 +1825,31 @@ mod tests {
         assert!(back.contains("Guard rolled back"), "{back}");
         let no_csrf = post(&a, "/updates/guard/install", &sid, "wrong", "");
         assert_ne!(no_csrf.status, 200);
+    }
+
+    #[test]
+    fn the_known_flaws_page_scans_on_request_and_shows_plain_text() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let (status, html) = get_page(&a, &sid, "/cves");
+        assert_eq!(status, 200);
+        assert!(
+            html.contains("/cves/scan") && html.contains("href=\"/cves\""),
+            "{html}"
+        );
+        assert!(html.contains("No result yet"), "{html}");
+        let r = String::from_utf8(post(&a, "/cves/scan", &sid, &csrf, "").body).unwrap();
+        assert!(
+            r.contains("2 known flaws in 300 packages")
+                && r.contains("CVE-2024-0001")
+                && r.contains("Fixed in 3.0.10-1"),
+            "{r}"
+        );
+        assert!(
+            r.contains("No fix has been published yet") && !r.contains("<b>x</b>"),
+            "{r}"
+        );
+        assert_eq!(post(&a, "/cves/scan", &sid, "wrong", "").status, 403);
     }
 
     #[test]
