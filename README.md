@@ -148,4 +148,4 @@ Real-server behaviour is tested in virtual machines (`test/guard-m2-fast.sh`, ru
 
 Either [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option.
 
-Guard's engine began as a fork of [vps-ready](https://github.com/bhimrazy/vps-ready) (MIT or Apache-2.0); see [NOTICE](NOTICE). Engine notes: [docs/engine.md](docs/engine.md), [docs/design.md](docs/design.md).
+Licences: see [NOTICE](NOTICE). Engine notes: [docs/engine.md](docs/engine.md), [docs/design.md](docs/design.md).
