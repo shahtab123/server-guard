@@ -1,2 +1,9 @@
-vps-ready
-Copyright 2026 Bhimraj Yadav
+OwnInternet Guard
+Copyright 2026 OwnInternet Guard contributors
+
+Licensed under either of the Apache License, Version 2.0 (LICENSE-APACHE) or the
+MIT license (LICENSE-MIT), at your option.
+
+The engine code in this repository is included under permission from its original
+author. Third-party Rust libraries that Guard builds on keep their own licences;
+the list is in the SBOM shipped with each release (guard-<version>.cdx.json).
