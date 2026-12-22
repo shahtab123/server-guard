@@ -933,7 +933,29 @@ impl App {
                         serde_json::from_str::<crate::cves::Report>(a.body.trim()).ok()
                     });
                 let hist = self.cve_history();
-                Response::html(200, pages::cves_page(last.as_ref(), &hist, &csrf, &shell))
+                let pick = |k: &str, ok: &[&str]| {
+                    req.query_value(k)
+                        .filter(|v| ok.contains(&v.as_str()))
+                        .unwrap_or_default()
+                };
+                let view = pages::CveView {
+                    fix: pick("fix", &["update", "repo", "none"]),
+                    sev: pick("sev", &["critical", "high", "medium", "low", "unrated"]),
+                    q: req
+                        .query_value("q")
+                        .unwrap_or_default()
+                        .chars()
+                        .take(60)
+                        .collect(),
+                    page: req
+                        .query_value("page")
+                        .and_then(|p| p.parse().ok())
+                        .unwrap_or(1),
+                };
+                Response::html(
+                    200,
+                    pages::cves_page_view(last.as_ref(), &hist, &view, &csrf, &shell),
+                )
             }
             ("POST", "/cves/update/plan") => match self.backend.call("cves_update_plan", &[]) {
                 Ok(a) if a.exit == 0 => Response::html(
@@ -2303,6 +2325,76 @@ mod tests {
         assert_eq!(
             post(&a, "/domain/check", &sid, "wrong", "domain=example.com").status,
             403
+        );
+    }
+
+    #[test]
+    fn known_flaws_list_pages_filters_and_puts_fixable_first() {
+        use crate::cves::{Flaw, Report};
+        let fl = |i: usize, patch: &str, rating: &str, score: f32, pkg: &str, reboot: bool| Flaw {
+            cve: format!("CVE-2024-{i:04}"),
+            package: pkg.into(),
+            installed: "1".into(),
+            score: Some(score),
+            rating: rating.into(),
+            fixed: (patch != "none").then(|| "2".to_owned()),
+            patch: patch.into(),
+            reboot,
+            upgrade: vec![],
+        };
+        let mut flaws = vec![fl(1, "none", "critical", 9.8, "glibc", false)];
+        for i in 0..120 {
+            flaws.push(fl(10 + i, "update", "high", 7.0, "openssl", false));
+        }
+        flaws.push(fl(500, "update", "critical", 9.0, "linux", true));
+        let r = Report {
+            flaws,
+            checked: 3,
+            ..Report::default()
+        };
+        let rows = pages::cve_rows(&r, &pages::CveView::default());
+        assert_eq!(rows.len(), 122);
+        assert_eq!(rows[0].package, "linux", "fixable first, worst first");
+        assert_eq!(rows.last().unwrap().patch, "none");
+        let v = pages::CveView {
+            fix: "update".into(),
+            q: "OPENSSL".into(),
+            ..Default::default()
+        };
+        assert_eq!(pages::cve_rows(&r, &v).len(), 120);
+        let v = pages::CveView {
+            sev: "critical".into(),
+            ..Default::default()
+        };
+        assert_eq!(pages::cve_rows(&r, &v).len(), 2);
+        let shell = Shell::default();
+        let html = pages::cves_page_view(
+            Some(&r),
+            &[],
+            &pages::CveView {
+                page: 3,
+                ..Default::default()
+            },
+            "c",
+            &shell,
+        );
+        assert!(
+            html.contains("Page 3 of 3") && html.contains("Previous") && !html.contains("Next"),
+            "{html}"
+        );
+        assert!(
+            html.contains("CVE-2024-0119") && !html.contains("CVE-2024-0010<"),
+            "last page holds the tail"
+        );
+        let first = pages::cves_page_view(Some(&r), &[], &pages::CveView::default(), "c", &shell);
+        assert!(
+            first.contains("a reboot is needed for this one")
+                && first.contains("Sends the names and versions"),
+            "{first}"
+        );
+        assert!(
+            first.contains("Only the lookup button on this page sends anything off it"),
+            "{first}"
         );
     }
 

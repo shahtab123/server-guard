@@ -20,7 +20,7 @@ use crate::sanitize;
 const OSV_QUERY: &str = "https://api.osv.dev/v1/querybatch";
 const OSV_VULN: &str = "https://api.osv.dev/v1/vulns/";
 const MAX_PACKAGES: usize = 6000;
-const MAX_DETAILS: usize = 600;
+const MAX_DETAILS: usize = 3000;
 /// Where the last result is kept, so the page can show it without asking again.
 pub const LAST: &str = "/var/lib/guard/cves/last.json";
 const MARK: &str = "@@GUARD@@";
@@ -346,6 +346,19 @@ pub fn parse_upgrades(text: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// Source packages whose fixes only take effect after a reboot: the kernel, the C library, systemd, the boot loader.
+#[must_use]
+pub fn source_needs_reboot(source: &str) -> bool {
+    source == "linux"
+        || source.starts_with("linux-")
+        || matches!(
+            source,
+            "glibc" | "eglibc" | "dbus" | "intel-microcode" | "amd64-microcode"
+        )
+        || source.starts_with("systemd")
+        || source.starts_with("grub")
+}
+
 /// A package whose update needs a reboot rather than a restart.
 #[must_use]
 pub fn needs_reboot(binary: &str) -> bool {
@@ -511,7 +524,8 @@ pub fn build(
                 (Some(_), Some(_)) => "update",
                 (Some(_), None) => "repo",
             };
-            let reboot = offered.as_deref().is_some_and(needs_reboot)
+            let reboot = source_needs_reboot(&p.source)
+                || offered.as_deref().is_some_and(needs_reboot)
                 || (offered.is_none() && p.binaries.iter().any(|b| needs_reboot(b)));
             let score = d.and_then(|d| d.score);
             flaws.push(Flaw {
@@ -816,6 +830,25 @@ mod tests {
             u.get("libssl3").map(String::as_str),
             Some("3.0.11-1~deb12u2")
         );
+    }
+
+    #[test]
+    fn kernel_libc_systemd_and_boot_loader_fixes_need_a_reboot() {
+        for p in [
+            "linux",
+            "linux-signed-amd64",
+            "glibc",
+            "systemd",
+            "systemd-cron",
+            "dbus",
+            "grub2",
+            "intel-microcode",
+        ] {
+            assert!(source_needs_reboot(p), "{p}");
+        }
+        for p in ["openssl", "nginx", "linuxlogo", "apt", "bash"] {
+            assert!(!source_needs_reboot(p), "{p}");
+        }
     }
 
     #[test]

@@ -150,6 +150,18 @@ const NAV: &[(&str, &str, &str)] = &[
     ("/settings", "Settings", "settings"),
 ];
 
+fn url_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-._".contains(&b) {
+                char::from(b).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
 /// Wraps a screen body in the sidebar layout.
 #[must_use]
 pub fn layout(title: &str, active: &str, body: &str, shell: &Shell) -> String {
@@ -171,8 +183,8 @@ pub fn layout(title: &str, active: &str, body: &str, shell: &Shell) -> String {
     }
     let em = if active == "/emergency" { " on" } else { "" };
     let banner = shell.pending.map_or_else(String::new, pending_banner);
-    let foot = if active == "/domain" {
-        "Runs on this server. Only the button on this page sends anything off it, as described above."
+    let foot = if matches!(active, "/domain" | "/cves" | "/containers") {
+        "Runs on this server. Only the lookup button on this page sends anything off it, and the page says what."
     } else {
         "Runs on this server only. Nothing here is sent anywhere."
     };
@@ -2654,13 +2666,70 @@ pub fn cves_page(
     csrf: &str,
     shell: &Shell,
 ) -> String {
+    cves_page_view(last, hist, &CveView::default(), csrf, shell)
+}
+
+/// What the Known flaws list shows: a filter and a page.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CveView {
+    /// `""` (all), `update`, `repo` or `none`.
+    pub fix: String,
+    /// `""` (all), `critical`, `high`, `medium`, `low` or `unrated`.
+    pub sev: String,
+    pub q: String,
+    /// 1-based.
+    pub page: usize,
+}
+
+const CVE_PAGE: usize = 50;
+
+/// The flaws that match the view, updates first and then worst first.
+#[must_use]
+pub fn cve_rows<'a>(r: &'a crate::cves::Report, v: &CveView) -> Vec<&'a crate::cves::Flaw> {
+    let q = v.q.to_ascii_lowercase();
+    let rank = |p: &str| match p {
+        "update" => 0,
+        "repo" => 1,
+        _ => 2,
+    };
+    let mut rows: Vec<&crate::cves::Flaw> = r
+        .flaws
+        .iter()
+        .filter(|f| v.fix.is_empty() || f.patch == v.fix)
+        .filter(|f| v.sev.is_empty() || f.rating == v.sev)
+        .filter(|f| {
+            q.is_empty()
+                || f.package.to_ascii_lowercase().contains(&q)
+                || f.cve.to_ascii_lowercase().contains(&q)
+        })
+        .collect();
+    rows.sort_by(|a, b| {
+        rank(&a.patch).cmp(&rank(&b.patch)).then_with(|| {
+            b.score
+                .unwrap_or(-1.0)
+                .partial_cmp(&a.score.unwrap_or(-1.0))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+    });
+    rows
+}
+
+/// The Known flaws page with a chosen filter and page.
+#[must_use]
+pub fn cves_page_view(
+    last: Option<&crate::cves::Report>,
+    hist: &[crate::cveupdate::Run],
+    view: &CveView,
+    csrf: &str,
+    shell: &Shell,
+) -> String {
     let mut b = String::from(
         "<div class=\"top\"><h1>Known flaws <small>in the packages installed here</small></h1></div>",
     );
     b.push_str("<p class=\"sub wide\">Guard asks the public advisory service osv.dev, which republishes the Debian security tracker and the Ubuntu security notices, whether any package installed on this server has a known flaw (a CVE). Only package names and versions are sent, never anything else. It changes nothing: it shows how bad each flaw is, the version that fixes it, whether your repositories already offer that fix, and whether you would need a reboot. It cannot run in offline mode.</p>");
     b.push_str(&format!(
-        "<div class=\"card\"><div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">Look for known flaws now</div><p class=\"sub\">Takes up to a minute. Needs a connection to osv.dev.</p></div><div class=\"fact\">{}</div></div></div>",
-        button_form("/cves/scan", csrf, &[], "Look now", "primary small")
+        "<div class=\"card\"><div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">Look for known flaws now</div><p class=\"sub\">Takes up to a few minutes. <b>Sends the names and versions of your installed packages to osv.dev</b>, nothing else. Needs a connection.</p></div><div class=\"fact\">{}</div></div></div>",
+        button_form("/cves/scan", csrf, &[], "Look now (uses the internet)", "primary small")
     ));
     let Some(r) = last else {
         b.push_str(
@@ -2693,8 +2762,34 @@ pub fn cves_page(
         ));
     }
     if !r.flaws.is_empty() {
-        b.push_str("<div class=\"card\"><h2>Worst first</h2>");
-        for f in r.flaws.iter().take(100) {
+        let rows = cve_rows(r, view);
+        let pages = rows.len().div_ceil(CVE_PAGE).max(1);
+        let page = view.page.clamp(1, pages);
+        let opt = |cur: &str, v: &str, l: &str| {
+            format!(
+                "<option value=\"{v}\"{}>{l}</option>",
+                if cur == v { " selected" } else { "" }
+            )
+        };
+        b.push_str(&format!(
+            "<div class=\"card\"><h2>The flaws</h2><form method=\"get\" action=\"/cves\" class=\"row\"><label>Fix<select name=\"fix\">{}{}{}{}</select></label><label>How bad<select name=\"sev\">{}{}{}{}{}{}</select></label><label>Package or CVE<input type=\"text\" name=\"q\" value=\"{}\" autocomplete=\"off\" placeholder=\"openssl\"></label><button class=\"ghost small\" type=\"submit\">Show</button></form>",
+            opt(&view.fix, "", "All"),
+            opt(&view.fix, "update", "An update fixes it"),
+            opt(&view.fix, "repo", "Fixed upstream, not offered yet"),
+            opt(&view.fix, "none", "No fix yet"),
+            opt(&view.sev, "", "All"),
+            opt(&view.sev, "critical", "Critical"),
+            opt(&view.sev, "high", "High"),
+            opt(&view.sev, "medium", "Medium"),
+            opt(&view.sev, "low", "Low"),
+            opt(&view.sev, "unrated", "Not rated"),
+            esc(&view.q)
+        ));
+        b.push_str(&format!(
+            "<p class=\"sub\">{} flaw(s) match. Flaws an update fixes come first, then the worst. Page {page} of {pages}.</p>",
+            rows.len()
+        ));
+        for f in rows.iter().skip((page - 1) * CVE_PAGE).take(CVE_PAGE) {
             let (cls, word) = match f.rating.as_str() {
                 "critical" | "high" => ("bad", f.rating.as_str()),
                 "medium" => ("warn", "medium"),
@@ -2706,7 +2801,7 @@ pub fn cves_page(
                     "Fixed in {}. Update available{}.",
                     esc(v),
                     if f.reboot {
-                        ", needs a reboot"
+                        ", then reboot the server (a reboot is needed for this one)"
                     } else {
                         ", then restart the service"
                     }
@@ -2722,10 +2817,22 @@ pub fn cves_page(
                 esc(&f.cve), esc(&f.package), f.score.map_or(String::new(), |s| format!("({s:.1})")), word, esc(&f.installed), fix
             ));
         }
-        if r.flaws.len() > 100 {
-            b.push_str(&format!("<p class=\"sub\">... and {} more. The command line shows more: sudo guard cves last</p>", r.flaws.len() - 100));
+        let link = |p: usize, label: &str| {
+            format!(
+                "<a class=\"btn ghost small\" href=\"/cves?fix={}&amp;sev={}&amp;q={}&amp;page={p}\">{label}</a> ",
+                esc(&view.fix),
+                esc(&view.sev),
+                esc(&url_encode(&view.q))
+            )
+        };
+        b.push_str("<div class=\"row\">");
+        if page > 1 {
+            b.push_str(&link(page - 1, "Previous"));
         }
-        b.push_str("</div>");
+        if page < pages {
+            b.push_str(&link(page + 1, "Next"));
+        }
+        b.push_str("</div></div>");
     }
     for n in &r.notes {
         b.push_str(&format!("<p class=\"sub\">{}</p>", esc(n)));
