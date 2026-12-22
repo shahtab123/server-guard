@@ -35,7 +35,14 @@ pub const EVENTS: &[(&str, &str)] = &[
         "regress",
         "A protection that was working has stopped working",
     ),
-    ("digest", "A short summary of your server once a week"),
+    (
+        "digestdaily",
+        "A daily report: score, new problems, new open ports, new flaws, changed files, failed logins",
+    ),
+    (
+        "digest",
+        "A weekly report with the same things, compared with last week",
+    ),
     (
         "speed",
         "A service account running commands at machine speed",

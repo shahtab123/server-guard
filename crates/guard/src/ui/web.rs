@@ -64,6 +64,19 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 impl App {
+    fn reports_page(&self, csrf: &str, shell: &Shell, shown: Option<(String, String)>) -> String {
+        let s = self.load_settings();
+        let on = |e: &str| s.channel != "none" && s.events.iter().any(|x| x == e);
+        pages::reports_page(
+            on("digestdaily"),
+            on("digest"),
+            &s.channel,
+            shown.as_ref().map(|(a, b)| (a.as_str(), b.as_str())),
+            csrf,
+            shell,
+        )
+    }
+
     fn incident_page(&self, csrf: &str, shell: &Shell, note: Option<String>) -> String {
         let list: Vec<String> = self
             .backend
@@ -632,6 +645,43 @@ impl App {
                     ),
                     Err(e) => {
                         Response::html(200, pages::message("Not changed", "/webfw", &e, &shell))
+                    }
+                }
+            }
+            ("GET", "/reports") => Response::html(200, self.reports_page(&csrf, &shell, None)),
+            ("POST", "/reports/preview" | "/reports/send") => {
+                let kind = req.form_value("kind").unwrap_or_default();
+                if kind != "daily" && kind != "weekly" {
+                    return Response::html(
+                        400,
+                        pages::message(
+                            "Not a report",
+                            "/reports",
+                            "Choose the daily or the weekly report.",
+                            &shell,
+                        ),
+                    );
+                }
+                let op = if req.path == "/reports/send" {
+                    "digest_send"
+                } else {
+                    "digest_preview"
+                };
+                match self.backend.call(op, &[kind.as_str()]) {
+                    Ok(a) if a.exit == 0 => Response::html(
+                        200,
+                        self.reports_page(
+                            &csrf,
+                            &shell,
+                            Some((format!("The {kind} report"), a.body.trim().to_owned())),
+                        ),
+                    ),
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("No report", "/reports", a.body.trim(), &shell),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("No report", "/reports", &e, &shell))
                     }
                 }
             }
@@ -1818,6 +1868,7 @@ mod tests {
                 "history" => Ok(Answer { exit: 0, body: "none".into() }),
                 "fleet_dir" => Ok(Answer { exit: 0, body: "server  score  to fix  Must items failing\nbad<script>  40  3  1: Password login is on\n".into() }),
                 "cves_last" => Ok(Answer { exit: 0, body: "null".into() }),
+                "digest_preview" | "digest_send" => Ok(Answer { exit: 0, body: "Score 80/100, up since yesterday (70). <i>x</i>".into() }),
                 "incident_list" => Ok(Answer { exit: 0, body: "2026-12-22-10-00-00\n2026-12-21-09-00-00\n".into() }),
                 "incident_save" => Ok(Answer { exit: 0, body: "Evidence saved in /var/lib/guard/evidence/2026-12-22-10-00-00.".into() }),
                 "incident_report" => Ok(Answer { exit: 0, body: "INCIDENT REPORT <script>x</script>\n".into() }),
@@ -2026,6 +2077,36 @@ mod tests {
         assert!(back.contains("Guard rolled back"), "{back}");
         let no_csrf = post(&a, "/updates/guard/install", &sid, "wrong", "");
         assert_ne!(no_csrf.status, 200);
+    }
+
+    #[test]
+    fn the_reports_page_shows_a_report_as_text_and_refuses_other_kinds() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let (status, html) = get_page(&a, &sid, "/reports");
+        assert_eq!(status, 200);
+        assert!(
+            html.contains("Show the daily report") && html.contains("Send the weekly report now"),
+            "{html}"
+        );
+        let r = post(&a, "/reports/preview", &sid, &csrf, "kind=daily");
+        let body = String::from_utf8(r.body).unwrap();
+        assert!(
+            body.contains("up since yesterday") && body.contains("&lt;i&gt;x&lt;/i&gt;"),
+            "{body}"
+        );
+        assert_eq!(
+            post(&a, "/reports/send", &sid, &csrf, "kind=weekly").status,
+            200
+        );
+        assert_eq!(
+            post(&a, "/reports/send", &sid, &csrf, "kind=../x").status,
+            400
+        );
+        assert_eq!(
+            post(&a, "/reports/send", &sid, "wrong", "kind=daily").status,
+            403
+        );
     }
 
     #[test]

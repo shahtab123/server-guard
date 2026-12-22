@@ -221,6 +221,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Daily and weekly reports: `preview daily|weekly`, `send daily|weekly`. Needs sudo.
+    Digest {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Save evidence for an investigation: `save`, `list`, `report <name>`. Needs sudo.
     Incident {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -567,6 +572,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Sitecheck { args } => guard::sitecheck::cli(&args),
         Commands::Cves { args } => guard::cves::cli(&args),
         Commands::Fim { args } => guard::fim::cli(&args),
+        Commands::Digest { args } => guard::digest::cli(&args),
         Commands::Incident { args } => guard::incident::cli(&args),
         Commands::Updatecheck { args } => guard::updatecheck::cli(&args),
         Commands::Codewatch { args } => guard::codewatch::cli(&args),

@@ -133,6 +133,7 @@ mod tests {
             "cves",
             "fim",
             "incident",
+            "digest",
             "trapblock",
             "fleet",
             "webfw",

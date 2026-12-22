@@ -138,6 +138,7 @@ const NAV: &[(&str, &str, &str)] = &[
     ("/cves", "Known flaws", "alert"),
     ("/fim", "File watch", "eye"),
     ("/incident", "Incident", "alert"),
+    ("/reports", "Reports", "refresh"),
     ("/traps", "Traps", "target"),
     ("/access", "Access", "shield"),
     ("/updates", "Updates", "refresh"),
@@ -2192,6 +2193,57 @@ fn nice_stamp(s: &str) -> String {
     } else {
         s.to_owned()
     }
+}
+
+/// Reports: daily and weekly summaries, shown here and sent through the chosen alert channel.
+#[must_use]
+pub fn reports_page(
+    daily_on: bool,
+    weekly_on: bool,
+    channel: &str,
+    shown: Option<(&str, &str)>,
+    csrf: &str,
+    shell: &Shell,
+) -> String {
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Reports <small>a short summary, daily or weekly</small></h1></div>",
+    );
+    b.push_str("<p class=\"sub wide\">A report says what changed since the last one: the score, new and fixed problems, new or closed open ports, new known flaws, changed watched files and failed SSH logins. It goes to the alert channel you chose in Settings, only when you turn it on there. Nothing leaves the server otherwise.</p>");
+    let state = |on: bool| if on { "on" } else { "off" };
+    b.push_str(&format!(
+        "<div class=\"card\"><h2>Schedule</h2><p class=\"sub\">Daily report: <b>{}</b>. Weekly report: <b>{}</b>. Alert channel: <b>{}</b>. Turn them on under <a class=\"link\" href=\"/settings\">Settings</a> by ticking the daily or weekly report. The watcher (Settings, background watch) must be running.</p></div>",
+        state(daily_on),
+        state(weekly_on),
+        if channel == "none" { "none chosen".to_owned() } else { esc(channel) }
+    ));
+    if let Some((title, text)) = shown {
+        b.push_str(&format!(
+            "<div class=\"card\"><h2>{}</h2><pre class=\"plan\">{}</pre></div>",
+            esc(title),
+            esc(text)
+        ));
+    }
+    b.push_str("<div class=\"card\"><h2>Look at one now</h2><p class=\"sub\">Showing a report changes nothing and does not count as sent. Sending one now goes to your alert channel and starts the next comparison from now.</p><div class=\"row\">");
+    for (k, label) in [("daily", "daily"), ("weekly", "weekly")] {
+        b.push_str(&button_form(
+            "/reports/preview",
+            csrf,
+            &[("kind", k)],
+            &format!("Show the {label} report"),
+            "small",
+        ));
+    }
+    for (k, label) in [("daily", "daily"), ("weekly", "weekly")] {
+        b.push_str(&button_form(
+            "/reports/send",
+            csrf,
+            &[("kind", k)],
+            &format!("Send the {label} report now"),
+            "ghost small",
+        ));
+    }
+    b.push_str("</div></div>");
+    layout("Reports", "/reports", &b, shell)
 }
 
 /// Incident: save the evidence first, then download one report.

@@ -258,7 +258,13 @@ pub fn once() -> (usize, Vec<String>) {
     sent += s2;
     failed.extend(f2);
     let on = |e: &str| cfg.channel != "none" && cfg.events.iter().any(|x| x == e);
-    for a in crate::regress::due(now_secs(), on("regress"), on("digest")) {
+    for a in crate::regress::due(now_secs(), on("regress"), false) {
+        match alerts::send(&cfg, &host, &a) {
+            Ok(()) => sent += 1,
+            Err(e) => failed.push(e),
+        }
+    }
+    for a in crate::digest::due(on("digestdaily"), on("digest")) {
         match alerts::send(&cfg, &host, &a) {
             Ok(()) => sent += 1,
             Err(e) => failed.push(e),
