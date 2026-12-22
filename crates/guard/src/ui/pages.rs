@@ -140,6 +140,7 @@ const NAV: &[(&str, &str, &str)] = &[
     ("/incident", "Incident", "alert"),
     ("/activity", "Activity", "eye"),
     ("/containers", "Containers", "puzzle"),
+    ("/domain", "Domain check", "globe"),
     ("/compliance", "Profiles", "puzzle"),
     ("/reports", "Reports", "refresh"),
     ("/traps", "Traps", "target"),
@@ -170,6 +171,11 @@ pub fn layout(title: &str, active: &str, body: &str, shell: &Shell) -> String {
     }
     let em = if active == "/emergency" { " on" } else { "" };
     let banner = shell.pending.map_or_else(String::new, pending_banner);
+    let foot = if active == "/domain" {
+        "Runs on this server. Only the button on this page sends anything off it, as described above."
+    } else {
+        "Runs on this server only. Nothing here is sent anywhere."
+    };
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
 <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
@@ -181,7 +187,7 @@ pub fn layout(title: &str, active: &str, body: &str, shell: &Shell) -> String {
 <a class=\"emerg{em}\" href=\"/emergency\">{}<span>Emergency</span></a></aside>\
 <div class=\"content\"><header class=\"mobilebar\"><label for=\"navtoggle\" class=\"burger\">Menu</label><strong>Guard</strong></header>\
 <main id=\"main\">{banner}{body}</main>\
-<footer>Runs on this server only. Nothing here is sent anywhere.</footer></div></div>\
+<footer>{foot}</footer></div></div>\
 <script src=\"/app.js\" defer></script></body></html>",
         esc(title),
         if shell.refresh {
@@ -2196,6 +2202,53 @@ fn nice_stamp(s: &str) -> String {
     } else {
         s.to_owned()
     }
+}
+
+/// Domain check: email protection, DNSSEC, CAA, dangling names and certificate expiry. Opt-in, uses the internet.
+#[must_use]
+pub fn domain_page(last: Option<&crate::domaincheck::Report>, csrf: &str, shell: &Shell) -> String {
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Domain check <small>email protection, DNSSEC, certificate</small></h1></div>",
+    );
+    b.push_str("<p class=\"sub wide\"><b>This is the one page that sends something off the server.</b> When you press the button, Guard sends the domain you type, and the names of its common subdomains (www, mail, app, api and similar), to the public DNS service of Cloudflare (cloudflare-dns.com), and connects to the domain on port 443 to read its certificate. Nothing else leaves the server and nothing is changed. It is refused when offline mode is on. Use it only for domains you own or manage.</p>");
+    b.push_str(&format!(
+        "<div class=\"card\"><form method=\"post\" action=\"/domain/check\">{}<label>Domain<input type=\"text\" name=\"domain\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"example.com\" value=\"{}\"></label><label>DKIM selectors (optional, comma separated)<input type=\"text\" name=\"selectors\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"leave empty to try the common ones: default, google, selector1...\"></label><button class=\"primary\" type=\"submit\">Check this domain (uses the internet)</button></form></div>",
+        csrf_field(csrf),
+        esc(last.map_or("", |r| r.domain.as_str()))
+    ));
+    if let Some(r) = last {
+        let bad = r.checks.iter().filter(|c| c.status == "fail").count();
+        let warn = r.checks.iter().filter(|c| c.status == "warn").count();
+        b.push_str(&format!(
+            "<div class=\"card\"><h2>{}</h2><p class=\"sub\">{bad} to fix, {warn} to look at.</p>",
+            esc(&r.domain)
+        ));
+        for c in &r.checks {
+            let cls = match c.status.as_str() {
+                "pass" => "ok",
+                "warn" | "info" => "warn",
+                _ => "bad",
+            };
+            b.push_str(&format!(
+                "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{} <span class=\"st {cls}\">{}</span></div><p class=\"sub\">{}</p>",
+                esc(&c.title),
+                esc(&c.status),
+                esc(&c.detail)
+            ));
+            if !c.evidence.is_empty() {
+                b.push_str(&format!(
+                    "<pre class=\"plan\">{}</pre>",
+                    esc(&c.evidence.join("\n"))
+                ));
+            }
+            b.push_str("</div></div>");
+        }
+        for n in &r.notes {
+            b.push_str(&format!("<p class=\"sub\">{}</p>", esc(n)));
+        }
+        b.push_str("</div>");
+    }
+    layout("Domain check", "/domain", &b, shell)
 }
 
 /// Containers: root users, host mounts and image flaws.

@@ -290,6 +290,23 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         ("containers_last", []) => run_timed(exe, &["containers", "last", "--json"], 20, false),
         ("containers_check", []) => run_timed(exe, &["containers", "check", "--json"], 100, false),
         ("containers_scan", []) => run_timed(exe, &["containers", "scan", "--json"], 290, false),
+        ("domain_last", []) => run_timed(exe, &["domain", "last", "--json"], 20, false),
+        ("domain_check", [d]) if crate::domaincheck::valid_domain(d) => {
+            run_timed(exe, &["domain", "check", d, "--json"], 120, false)
+        }
+        ("domain_check", [d, sel])
+            if crate::domaincheck::valid_domain(d)
+                && sel
+                    .split(',')
+                    .all(|x| crate::domaincheck::valid_selector(x.trim())) =>
+        {
+            run_timed(
+                exe,
+                &["domain", "check", d, "--selectors", sel, "--json"],
+                120,
+                false,
+            )
+        }
         ("compliance_run", [id]) if crate::compliance::profile(id).is_some() => {
             run_timed(exe, &["compliance", "run", id, "--json"], 120, false)
         }

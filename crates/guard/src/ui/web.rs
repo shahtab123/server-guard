@@ -686,6 +686,74 @@ impl App {
             ("POST", "/containers/scan") => {
                 Response::html(200, self.containers_page(&csrf, &shell, "containers_scan"))
             }
+            ("GET", "/domain") => {
+                let last = match self.backend.call("domain_last", &[]) {
+                    Ok(a) if a.exit == 0 => {
+                        serde_json::from_str::<Option<crate::domaincheck::Report>>(a.body.trim())
+                            .ok()
+                            .flatten()
+                    }
+                    _ => None,
+                };
+                Response::html(200, pages::domain_page(last.as_ref(), &csrf, &shell))
+            }
+            ("POST", "/domain/check") => {
+                let d = req
+                    .form_value("domain")
+                    .unwrap_or_default()
+                    .trim()
+                    .to_owned();
+                let sel = req
+                    .form_value("selectors")
+                    .unwrap_or_default()
+                    .trim()
+                    .to_owned();
+                if !crate::domaincheck::valid_domain(&d)
+                    || !sel
+                        .split(',')
+                        .filter(|x| !x.trim().is_empty())
+                        .all(|x| crate::domaincheck::valid_selector(x.trim()))
+                {
+                    return Response::html(
+                        400,
+                        pages::message(
+                            "Domain check",
+                            "/domain",
+                            "Type a plain domain name like example.com. Selectors may only use letters, digits, - and _.",
+                            &shell,
+                        ),
+                    );
+                }
+                let sel = sel
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|x| !x.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(",");
+                let res = if sel.is_empty() {
+                    self.backend.call("domain_check", &[d.as_str()])
+                } else {
+                    self.backend
+                        .call("domain_check", &[d.as_str(), sel.as_str()])
+                };
+                match res {
+                    Ok(a) if a.exit == 0 => {
+                        let r = serde_json::from_str::<Option<crate::domaincheck::Report>>(
+                            a.body.trim(),
+                        )
+                        .ok()
+                        .flatten();
+                        Response::html(200, pages::domain_page(r.as_ref(), &csrf, &shell))
+                    }
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("Domain check", "/domain", a.body.trim(), &shell),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Domain check", "/domain", &e, &shell))
+                    }
+                }
+            }
             ("GET", "/compliance") => {
                 Response::html(200, pages::compliance_page(None, &csrf, &shell))
             }
@@ -1953,6 +2021,8 @@ mod tests {
                 "fleet_dir" => Ok(Answer { exit: 0, body: "server  score  to fix  Must items failing\nbad<script>  40  3  1: Password login is on\n".into() }),
                 "cves_last" => Ok(Answer { exit: 0, body: "null".into() }),
                 "containers_last" | "containers_check" | "containers_scan" => Ok(Answer { exit: 0, body: r#"{"time":10,"containers":[{"name":"web<b>","image":"nginx:1.25","running":true,"issues":[{"severity":"high","title":"The Docker socket is mounted","why":"why","evidence":"/var/run/docker.sock -> /sock (read-write)"}]},{"name":"ok","image":"app:1","running":false,"issues":[]}],"images":[{"image":"nginx:1.25","status":"scanned","reason":"","ecosystem":"Debian:12","packages":90,"critical":1,"high":2,"medium":3,"low":4,"unrated":0,"fixable":6,"worst":["CVE-1 openssl 1 -> 2 (high)"]},{"image":"alpine:3","status":"not scanned","reason":"Only Debian and Ubuntu based images can be scanned.","ecosystem":"","packages":0,"critical":0,"high":0,"medium":0,"low":0,"unrated":0,"fixable":0,"worst":[]}],"images_scanned":true,"notes":["note"]}"#.into() }),
+                "domain_last" => Ok(Answer { exit: 0, body: "null".into() }),
+                "domain_check" => Ok(Answer { exit: 0, body: format!(r#"{{"domain":"example.com","time":1,"checks":[{{"id":"spf","title":"SPF","status":"fail","detail":"No SPF record.","evidence":["<b>x</b>"]}},{{"id":"dmarc","title":"DMARC","status":"pass","detail":"ok","evidence":[]}}],"notes":["note args={}"]}}"#, args.join("|")) }),
                 "compliance_run" => Ok(Answer { exit: 0, body: r#"{"profile":"web","name":"Web server","passed":1,"failed":1,"not_checked":1,"controls":[{"id":"SSH-001","title":"Root login <b>disabled</b>","status":"fail","why":"Root can log in.","fix":"Plan it with: guard plan --module ssh.server"},{"id":"WEB-001","title":"Web server hides version","status":"not checked","why":"skipped","fix":""},{"id":"FW-001","title":"Incoming denied","status":"pass","why":"ok","fix":""}]}"#.into() }),
                 "anomaly_last" | "anomaly_scan" => Ok(Answer { exit: 0, body: r#"{"time":10,"processes":50,"connections":4,"detections":[{"kind":"reverse-shell","severity":"high","title":"A shell is wired to a network connection (pid 20)","why":"why <b>x</b>","evidence":["input: socket:[1]","pid 20 <script>"]}]}"#.into() }),
                 "digest_preview" | "digest_send" => Ok(Answer { exit: 0, body: "Score 80/100, up since yesterday (70). <i>x</i>".into() }),
@@ -2190,6 +2260,50 @@ mod tests {
             assert_eq!(post(&a, p, &sid, &csrf, "").status, 200, "{p}");
             assert_eq!(post(&a, p, &sid, "wrong", "").status, 403, "{p}");
         }
+    }
+
+    #[test]
+    fn the_domain_page_says_it_goes_online_and_checks_input_before_the_helper() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let (status, html) = get_page(&a, &sid, "/domain");
+        assert_eq!(status, 200);
+        assert!(
+            html.contains("sends something off the server") && html.contains("cloudflare-dns.com"),
+            "{html}"
+        );
+        let ok = post(
+            &a,
+            "/domain/check",
+            &sid,
+            &csrf,
+            "domain=example.com&selectors=google%2C+k1",
+        );
+        assert_eq!(ok.status, 200);
+        let body = String::from_utf8_lossy(&ok.body).into_owned();
+        assert!(
+            body.contains("No SPF record")
+                && body.contains("&lt;b&gt;x&lt;/b&gt;")
+                && !body.contains("<b>x</b>"),
+            "{body}"
+        );
+        assert!(body.contains("example.com|google,k1"), "{body}");
+        for bad in [
+            "domain=localhost",
+            "domain=a.com%2F..%2Fx",
+            "domain=example.com&selectors=a%20b",
+            "domain=",
+        ] {
+            assert_eq!(
+                post(&a, "/domain/check", &sid, &csrf, bad).status,
+                400,
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            post(&a, "/domain/check", &sid, "wrong", "domain=example.com").status,
+            403
+        );
     }
 
     #[test]

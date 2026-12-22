@@ -30,6 +30,7 @@ pub mod cveupdate;
 pub mod decoys;
 pub mod digest;
 pub mod doctor;
+pub mod domaincheck;
 pub mod drill;
 pub mod exit;
 pub mod exposure;
