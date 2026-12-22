@@ -21,6 +21,7 @@ pub mod chain;
 pub mod changes;
 pub mod check;
 pub mod codewatch;
+pub mod compliance;
 pub mod containers;
 pub mod containerwatch;
 pub mod cves;

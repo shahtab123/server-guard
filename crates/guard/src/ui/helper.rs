@@ -287,6 +287,9 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         ("codewatch_off", []) => run_timed(exe, &["codewatch", "off"], 20, false),
         ("codewatch_scan", []) => run_timed(exe, &["codewatch", "scan"], 400, false),
         ("cves_last", []) => run_timed(exe, &["cves", "last", "--json"], 20, false),
+        ("compliance_run", [id]) if crate::compliance::profile(id).is_some() => {
+            run_timed(exe, &["compliance", "run", id, "--json"], 120, false)
+        }
         ("anomaly_last", []) => run_timed(exe, &["anomaly", "last", "--json"], 20, false),
         ("anomaly_scan", []) => run_timed(exe, &["anomaly", "scan", "--json"], 60, false),
         ("digest_preview", [k]) if ["daily", "weekly"].contains(k) => {

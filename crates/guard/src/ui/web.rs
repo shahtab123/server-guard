@@ -661,6 +661,48 @@ impl App {
                     }
                 }
             }
+            ("GET", "/compliance") => {
+                Response::html(200, pages::compliance_page(None, &csrf, &shell))
+            }
+            ("POST", "/compliance/run") => {
+                let id = req.form_value("profile").unwrap_or_default();
+                if crate::compliance::profile(&id).is_none() {
+                    return Response::html(
+                        400,
+                        pages::message(
+                            "No such profile",
+                            "/compliance",
+                            "Choose one of the listed profiles.",
+                            &shell,
+                        ),
+                    );
+                }
+                match self.backend.call("compliance_run", &[id.as_str()]) {
+                    Ok(a) if a.exit == 0 => {
+                        match serde_json::from_str::<crate::compliance::Result>(a.body.trim()) {
+                            Ok(r) => {
+                                Response::html(200, pages::compliance_page(Some(&r), &csrf, &shell))
+                            }
+                            Err(_) => Response::html(
+                                200,
+                                pages::message(
+                                    "No result",
+                                    "/compliance",
+                                    "Guard could not read the result.",
+                                    &shell,
+                                ),
+                            ),
+                        }
+                    }
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message("No result", "/compliance", a.body.trim(), &shell),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("No result", "/compliance", &e, &shell))
+                    }
+                }
+            }
             ("GET", "/activity") => Response::html(200, self.activity_page(&csrf, &shell, false)),
             ("POST", "/activity/scan") => {
                 Response::html(200, self.activity_page(&csrf, &shell, true))
@@ -1885,6 +1927,7 @@ mod tests {
                 "history" => Ok(Answer { exit: 0, body: "none".into() }),
                 "fleet_dir" => Ok(Answer { exit: 0, body: "server  score  to fix  Must items failing\nbad<script>  40  3  1: Password login is on\n".into() }),
                 "cves_last" => Ok(Answer { exit: 0, body: "null".into() }),
+                "compliance_run" => Ok(Answer { exit: 0, body: r#"{"profile":"web","name":"Web server","passed":1,"failed":1,"not_checked":1,"controls":[{"id":"SSH-001","title":"Root login <b>disabled</b>","status":"fail","why":"Root can log in.","fix":"Plan it with: guard plan --module ssh.server"},{"id":"WEB-001","title":"Web server hides version","status":"not checked","why":"skipped","fix":""},{"id":"FW-001","title":"Incoming denied","status":"pass","why":"ok","fix":""}]}"#.into() }),
                 "anomaly_last" | "anomaly_scan" => Ok(Answer { exit: 0, body: r#"{"time":10,"processes":50,"connections":4,"detections":[{"kind":"reverse-shell","severity":"high","title":"A shell is wired to a network connection (pid 20)","why":"why <b>x</b>","evidence":["input: socket:[1]","pid 20 <script>"]}]}"#.into() }),
                 "digest_preview" | "digest_send" => Ok(Answer { exit: 0, body: "Score 80/100, up since yesterday (70). <i>x</i>".into() }),
                 "incident_list" => Ok(Answer { exit: 0, body: "2026-12-22-10-00-00\n2026-12-21-09-00-00\n".into() }),
@@ -2095,6 +2138,38 @@ mod tests {
         assert!(back.contains("Guard rolled back"), "{back}");
         let no_csrf = post(&a, "/updates/guard/install", &sid, "wrong", "");
         assert_ne!(no_csrf.status, 200);
+    }
+
+    #[test]
+    fn the_profiles_page_lists_failures_with_a_plan_and_never_claims_cis() {
+        let a = app();
+        let (sid, csrf) = login(&a);
+        let (status, html) = get_page(&a, &sid, "/compliance");
+        assert_eq!(status, 200);
+        assert!(
+            html.contains("Development server") && html.contains("not the CIS Benchmark"),
+            "{html}"
+        );
+        let r = post(&a, "/compliance/run", &sid, &csrf, "profile=web");
+        let body = String::from_utf8(r.body).unwrap();
+        assert!(
+            body.contains("Remediation plan")
+                && body.contains("guard plan --module ssh.server")
+                && body.contains("1 pass, 1 fail, 1 not checked"),
+            "{body}"
+        );
+        assert!(
+            body.contains("Root login &lt;b&gt;disabled") && !body.contains("<b>disabled"),
+            "{body}"
+        );
+        assert_eq!(
+            post(&a, "/compliance/run", &sid, &csrf, "profile=../x").status,
+            400
+        );
+        assert_eq!(
+            post(&a, "/compliance/run", &sid, "wrong", "profile=web").status,
+            403
+        );
     }
 
     #[test]

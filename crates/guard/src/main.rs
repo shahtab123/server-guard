@@ -221,6 +221,11 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Check against a profile (baseline, web, database, production, development): `list`, `run <profile> [--json]`. Needs sudo.
+    Compliance {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Look for unusual programs and connections: `scan [--json]`, `last [--json]`. Needs sudo.
     Anomaly {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -577,6 +582,7 @@ fn run() -> anyhow::Result<u8> {
         Commands::Sitecheck { args } => guard::sitecheck::cli(&args),
         Commands::Cves { args } => guard::cves::cli(&args),
         Commands::Fim { args } => guard::fim::cli(&args),
+        Commands::Compliance { args } => guard::compliance::cli(&args),
         Commands::Anomaly { args } => guard::anomaly::cli(&args),
         Commands::Digest { args } => guard::digest::cli(&args),
         Commands::Incident { args } => guard::incident::cli(&args),

@@ -139,6 +139,7 @@ const NAV: &[(&str, &str, &str)] = &[
     ("/fim", "File watch", "eye"),
     ("/incident", "Incident", "alert"),
     ("/activity", "Activity", "eye"),
+    ("/compliance", "Profiles", "puzzle"),
     ("/reports", "Reports", "refresh"),
     ("/traps", "Traps", "target"),
     ("/access", "Access", "shield"),
@@ -2194,6 +2195,66 @@ fn nice_stamp(s: &str) -> String {
     } else {
         s.to_owned()
     }
+}
+
+/// Profiles: pick the kind of server, see which controls pass and what to do about each failure.
+#[must_use]
+pub fn compliance_page(
+    result: Option<&crate::compliance::Result>,
+    csrf: &str,
+    shell: &Shell,
+) -> String {
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Profiles <small>what a server like yours should have</small></h1></div>",
+    );
+    b.push_str("<p class=\"sub wide\">Pick the kind of server you run. Guard checks it against that profile and lists what passes, what fails and what to do. The profiles are Guard's own selection of checks. The baseline is inspired by common benchmark ideas but it is not the CIS Benchmark, and a good result is not a CIS compliance claim or a certificate. A control Guard could not check is shown as not checked, never as passed. It only reads.</p>");
+    b.push_str("<div class=\"card\"><h2>Choose a profile</h2>");
+    for p in crate::compliance::PROFILES {
+        b.push_str(&format!(
+            "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">{}</div><p class=\"sub\">{}</p></div>{}</div>",
+            esc(p.name),
+            esc(p.about),
+            button_form("/compliance/run", csrf, &[("profile", p.id)], "Check this profile", "small")
+        ));
+    }
+    b.push_str("</div>");
+    if let Some(r) = result {
+        b.push_str(&format!(
+            "<div class=\"card\"><h2>{}</h2><p class=\"sub\">{} pass, {} fail, {} not checked. Not a CIS certification.</p>",
+            esc(&r.name),
+            r.passed,
+            r.failed,
+            r.not_checked
+        ));
+        let fails: Vec<_> = r.controls.iter().filter(|c| c.status == "fail").collect();
+        if !fails.is_empty() {
+            b.push_str("<h3>Remediation plan</h3><ol>");
+            for c in &fails {
+                b.push_str(&format!(
+                    "<li><b>{}</b>: {}</li>",
+                    esc(&c.title),
+                    esc(&c.fix)
+                ));
+            }
+            b.push_str("</ol><p class=\"sub\">Fixes that change SSH or the firewall can lock you out. Plan first, then apply from a second login.</p>");
+        }
+        for c in &r.controls {
+            let cls = match c.status.as_str() {
+                "pass" => "ok",
+                "fail" => "bad",
+                _ => "warn",
+            };
+            b.push_str(&format!(
+                "<div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\"><code>{}</code> {} <span class=\"st {cls}\">{}</span></div>{}</div></div>",
+                esc(&c.id),
+                esc(&c.title),
+                esc(&c.status),
+                if c.status == "pass" { String::new() } else { format!("<p class=\"sub\">{}</p>", esc(&c.why)) }
+            ));
+        }
+        b.push_str("</div>");
+    }
+    layout("Profiles", "/compliance", &b, shell)
 }
 
 /// Activity: odd programs and connections, each with its evidence.
