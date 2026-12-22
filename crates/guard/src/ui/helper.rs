@@ -287,6 +287,18 @@ pub fn execute(exe: &Path, op: &str, args: &[&str]) -> Result<Answer, String> {
         ("codewatch_off", []) => run_timed(exe, &["codewatch", "off"], 20, false),
         ("codewatch_scan", []) => run_timed(exe, &["codewatch", "scan"], 400, false),
         ("cves_last", []) => run_timed(exe, &["cves", "last", "--json"], 20, false),
+        ("cves_update_plan", []) => run_timed(exe, &["cves", "update", "plan"], 120, false),
+        ("cves_update_apply", [hash]) => {
+            let plan = run_timed(exe, &["cves", "update", "plan"], 120, false)?;
+            if plan_hash(&plan.body) != *hash {
+                return Err(
+                    "The plan changed since you looked at it. Plan the updates again.".into(),
+                );
+            }
+            run_timed(exe, &["cves", "update", "apply"], 1500, false)
+        }
+        ("cves_update_undo", []) => run_timed(exe, &["cves", "update", "undo"], 900, false),
+        ("cves_update_history", []) => run_timed(exe, &["cves", "update", "history"], 20, false),
         ("cves_scan", []) => run_timed(exe, &["cves", "scan", "--json"], 280, false),
         ("sitecheck_list", []) => run_timed(exe, &["sitecheck", "list"], 20, false),
         ("sitecheck_run", [name])

@@ -23,6 +23,7 @@ pub mod codewatch;
 pub mod containers;
 pub mod containerwatch;
 pub mod cves;
+pub mod cveupdate;
 pub mod decoys;
 pub mod doctor;
 pub mod drill;

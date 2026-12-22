@@ -2191,7 +2191,12 @@ fn nice_stamp(s: &str) -> String {
 
 /// Known flaws in installed packages: the last result, and a button to look again.
 #[must_use]
-pub fn cves_page(last: Option<&crate::cves::Report>, csrf: &str, shell: &Shell) -> String {
+pub fn cves_page(
+    last: Option<&crate::cves::Report>,
+    hist: &[crate::cveupdate::Run],
+    csrf: &str,
+    shell: &Shell,
+) -> String {
     let mut b = String::from(
         "<div class=\"top\"><h1>Known flaws <small>in the packages installed here</small></h1></div>",
     );
@@ -2208,11 +2213,28 @@ pub fn cves_page(last: Option<&crate::cves::Report>, csrf: &str, shell: &Shell) 
     };
     let count = |k: &str| r.flaws.iter().filter(|f| f.rating == k).count();
     let fixable = r.flaws.iter().filter(|f| f.patch == "update").count();
+    if hist.iter().any(|h| h.time > r.scanned) {
+        b.push_str("<div class=\"card\"><p class=\"sub\"><b>These results are from before the last update or undo.</b> Press Look now to see what is left.</p></div>");
+    }
     b.push_str(&format!(
         "<div class=\"card\"><h2>{} known flaws in {} packages</h2><p class=\"sub\">{} critical, {} high, {} medium, {} low, {} not rated. {} can be fixed by an update your server already offers.{}</p></div>",
         r.flaws.len(), r.checked, count("critical"), count("high"), count("medium"), count("low"), count("unrated"), fixable,
         if r.reboot_pending { " This server is already waiting for a reboot." } else { "" }
     ));
+    if fixable > 0 {
+        b.push_str(&format!(
+            "<div class=\"card\"><div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">Fix {fixable} of them with updates</div><p class=\"sub\">Guard shows exactly which packages would change before anything is installed. Only the packages that fix a listed flaw are touched, nothing is removed, and the old versions are saved so you can undo.</p></div><div class=\"fact\">{}</div></div></div>",
+            button_form("/cves/update/plan", csrf, &[], "Plan the updates", "primary small")
+        ));
+    }
+    if let Some(h) = hist.iter().find(|h| !h.undone) {
+        b.push_str(&format!(
+            "<div class=\"card\"><div class=\"frow\"><div class=\"ftext\"><div class=\"ftitle\">Last update: {} packages {}</div><p class=\"sub\">Undo puts them back to the versions they had before, if your repositories still carry those versions.</p></div><div class=\"fact\">{}</div></div></div>",
+            h.changes.len(),
+            if h.applied { "updated" } else { "(did not finish)" },
+            button_form("/cves/update/undo", csrf, &[], "Undo the update", "ghost small")
+        ));
+    }
     if !r.flaws.is_empty() {
         b.push_str("<div class=\"card\"><h2>Worst first</h2>");
         for f in r.flaws.iter().take(100) {
@@ -2251,6 +2273,28 @@ pub fn cves_page(last: Option<&crate::cves::Report>, csrf: &str, shell: &Shell) 
     for n in &r.notes {
         b.push_str(&format!("<p class=\"sub\">{}</p>", esc(n)));
     }
+    layout("Known flaws", "/cves", &b, shell)
+}
+
+/// The plan for fixing known flaws with updates, to read before pressing Apply.
+#[must_use]
+pub fn cves_update_review(plan: &str, hash: &str, csrf: &str, shell: &Shell) -> String {
+    let mut b = String::from(
+        "<div class=\"top\"><h1>Review the updates <small>nothing has been installed yet</small></h1></div>",
+    );
+    b.push_str(&format!(
+        "<div class=\"card\"><h2>Exactly what will change</h2><pre class=\"plan\">{}</pre></div>",
+        esc(plan)
+    ));
+    b.push_str("<div class=\"row\">");
+    b.push_str(&button_form(
+        "/cves/update/apply",
+        csrf,
+        &[("hash", hash)],
+        "Install these updates",
+        "primary",
+    ));
+    b.push_str("<a class=\"btn ghost\" href=\"/cves\">Cancel</a></div>");
     layout("Known flaws", "/cves", &b, shell)
 }
 

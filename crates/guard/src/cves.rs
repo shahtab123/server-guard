@@ -55,6 +55,9 @@ pub struct Flaw {
     pub patch: String,
     /// Whether applying the fix needs a reboot rather than a service restart.
     pub reboot: bool,
+    /// The installed packages whose offered update contains the fix.
+    #[serde(default)]
+    pub upgrade: Vec<String>,
 }
 
 /// The whole result.
@@ -70,6 +73,9 @@ pub struct Report {
     pub reboot_pending: bool,
     /// Notes in plain words.
     pub notes: Vec<String>,
+    /// Unix time of the scan.
+    #[serde(default)]
+    pub scanned: u64,
 }
 
 /// The advisory ecosystem name for this system, or `None` when it is not Debian or Ubuntu.
@@ -421,28 +427,43 @@ fn ask_batch(body: &str) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// Fetches advisories for the ids, 40 per curl run so the connection is reused.
+/// Fetches advisories for the ids: 40 per curl run so the connection is reused, six runs at once.
 fn fetch_details(ids: &[String]) -> Result<Vec<String>, String> {
+    let chunks: Vec<&[String]> = ids.chunks(40).collect();
     let mut all = Vec::new();
-    for chunk in ids.chunks(40) {
-        let mut c = base_curl()?;
-        c.args(["-w", &format!("\n{MARK}\n")]);
-        for id in chunk {
-            c.arg(format!("{OSV_VULN}{id}"));
+    for group in chunks.chunks(6) {
+        let results: Vec<Result<Vec<String>, String>> = std::thread::scope(|s| {
+            group
+                .iter()
+                .map(|chunk| s.spawn(move || fetch_chunk(chunk)))
+                .collect::<Vec<_>>()
+                .into_iter()
+                .map(|h| h.join().unwrap_or_else(|_| Err("a lookup crashed".into())))
+                .collect()
+        });
+        for r in results {
+            all.extend(r?);
         }
-        let out = c
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|e| format!("could not run curl: {e}"))?;
-        // A missing advisory makes curl exit non-zero but the others are still printed.
-        all.extend(
-            String::from_utf8_lossy(&out.stdout)
-                .split(MARK)
-                .map(|s| s.trim().to_owned())
-                .filter(|s| !s.is_empty()),
-        );
     }
     Ok(all)
+}
+
+fn fetch_chunk(chunk: &[String]) -> Result<Vec<String>, String> {
+    let mut c = base_curl()?;
+    c.args(["-w", &format!("\n{MARK}\n")]);
+    for id in chunk {
+        c.arg(format!("{OSV_VULN}{id}"));
+    }
+    let out = c
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("could not run curl: {e}"))?;
+    // A missing advisory makes curl exit non-zero but the others are still printed.
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .split(MARK)
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+        .collect())
 }
 
 fn run(program: &str, args: &[&str]) -> String {
@@ -474,13 +495,17 @@ pub fn build(
             let cve = cve_of(id);
             let d = details.get(cve);
             let fixed = d.and_then(|d| d.fixed.get(&p.source)).cloned();
-            let offered = fixed.as_ref().and_then(|f| {
-                p.binaries
-                    .iter()
-                    .filter_map(|b| upgrades.get(b).map(|v| (b, v)))
-                    .find(|(_, v)| !newer(v, f))
-                    .map(|(b, _)| b.clone())
-            });
+            let upgrade: Vec<String> = fixed
+                .as_ref()
+                .map(|f| {
+                    p.binaries
+                        .iter()
+                        .filter(|b| upgrades.get(*b).is_some_and(|v| !newer(v, f)))
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
+            let offered = upgrade.first().cloned();
             let patch = match (&fixed, &offered) {
                 (None, _) => "none",
                 (Some(_), Some(_)) => "update",
@@ -498,6 +523,7 @@ pub fn build(
                 fixed,
                 patch: patch.to_owned(),
                 reboot,
+                upgrade,
             });
         }
     }
@@ -515,6 +541,7 @@ pub fn build(
         flaws,
         reboot_pending: false,
         notes: vec![],
+        scanned: 0,
     }
 }
 
@@ -564,6 +591,9 @@ pub fn scan() -> Result<Report, String> {
         dpkg_lt(a, b)
     });
     r.reboot_pending = Path::new("/var/run/reboot-required").exists();
+    r.scanned = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
     r.notes = notes;
     r.notes.push(
         "Only package names and versions were sent to osv.dev. A flaw is listed when the advisory says your installed version is affected; Guard changes nothing."
@@ -669,10 +699,13 @@ pub fn cli(args: &[String]) -> anyhow::Result<u8> {
             Ok(0)
         }
         ["last", "--json"] => {
-            println!("{}", serde_json::to_string(&last().unwrap_or_default())?);
+            println!("{}", serde_json::to_string(&last())?);
             Ok(0)
         }
-        _ => anyhow::bail!("usage: guard cves scan [--json] | last [--json]"),
+        ["update", rest @ ..] => crate::cveupdate::cli(rest),
+        _ => anyhow::bail!(
+            "usage: guard cves scan [--json] | last [--json] | update plan|apply|undo|history"
+        ),
     }
 }
 

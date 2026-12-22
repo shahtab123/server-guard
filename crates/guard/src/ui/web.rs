@@ -64,6 +64,14 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 impl App {
+    fn cve_history(&self) -> Vec<crate::cveupdate::Run> {
+        self.backend
+            .call("cves_update_history", &[])
+            .ok()
+            .and_then(|a| serde_json::from_str(a.body.trim()).ok())
+            .unwrap_or_default()
+    }
+
     #[must_use]
     pub fn new(backend: Box<dyn Backend>, port: u16, code: String) -> Self {
         Self {
@@ -591,12 +599,62 @@ impl App {
                     self.backend.call("cves_last", &[]).ok().and_then(|a| {
                         serde_json::from_str::<crate::cves::Report>(a.body.trim()).ok()
                     });
-                Response::html(200, pages::cves_page(last.as_ref(), &csrf, &shell))
+                let hist = self.cve_history();
+                Response::html(200, pages::cves_page(last.as_ref(), &hist, &csrf, &shell))
             }
+            ("POST", "/cves/update/plan") => match self.backend.call("cves_update_plan", &[]) {
+                Ok(a) if a.exit == 0 => Response::html(
+                    200,
+                    pages::cves_update_review(&a.body, &plan_hash(&a.body), &csrf, &shell),
+                ),
+                Ok(a) => Response::html(
+                    200,
+                    pages::message("Nothing to plan", "/cves", a.body.trim(), &shell),
+                ),
+                Err(e) => {
+                    Response::html(200, pages::message("Nothing to plan", "/cves", &e, &shell))
+                }
+            },
+            ("POST", "/cves/update/apply") => {
+                let hash = req.form_value("hash").unwrap_or_default();
+                match self.backend.call("cves_update_apply", &[hash.as_str()]) {
+                    Ok(a) => Response::html(
+                        200,
+                        pages::message(
+                            if a.exit == 0 {
+                                "Updated"
+                            } else {
+                                "Not updated"
+                            },
+                            "/cves",
+                            a.body.trim(),
+                            &shell,
+                        ),
+                    ),
+                    Err(e) => {
+                        Response::html(200, pages::message("Not updated", "/cves", &e, &shell))
+                    }
+                }
+            }
+            ("POST", "/cves/update/undo") => match self.backend.call("cves_update_undo", &[]) {
+                Ok(a) => Response::html(
+                    200,
+                    pages::message(
+                        if a.exit == 0 { "Undone" } else { "Not undone" },
+                        "/cves",
+                        a.body.trim(),
+                        &shell,
+                    ),
+                ),
+                Err(e) => Response::html(200, pages::message("Not undone", "/cves", &e, &shell)),
+            },
             ("POST", "/cves/scan") => match self.backend.call("cves_scan", &[]) {
                 Ok(a) if a.exit <= 1 => {
                     match serde_json::from_str::<crate::cves::Report>(a.body.trim()) {
-                        Ok(r) => Response::html(200, pages::cves_page(Some(&r), &csrf, &shell)),
+                        Ok(r) => {
+                            let hist = self.cve_history();
+                            Response::html(200, pages::cves_page(Some(&r), &hist, &csrf, &shell))
+                        }
                         Err(_) => Response::html(
                             200,
                             pages::message("Not checked", "/cves", a.body.trim(), &shell),
@@ -1629,6 +1687,10 @@ mod tests {
                 "history" => Ok(Answer { exit: 0, body: "none".into() }),
                 "fleet_dir" => Ok(Answer { exit: 0, body: "server  score  to fix  Must items failing\nbad<script>  40  3  1: Password login is on\n".into() }),
                 "cves_last" => Ok(Answer { exit: 0, body: "null".into() }),
+                "cves_update_plan" => Ok(Answer { exit: 0, body: "These updates install the fixes for 1 known flaws. 1 packages change:\n  ~ libssl3 1 -> 2\n".into() }),
+                "cves_update_apply" => Ok(Answer { exit: 0, body: "Updated 1 packages; the new versions were read back from the system.\n".into() }),
+                "cves_update_undo" => Ok(Answer { exit: 0, body: "Put back 1 packages to the saved versions.\n".into() }),
+                "cves_update_history" => Ok(Answer { exit: 0, body: r#"[{"time":5,"changes":[{"name":"libssl3","old":"1","new":"2"}],"applied":true,"undone":false}]"#.into() }),
                 "cves_scan" => Ok(Answer { exit: 1, body: r#"{"ecosystem":"Debian:12","checked":300,"flaws":[{"cve":"CVE-2024-0001","package":"openssl","installed":"3.0.9-1","score":9.8,"rating":"critical","fixed":"3.0.10-1","patch":"update","reboot":false},{"cve":"CVE-2024-0002","package":"<b>x</b>","installed":"1","score":null,"rating":"unrated","fixed":null,"patch":"none","reboot":false}],"reboot_pending":false,"notes":[]}"#.into() }),
                 "sitecheck_list" => Ok(Answer { exit: 0, body: "shop.example.com\nblog.example.com\n".into() }),
                 "sitecheck_run" if args[0] == "shop.example.com" => Ok(Answer { exit: 0, body: r#"{"site":"shop.example.com","items":[{"label":"Must","state":"problem","title":"Certificate <b>x</b>","detail":"bad \u001b[31m"},{"label":"Optional","state":"ok","title":"HSTS is set","detail":""}]}"#.into() }),
@@ -1850,6 +1912,26 @@ mod tests {
             "{r}"
         );
         assert_eq!(post(&a, "/cves/scan", &sid, "wrong", "").status, 403);
+        assert!(
+            r.contains("/cves/update/plan") && r.contains("/cves/update/undo"),
+            "{r}"
+        );
+        let p = String::from_utf8(post(&a, "/cves/update/plan", &sid, &csrf, "").body).unwrap();
+        assert!(
+            p.contains("libssl3 1 -&gt; 2")
+                && p.contains("/cves/update/apply")
+                && p.contains("name=\"hash\""),
+            "{p}"
+        );
+        let done = String::from_utf8(post(&a, "/cves/update/apply", &sid, &csrf, "hash=abc").body)
+            .unwrap();
+        assert!(done.contains("Updated 1 packages"), "{done}");
+        assert_eq!(
+            post(&a, "/cves/update/apply", &sid, "wrong", "hash=abc").status,
+            403
+        );
+        let u = String::from_utf8(post(&a, "/cves/update/undo", &sid, &csrf, "").body).unwrap();
+        assert!(u.contains("Put back 1 packages"), "{u}");
     }
 
     #[test]
